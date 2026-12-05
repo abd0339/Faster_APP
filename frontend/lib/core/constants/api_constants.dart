@@ -104,6 +104,10 @@ class ApiConstants {
   static const String adminDriversBlocked = '/api/admin/drivers/blocked';
   static const String adminMerchants = '/api/admin/merchants';
   static const String adminOrdersDisputed = '/api/admin/orders/disputed';
+  static const String adminOrdersPriceFlagged =
+      '/api/admin/orders/price-flagged';
+  static const String adminOrdersDistanceFlagged =
+      '/api/admin/orders/distance-flagged';
   static const String allStores = '/api/store/all';
 
   // ─── Admin — dynamic ──────────────────────────────

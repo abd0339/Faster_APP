@@ -36,6 +36,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<dynamic> _merchants = [];
   List<dynamic> _orders = [];
   List<dynamic> _disputedOrders = [];
+  List<dynamic> _priceFlaggedOrders = [];
+  List<dynamic> _distanceFlaggedOrders = [];
   List<dynamic> _ledger = [];
   // NEW — Feedback tab data
   List<dynamic> _feedback = [];
@@ -179,13 +181,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       final results = await Future.wait([
         ApiService.instance.get(ApiConstants.adminOrders),
         ApiService.instance.get(ApiConstants.adminOrdersDisputed),
+        ApiService.instance.get(ApiConstants.adminOrdersPriceFlagged),
+        ApiService.instance.get(ApiConstants.adminOrdersDistanceFlagged),
       ]);
       if (!mounted) return;
       final o = results[0].data;
       final d = results[1].data;
+      final pf = results[2].data;
+      final df = results[3].data;
       setState(() {
         _orders = o is List ? o : [];
         _disputedOrders = d is List ? d : [];
+        _priceFlaggedOrders = pf is List ? pf : [];
+        _distanceFlaggedOrders = df is List ? df : [];
       });
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
@@ -1375,12 +1383,34 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       child: ListView(
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         children: [
-          // Disputed first
+          // Disputed first — needs a decision now.
           if (_disputedOrders.isNotEmpty) ...[
             _sectionHeader(
                 'Disputes', '${_disputedOrders.length}', AppColors.error),
             ..._disputedOrders.map(
                 (o) => _orderCard(o as Map<String, dynamic>, isDisputed: true)),
+            const SizedBox(height: 20),
+          ],
+
+          // NEW — these two were API-only (GET /api/admin/orders/
+          // price-flagged and .../distance-flagged) with no admin UI at
+          // all. Both are review queues, not blocks (see
+          // PricingService.validateO2OPrice /
+          // exceedsMaxDeliveryDistance) — admin reviews and decides
+          // off-dashboard (call the merchant, block a repeat offender,
+          // etc.); there's no "clear flag" action to wire up here.
+          if (_priceFlaggedOrders.isNotEmpty) ...[
+            _sectionHeader('Price Flagged', '${_priceFlaggedOrders.length}',
+                AppColors.warning),
+            ..._priceFlaggedOrders
+                .map((o) => _orderCard(o as Map<String, dynamic>)),
+            const SizedBox(height: 20),
+          ],
+          if (_distanceFlaggedOrders.isNotEmpty) ...[
+            _sectionHeader('Distance Flagged',
+                '${_distanceFlaggedOrders.length}', AppColors.warning),
+            ..._distanceFlaggedOrders
+                .map((o) => _orderCard(o as Map<String, dynamic>)),
             const SizedBox(height: 20),
           ],
 
@@ -1470,8 +1500,43 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 onPressed: () => _resolveDispute(id),
               ),
             ],
+            if (order['priceFlagReason'] != null)
+              _flagReasonBanner(
+                  Icons.price_change_outlined, order['priceFlagReason']),
+            if (order['distanceFlagReason'] != null)
+              _flagReasonBanner(
+                  Icons.social_distance_outlined, order['distanceFlagReason']),
           ],
         ),
+      ),
+    );
+  }
+
+  // Shared by the price-flagged/distance-flagged reason notices above —
+  // same look as the dispute-reason banner inline in _orderCard, minus
+  // an action button since neither flag has a "clear" action to wire up.
+  Widget _flagReasonBanner(IconData icon, dynamic reason) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.warning.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+        ),
+        child: Row(children: [
+          Icon(icon, color: AppColors.warning, size: 14),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              reason.toString(),
+              style: AppTextStyles.caption.copyWith(color: AppColors.warning),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ]),
       ),
     );
   }
@@ -1631,7 +1696,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   Widget _feedbackCard(Map<String, dynamic> entry) {
     final id = entry['id'] as int;
     final driverId = entry['driverId'];
+    final driverName = entry['driverName'] as String?;
     final merchantId = entry['merchantId'];
+    final merchantName = entry['merchantName'] as String?;
     final thumbsUp = entry['driverThumbsUp'] as bool?;
     final note = entry['negativeNote'] as String?;
     final driverStars = entry['driverStars'];
@@ -1669,7 +1736,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  driverId != null ? 'Driver #$driverId' : 'Order Feedback',
+                  driverId != null
+                      ? (driverName ?? 'Driver #$driverId')
+                      : 'Order Feedback',
                   style: AppTextStyles.headlineSmall,
                 ),
               ),
@@ -1703,7 +1772,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       size: 14, color: AppColors.warning),
                   const SizedBox(width: 4),
                   Text(
-                      'Store${merchantId != null ? " #$merchantId" : ""}: $merchantStars/5',
+                      '${merchantName ?? (merchantId != null ? "Store #$merchantId" : "Store")}: $merchantStars/5',
                       style: AppTextStyles.caption),
                 ],
               ]),

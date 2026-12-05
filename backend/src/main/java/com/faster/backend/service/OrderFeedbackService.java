@@ -1,19 +1,25 @@
 package com.faster.backend.service;
 
+import com.faster.backend.dto.AdminFeedbackResponse;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.OrderFeedback;
+import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.ForbiddenException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderFeedbackRepository;
 import com.faster.backend.repository.OrderRepository;
+import com.faster.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -21,6 +27,7 @@ public class OrderFeedbackService {
 
     private final OrderFeedbackRepository feedbackRepository;
     private final OrderRepository orderRepository;
+    private final UserRepository userRepository;
 
     // ─────────────────────────────────────────────────
     // SUBMIT FEEDBACK
@@ -92,6 +99,34 @@ public class OrderFeedbackService {
     // ─────────────────────────────────────────────────
     public List<OrderFeedback> getAllFeedback() {
         return feedbackRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    // ─────────────────────────────────────────────────
+    // ADMIN — same list, with driver/merchant names resolved
+    // FIX: the admin dashboard showed "Driver #7" / "Store #12" since
+    // OrderFeedback only stores the raw denormalized IDs. One batched
+    // findAllById for every distinct driver/merchant ID across the whole
+    // list (not one lookup per row) avoids trading that gap for an N+1.
+    // ─────────────────────────────────────────────────
+    public List<AdminFeedbackResponse> getAllFeedbackForAdmin() {
+        List<OrderFeedback> feedback = getAllFeedback();
+
+        Set<Long> userIds = new HashSet<>();
+        for (OrderFeedback f : feedback) {
+            if (f.getDriverId() != null) userIds.add(f.getDriverId());
+            if (f.getMerchantId() != null) userIds.add(f.getMerchantId());
+        }
+
+        Map<Long, String> namesById = userRepository.findAllById(userIds)
+                .stream()
+                .collect(Collectors.toMap(User::getId, User::getFullName));
+
+        return feedback.stream()
+                .map(f -> AdminFeedbackResponse.from(
+                        f,
+                        namesById.get(f.getDriverId()),
+                        namesById.get(f.getMerchantId())))
+                .collect(Collectors.toList());
     }
 
     // ─────────────────────────────────────────────────

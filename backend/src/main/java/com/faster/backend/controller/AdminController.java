@@ -380,10 +380,11 @@ public class AdminController {
         // attention, so they get their own dedicated queue.
         // ─────────────────────────────────────────────────
 
-        // GET /api/admin/feedback — everything, newest first
+        // GET /api/admin/feedback — everything, newest first, with
+        // driver/merchant names resolved (see getAllFeedbackForAdmin)
         @GetMapping("/feedback")
         public ResponseEntity<?> getAllFeedback() {
-                return ResponseEntity.ok(feedbackService.getAllFeedback());
+                return ResponseEntity.ok(feedbackService.getAllFeedbackForAdmin());
         }
 
         // GET /api/admin/feedback/unresolved — the queue that
