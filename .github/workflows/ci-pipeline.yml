@@ -177,7 +177,19 @@ jobs:
 
             echo "── Pulling latest code ──"
             cd /opt/faster-app
-            git pull origin main
+            # FIX: a plain `git pull` fails outright after any force-push
+            # that rewrites history (e.g. stripping a commit trailer) --
+            # the VPS clone's old commit hashes no longer share an
+            # ancestor with the new ones, so the merge is non-fast-forward
+            # and the whole script aborts under `set -e` before Docker
+            # ever runs (confirmed: the "Deploy to VPS via SSH" step
+            # failed in 3 seconds, far too fast to have reached the
+            # health check below). This directory only ever mirrors
+            # GitHub -- it has no VPS-local commits of its own -- so a
+            # hard reset to the remote tip is always the correct state,
+            # rewritten history or not.
+            git fetch origin main
+            git reset --hard origin/main
 
             echo "── Restarting services ──"
             cd /opt/faster-app/infra
