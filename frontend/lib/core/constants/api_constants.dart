@@ -121,6 +121,7 @@ class ApiConstants {
   static String adminResolveOrder(int id) => '/api/admin/orders/$id/resolve';
   static String adminDriverLedger(int id) => '/api/admin/ledger/driver/$id';
   static String adminMerchantLedger(int id) => '/api/admin/ledger/merchant/$id';
+  static String adminOrderById(int id) => '/api/admin/orders/$id';
 
   // ─── Exchange rate ────────────────────────────────
   static const String exchangeRate = '/api/exchange-rate';
@@ -140,6 +141,14 @@ class ApiConstants {
       '/api/tracking/public/$code/location';
 
   static String orderById(int id) => '/api/orders/$id';
+
+  // The registered-customer twin of publicTrackingLocation above — for
+  // an order whose offlineCustomerPhone matches the logged-in user's own
+  // phone (reached via the "incoming delivery" push notification, not
+  // the customer's own order list, since this is an O2O order placed on
+  // their behalf, not through their own cart).
+  static String confirmMyLocation(int orderId) =>
+      '/api/orders/$orderId/confirm-my-location';
 
   // ─── Dynamic ──────────────────────────────────────
   static String orderAccept(int id) => '/api/orders/$id/accept';

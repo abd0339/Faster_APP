@@ -130,6 +130,15 @@ public class AdminController {
                                 "user", user));
         }
 
+        // DELETE /api/admin/users/{id}
+        @DeleteMapping("/users/{id}")
+        public ResponseEntity<?> deleteUser(
+                        @PathVariable Long id) {
+                adminService.deleteUser(id);
+                return ResponseEntity.ok(Map.of(
+                                "message", "User deleted"));
+        }
+
         // ─────────────────────────────────────────────────
         // ORDER MANAGEMENT
         // ─────────────────────────────────────────────────
@@ -139,6 +148,15 @@ public class AdminController {
         public ResponseEntity<List<Order>> getAllOrders() {
                 return ResponseEntity.ok(
                                 adminService.getAllOrders());
+        }
+
+        // DELETE /api/admin/orders/{id}
+        @DeleteMapping("/orders/{id}")
+        public ResponseEntity<?> deleteOrder(
+                        @PathVariable Long id) {
+                adminService.deleteOrder(id);
+                return ResponseEntity.ok(Map.of(
+                                "message", "Order deleted"));
         }
 
         // GET /api/admin/orders/disputed

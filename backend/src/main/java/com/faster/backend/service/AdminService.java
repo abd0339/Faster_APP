@@ -11,6 +11,7 @@ import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -209,6 +210,30 @@ public class AdminService {
         return AdminUserResponse.from(user);
     }
 
+    // ─── Permanently delete a user ────────────────────
+    // A real DELETE, not a flag -- for junk/test signups with no real
+    // history. A user with any order, catalog, or ledger history can't
+    // be hard-deleted without orphaning that history, and Postgres's own
+    // FK constraints (RESTRICT, no cascade) already enforce that; this
+    // just turns the resulting low-level DataIntegrityViolationException
+    // into a clear message instead of a raw 500. flush() forces the
+    // DELETE to run inside this try — Hibernate otherwise defers it to
+    // commit time, where the exception would escape this method entirely.
+    @Transactional
+    public void deleteUser(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("User not found"));
+        try {
+            userRepository.delete(user);
+            userRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(
+                    "Can't delete this user -- they have existing orders, "
+                            + "catalog items, or ledger history. Use Block or "
+                            + "Deactivate instead to preserve that history.");
+        }
+    }
+
     // ─────────────────────────────────────────────────
     // ORDER MANAGEMENT
     // ─────────────────────────────────────────────────
@@ -216,6 +241,28 @@ public class AdminService {
     public List<Order> getAllOrders() {
         return orderRepository.findAll(
                 Sort.by(Sort.Direction.DESC, "createdAt"));
+    }
+
+    // ─── Permanently delete an order ──────────────────
+    // Same reasoning as deleteUser above: a real DELETE for junk/test
+    // orders only. An order with ledger/commission entries or recorded
+    // item lines can't be hard-deleted without orphaning that financial
+    // or stock-restore history -- Postgres's FK constraints already
+    // enforce that; this translates the resulting exception into a
+    // clear message instead of a raw 500.
+    @Transactional
+    public void deleteOrder(Long orderId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException("Order not found"));
+        try {
+            orderRepository.delete(order);
+            orderRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new BusinessException(
+                    "Can't delete this order -- it has ledger/commission "
+                            + "or stock history. Cancel or resolve it instead "
+                            + "to preserve that record.");
+        }
     }
 
     public List<Order> getDisputedOrders() {
