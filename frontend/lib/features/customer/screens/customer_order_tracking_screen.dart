@@ -5,8 +5,11 @@ import '../../../core/constants/app_motion.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/location_service.dart';
 import '../../../core/services/websocket_service.dart';
+import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
+import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../widgets/order_feedback_sheet.dart';
@@ -35,6 +38,16 @@ class _CustomerOrderTrackingScreenState
   // than once per screen session (e.g. on WebSocket
   // reconnect re-delivering the same DELIVERED status).
   bool _feedbackPromptShown = false;
+
+  // Recipient-location confirmation — only reachable for an O2O order
+  // whose offlineCustomerPhone matches this logged-in user's own phone
+  // (enforced server-side; see OrderService.confirmRecipientLocation).
+  // Mirrors PublicTrackingScreen's identical "share my location" flow
+  // for the authenticated path, reached via the "incoming delivery" push
+  // notification instead of a public tracking link.
+  bool _isSharingLocation = false;
+  bool _locationShared = false;
+  bool _locationFlagged = false;
 
   // Skeleton placeholders shown while the initial order fetch is in
   // flight, echoing the eventual status-hero / progress-steps /
@@ -183,6 +196,59 @@ class _CustomerOrderTrackingScreenState
     });
   }
 
+  // Same flow as PublicTrackingScreen._shareLocation, against the
+  // authenticated endpoint instead of the public tracking-link one —
+  // same response shape (message/deliveryFee/grandTotal/distanceFlagged)
+  // from the backend's shared buildLocationConfirmationResponse, so the
+  // flagged/success handling mirrors it exactly.
+  Future<void> _confirmMyLocation() async {
+    setState(() => _isSharingLocation = true);
+    try {
+      final position = await LocationService.instance.getCurrentPosition();
+      if (position == null) {
+        if (mounted) {
+          AppToast.error(context,
+              'Could not get your location. Please allow location access.');
+        }
+        return;
+      }
+
+      final res = await ApiService.instance.patch(
+        ApiConstants.confirmMyLocation(widget.orderId),
+        data: {
+          'lat': position.latitude,
+          'lng': position.longitude,
+        },
+      );
+
+      if (!mounted) return;
+      final data = res.data as Map<String, dynamic>;
+      final flagged = data['distanceFlagged'] == true;
+      setState(() {
+        _locationFlagged = flagged;
+        _locationShared = !flagged;
+        if (_order != null) {
+          _order!['deliveryFee'] = data['deliveryFee'];
+          _order!['grandTotal'] = data['grandTotal'];
+        }
+      });
+      if (flagged) {
+        AppToast.warning(
+          context,
+          (data['message'] as String?) ??
+              "We received your location, but it's outside our delivery "
+                  'area — our team will review it.',
+        );
+      } else {
+        AppToast.success(context, 'Location shared! Delivery fee updated.');
+      }
+    } catch (e) {
+      if (mounted) AppToast.error(context, ApiService.getErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isSharingLocation = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentIdx = _statusSteps.indexOf(_currentStatus);
@@ -329,6 +395,91 @@ class _CustomerOrderTrackingScreenState
                           ),
 
                         const SizedBox(height: 20),
+
+                        // ─── Confirm my location ───
+                        // Only for an O2O order addressed to this
+                        // logged-in user's own phone (see
+                        // OrderService.confirmRecipientLocation) — a
+                        // regular order placed through this customer's
+                        // own cart has no offlineCustomerPhone, so this
+                        // section stays hidden for the common case.
+                        if (_order != null &&
+                            _order!['offlineCustomerPhone'] != null &&
+                            _order!['deliveryLat'] == null &&
+                            !_locationShared &&
+                            !isCancelled &&
+                            !isDelivered) ...[
+                          if (_locationFlagged) ...[
+                            GlassCard(
+                              padding: const EdgeInsets.all(14),
+                              borderColor:
+                                  AppColors.warning.withValues(alpha: 0.5),
+                              child: Row(children: [
+                                const Icon(Icons.info_outline_rounded,
+                                    color: AppColors.warning, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'That location looked outside our '
+                                    'delivery area, so our team will '
+                                    'review it. You can try sharing again '
+                                    'below.',
+                                    style: AppTextStyles.bodyMedium,
+                                  ),
+                                ),
+                              ]),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          GlassCard(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  const Icon(Icons.location_on_outlined,
+                                      color: AppColors.primary, size: 20),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text('Share your exact location',
+                                        style: AppTextStyles.headlineSmall),
+                                  ),
+                                ]),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'This helps us calculate the correct '
+                                  'delivery fee and helps your driver find '
+                                  'you faster.',
+                                  style: AppTextStyles.bodyMedium,
+                                ),
+                                const SizedBox(height: 14),
+                                AppButton(
+                                  label: _locationFlagged
+                                      ? 'Try Sharing Again'
+                                      : 'Share My Location',
+                                  icon: Icons.my_location_rounded,
+                                  isLoading: _isSharingLocation,
+                                  onPressed: _confirmMyLocation,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ] else if (_locationShared) ...[
+                          GlassCard(
+                            padding: const EdgeInsets.all(14),
+                            borderColor:
+                                AppColors.accent.withValues(alpha: 0.4),
+                            child: Row(children: [
+                              const Icon(Icons.check_circle_rounded,
+                                  color: AppColors.accent, size: 18),
+                              const SizedBox(width: 8),
+                              Text('Location shared',
+                                  style: AppTextStyles.bodyMedium),
+                            ]),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
 
                         // ─── Order details ────────
                         if (_order != null)
