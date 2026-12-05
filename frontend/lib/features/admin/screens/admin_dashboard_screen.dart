@@ -420,6 +420,76 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     }
   }
 
+  // Shared by _deleteUser/_deleteOrder below — both are real, permanent
+  // DELETEs (not a flag), so both need an explicit "are you sure" step
+  // before firing. The backend itself refuses to delete anything with
+  // real order/catalog/ledger history (see AdminService.deleteUser/
+  // deleteOrder), so this dialog's job is just making sure the admin
+  // meant to hit the button, not re-explaining that guard.
+  Future<bool> _confirmDelete({
+    required String title,
+    required String message,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(title, style: AppTextStyles.headlineMedium),
+        content: Text(message, style: AppTextStyles.bodyMedium),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel',
+                style: AppTextStyles.labelLarge
+                    .copyWith(color: AppColors.textHint)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Delete',
+                style: AppTextStyles.labelLarge.copyWith(
+                    color: AppColors.error, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  Future<void> _deleteUser(int id, String name) async {
+    final confirmed = await _confirmDelete(
+      title: 'Delete $name?',
+      message: 'This permanently removes this account. This cannot be '
+          "undone. A user with any order, catalog, or ledger history "
+          "can't be deleted — use Block or Deactivate for those instead.",
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ApiService.instance.delete(ApiConstants.adminUserById(id));
+      await _refreshCurrentTab();
+      if (mounted) _showSuccess('User deleted.');
+    } catch (e) {
+      if (mounted) _showError(ApiService.getErrorMessage(e));
+    }
+  }
+
+  Future<void> _deleteOrder(int id, String tracking) async {
+    final confirmed = await _confirmDelete(
+      title: 'Delete order $tracking?',
+      message: 'This permanently removes this order. This cannot be '
+          "undone. An order with ledger/commission history can't be "
+          'deleted — cancel or resolve it instead.',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ApiService.instance.delete(ApiConstants.adminOrderById(id));
+      await _loadOrders();
+      if (mounted) _showSuccess('Order deleted.');
+    } catch (e) {
+      if (mounted) _showError(ApiService.getErrorMessage(e));
+    }
+  }
+
   Future<void> _resolveDispute(int orderId) async {
     try {
       await ApiService.instance.patch(ApiConstants.adminResolveOrder(orderId));
@@ -898,6 +968,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 _badge('ONLINE', AppColors.accent)
               else
                 _badge('OFFLINE', AppColors.textHint),
+              _deleteIconButton(() => _deleteUser(id, name)),
             ]),
 
             const SizedBox(height: 12),
@@ -1230,6 +1301,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 _badge('BLOCKED', AppColors.error)
               else
                 _badge('ACTIVE', AppColors.accent),
+              _deleteIconButton(() => _deleteUser(id, name)),
             ]),
             if (hasDebt) ...[
               const SizedBox(height: 10),
@@ -1348,6 +1420,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 status: status,
                 isRide: order['orderType'] == 'MOBILITY',
               ),
+              _deleteIconButton(() => _deleteOrder(id, tracking)),
             ]),
             const SizedBox(height: 8),
             Row(children: [
@@ -1694,6 +1767,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       child: Text(label,
           style: AppTextStyles.caption
               .copyWith(color: color, fontWeight: FontWeight.w700)),
+    );
+  }
+
+  // Small, deliberately understated trash icon for a card header — a
+  // full-width "Delete" button next to Block/Settle would make a rare,
+  // irreversible action look as routine as the everyday ones beside it.
+  Widget _deleteIconButton(VoidCallback onPressed) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: AppColors.error.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Icon(Icons.delete_outline_rounded,
+              color: AppColors.error, size: 16),
+        ),
+      ),
     );
   }
 
