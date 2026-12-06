@@ -1,7 +1,13 @@
 import 'dart:async' show StreamSubscription;
 import 'dart:io' show Platform;
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, debugPrint;
+import 'package:flutter/foundation.dart'
+    show
+        TargetPlatform,
+        debugPrint,
+        defaultTargetPlatform,
+        kIsWeb,
+        visibleForTesting;
 import '../constants/api_constants.dart';
 import 'api_service.dart';
 
@@ -26,6 +32,10 @@ class PushNotificationService {
   /// next login in the same app process) replaces them instead of stacking
   /// a second set, which would handle every push twice.
   final List<StreamSubscription<dynamic>> _subscriptions = [];
+
+  /// Changes whenever listeners are replaced or removed, so slow setup work
+  /// can tell that it belongs to an earlier login.
+  int _session = 0;
 
   /// Called after every login. Wrapped so any failure here
   /// (permission denied, unsupported platform, etc.) can
@@ -60,16 +70,18 @@ class PushNotificationService {
         return;
       }
 
-      // ─── Get and register the device token ──────────
-      final token = await messaging.getToken();
-      if (token != null) {
-        await _registerToken(token);
-      }
+      // iOS hides notifications while the app is open unless asked not to.
+      await messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 
       // Cancelled again here, with no await between this and the listen()
       // calls below, so two overlapping initialize() calls still end up
       // with exactly one set of listeners.
       _cancelSubscriptions();
+      final session = _session;
 
       // ─── Token can rotate — re-register when it does ─
       _subscriptions.add(messaging.onTokenRefresh.listen((newToken) {
@@ -101,9 +113,36 @@ class PushNotificationService {
         _logMessage(initialMessage, onForegroundMessage);
         onNotificationTap(initialMessage.data);
       }
+
+      // ─── Get and register the device token ──────────
+      // Last, because on iOS it can take a while: Firebase has no token
+      // until Apple has issued one, and asking earlier throws.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        await waitForApnsToken(messaging.getAPNSToken);
+      }
+      final token = await messaging.getToken();
+      // Signed out, or signed in as someone else, while waiting.
+      if (token != null && session == _session) {
+        await _registerToken(token);
+      }
     } catch (e) {
       debugPrint('⚠️ Push notification setup failed: $e');
     }
+  }
+
+  /// Waits until Apple has issued this device's push token. Gives up after
+  /// [attempts]: if it arrives later, onTokenRefresh registers the device.
+  @visibleForTesting
+  static Future<bool> waitForApnsToken(
+    Future<String?> Function() readToken, {
+    int attempts = 10,
+    Duration interval = const Duration(seconds: 1),
+  }) async {
+    for (var i = 0; i < attempts; i++) {
+      if (await readToken() != null) return true;
+      await Future<void>.delayed(interval);
+    }
+    return false;
   }
 
   /// Guarded on its own: each call site here runs well after
@@ -140,6 +179,7 @@ class PushNotificationService {
   /// Cancels every listener wired by [initialize]. Fire-and-forget: the
   /// subscriptions stop delivering events as soon as cancel() is called.
   void _cancelSubscriptions() {
+    _session++;
     for (final subscription in _subscriptions) {
       // ignore: discarded_futures
       subscription.cancel();

@@ -2,6 +2,8 @@ package com.faster.backend.service;
 
 import com.faster.backend.entity.DeviceToken;
 import com.faster.backend.repository.DeviceTokenRepository;
+import com.google.firebase.messaging.ApnsConfig;
+import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.BatchResponse;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
@@ -40,6 +42,12 @@ import java.util.Map;
 public class PushNotificationService {
 
     private final DeviceTokenRepository deviceTokenRepository;
+
+    // iPhones show a notification without sound or vibration unless the
+    // message asks for one.
+    private static final ApnsConfig IOS_CONFIG = ApnsConfig.builder()
+            .setAps(Aps.builder().setSound("default").build())
+            .build();
 
     // Self-injected proxy reference. sendToToken below is called from
     // sendToUser's loop (itself @Async), so by the time a dead-token
@@ -101,7 +109,8 @@ public class PushNotificationService {
 
             MulticastMessage.Builder messageBuilder = MulticastMessage.builder()
                     .addAllTokens(tokens)
-                    .setNotification(notification);
+                    .setNotification(notification)
+                    .setApnsConfig(IOS_CONFIG);
 
             if (data != null) {
                 messageBuilder.putAllData(data);
@@ -173,6 +182,7 @@ public class PushNotificationService {
         try {
             Message.Builder messageBuilder = Message.builder()
                     .setToken(token)
+                    .setApnsConfig(IOS_CONFIG)
                     .setNotification(Notification.builder()
                             .setTitle(title)
                             .setBody(body)

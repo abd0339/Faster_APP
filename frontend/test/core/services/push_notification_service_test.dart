@@ -46,4 +46,29 @@ void main() {
       );
     });
   });
+
+  group('waitForApnsToken', () {
+    test('returns as soon as Apple has issued the token', () async {
+      final answers = <String?>[null, null, 'token'];
+      expect(
+        await PushNotificationService.waitForApnsToken(
+            () async => answers.removeAt(0),
+            interval: Duration.zero),
+        isTrue,
+      );
+      expect(answers, isEmpty);
+    });
+
+    test('gives up instead of waiting forever', () async {
+      var calls = 0;
+      expect(
+        await PushNotificationService.waitForApnsToken(() async {
+          calls++;
+          return null;
+        }, attempts: 3, interval: Duration.zero),
+        isFalse,
+      );
+      expect(calls, 3);
+    });
+  });
 }

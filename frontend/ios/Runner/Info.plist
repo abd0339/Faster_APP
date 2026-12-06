@@ -26,6 +26,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Faster uses the camera to take photos of driver documents, products and offers.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Faster uses your location to set pickup and delivery points and to match drivers with nearby orders.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Faster lets you choose photos of driver documents, products and offers.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
