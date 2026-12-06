@@ -89,8 +89,9 @@ public class OrderService {
                 validateLongitude(lng);
         }
 
-        // How long after placing an order a customer may still
-        // cancel it (and only while no driver has accepted).
+        // How long to give dispatch a chance to find a driver before a
+        // customer can cancel (and only while no driver has accepted —
+        // see cancelOrderByCustomer below for why that rule never flips).
         private static final int CANCEL_WINDOW_MINUTES = 10;
         private static final double SEARCH_RADIUS_KM = 5.0;
 
@@ -338,13 +339,17 @@ public class OrderService {
         // Two rules, BOTH enforced server-side (never trust the
         // client's idea of whether the button should be enabled):
         //
-        // 1. Within CANCEL_WINDOW_MINUTES of placing the order.
+        // 1. Only once CANCEL_WINDOW_MINUTES have passed since placing
+        // the order — this gives dispatch a window to find a driver
+        // before the customer can bail. Cancelling the instant an
+        // order is placed was the previous behavior; this is the
+        // intentional flip to "wait, then cancel if nobody's taking it".
         // 2. Only while status is still PENDING — i.e. no driver
         // has accepted yet.
         //
-        // Rule 2 is the one that really matters: once a driver has
-        // accepted, they may already be travelling to the pickup.
-        // Letting a customer cancel at that point wastes the
+        // Rule 2 is the one that really matters and never flips: once a
+        // driver has accepted, they may already be travelling to the
+        // pickup. Letting a customer cancel at that point wastes the
         // driver's time and fuel with no compensation, which is
         // exactly how you lose drivers. After acceptance the
         // customer must go through the dispute flow instead.
@@ -378,14 +383,17 @@ public class OrderService {
                                                         + "support if there is a problem.");
                 }
 
-                // Rule 1 — time window
+                // Rule 1 — time window: must WAIT this long first, giving
+                // dispatch a chance to find a driver before offering a bail-out.
                 if (order.getCreatedAt() != null) {
                         long minutesElapsed = java.time.Duration.between(
                                         order.getCreatedAt(), LocalDateTime.now()).toMinutes();
-                        if (minutesElapsed >= CANCEL_WINDOW_MINUTES) {
+                        if (minutesElapsed < CANCEL_WINDOW_MINUTES) {
                                 throw new BusinessException(
-                                                "The " + CANCEL_WINDOW_MINUTES + "-minute cancellation "
-                                                                + "window for this order has passed.");
+                                                "You can cancel this order once it's been "
+                                                                + "waiting " + CANCEL_WINDOW_MINUTES
+                                                                + " minutes without a driver. "
+                                                                + "Please wait a little longer.");
                         }
                 }
 

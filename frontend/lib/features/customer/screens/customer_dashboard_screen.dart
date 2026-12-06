@@ -1102,24 +1102,27 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
   // ─── CANCEL RULES (mirror of the backend) ─────────
   // Both conditions must hold for the button to show:
   //   1. status is still PENDING (no driver has accepted)
-  //   2. fewer than 10 minutes since the order was placed
+  //   2. at least 10 minutes since the order was placed — gives
+  //      dispatch a window to find a driver before offering a
+  //      bail-out, instead of letting the customer cancel instantly.
   // The backend enforces both independently — this is only to
   // avoid offering a button that would fail.
   static const int _cancelWindowMinutes = 10;
 
   bool _canCancel(Map<String, dynamic> order) {
     if (order['status'] != 'PENDING') return false;
-    return _minutesLeftToCancel(order) > 0;
+    return _minutesUntilCancellable(order) <= 0;
   }
 
-  int _minutesLeftToCancel(Map<String, dynamic> order) {
+  /// Minutes still left to wait before the cancel button appears.
+  /// 0 or negative means it's cancellable now.
+  int _minutesUntilCancellable(Map<String, dynamic> order) {
     final createdRaw = order['createdAt'];
     if (createdRaw == null) return 0;
     final created = DateTime.tryParse(createdRaw.toString());
     if (created == null) return 0;
     final elapsed = DateTime.now().difference(created).inMinutes;
-    final left = _cancelWindowMinutes - elapsed;
-    return left > 0 ? left : 0;
+    return _cancelWindowMinutes - elapsed;
   }
 
   Future<void> _confirmCancel(Map<String, dynamic> order) async {
@@ -1247,11 +1250,11 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                 style:
                     AppTextStyles.caption.copyWith(color: AppColors.primary)),
             const Spacer(),
-            // NEW — cancel button. Only rendered while BOTH rules
-            // still hold: within the 10-minute window, and no driver
-            // has accepted yet (status still PENDING). The backend
-            // re-checks both regardless — this just avoids showing a
-            // button that would fail.
+            // Cancel button. Only rendered once BOTH rules hold: at
+            // least 10 minutes have passed since placing the order,
+            // and no driver has accepted yet (status still PENDING).
+            // The backend re-checks both regardless — this just
+            // avoids showing a button that would fail.
             if (_canCancel(order))
               GestureDetector(
                 onTap: () => _confirmCancel(order),
@@ -1269,7 +1272,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                         size: 12, color: AppColors.error),
                     const SizedBox(width: 4),
                     Text(
-                      'Cancel (${_minutesLeftToCancel(order)}m)',
+                      'Cancel',
                       style: AppTextStyles.caption.copyWith(
                           color: AppColors.error, fontWeight: FontWeight.w700),
                     ),

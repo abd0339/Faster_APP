@@ -81,16 +81,35 @@ class OrderServiceDisputeAndCancelTest {
         return User.builder().id(CUSTOMER_ID).build();
     }
 
+    // Past the 10-minute cancel window, still unaccepted — the state a
+    // customer actually needs to be in to cancel, per the current rule.
     private Order pendingOrder() {
         return Order.builder()
                 .id(ORDER_ID)
                 .status(Order.OrderStatus.PENDING)
                 .customer(customer())
-                .createdAt(LocalDateTime.now())
+                .createdAt(LocalDateTime.now().minusMinutes(15))
                 .build();
     }
 
     // ───────────────────── cancelOrderByCustomer ─────────────────────
+
+    @Test
+    void cancelOrderByCustomer_throwsWhenStillWithinWindow() {
+        Order justPlaced = Order.builder()
+                .id(ORDER_ID)
+                .status(Order.OrderStatus.PENDING)
+                .customer(customer())
+                .createdAt(LocalDateTime.now())
+                .build();
+        when(orderRepository.findById(ORDER_ID))
+                .thenReturn(Optional.of(justPlaced));
+
+        assertThrows(BusinessException.class,
+                () -> orderService.cancelOrderByCustomer(ORDER_ID, CUSTOMER_ID));
+
+        verify(orderRepository, never()).cancelIfPending(anyLong(), any());
+    }
 
     @Test
     void cancelOrderByCustomer_throwsWhenConcurrentAcceptWinsTheRace() {
