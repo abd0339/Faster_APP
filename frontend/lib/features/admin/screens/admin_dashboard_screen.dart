@@ -831,23 +831,33 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         child:
                             CircularProgressIndicator(color: AppColors.primary))
                   else
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    // FIX: this used to be a Row([Expanded(input), button])
+                    // on one line. On the actual admin-panel viewport width
+                    // this silently overflowed -- Flutter's release web
+                    // build clips an overflowing Row with no error banner
+                    // (that banner only shows in debug builds), so the
+                    // Save button rendered completely off-canvas with zero
+                    // visible indication anything was wrong. Confirmed live:
+                    // the input showed with no button, yet a PUT to
+                    // /api/admin/exchange-rate had still gone through
+                    // (reachable via keyboard/Enter), proving the backend
+                    // was never the problem. Stacking input above button
+                    // removes the overflow risk entirely regardless of
+                    // viewport width.
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: AppInput(
-                            controller: _exchangeRateCtrl,
-                            hint: 'e.g. 89500',
-                            label: 'LBP per 1 USD',
-                            prefixIcon: Icons.attach_money_rounded,
-                            keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true),
-                          ),
+                        AppInput(
+                          controller: _exchangeRateCtrl,
+                          hint: 'e.g. 89500',
+                          label: 'LBP per 1 USD',
+                          prefixIcon: Icons.attach_money_rounded,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(height: 12),
                         AppButton(
                           label: 'Save',
-                          isFullWidth: false,
                           height: 56,
                           isLoading: _exchangeRateSaving,
                           onPressed: _saveExchangeRate,
