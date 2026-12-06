@@ -20,6 +20,7 @@ import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
+import '../../../shared/widgets/order_contents.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/bloc/auth_state.dart';
@@ -931,6 +932,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
             style: AppTextStyles.bodyMedium,
             maxLines: 2,
             overflow: TextOverflow.ellipsis),
+        OrderContents(order: order),
         const SizedBox(height: 12),
         Wrap(spacing: 24, runSpacing: 8, children: [
           // With a free-delivery offer this is less than the items cost:

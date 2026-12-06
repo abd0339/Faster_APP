@@ -38,7 +38,8 @@ SET log_statement = 'none';
 SET log_min_error_statement = 'panic';
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 UPDATE users
-   SET password = crypt(convert_from(decode('$HEX', 'hex'), 'UTF8'), gen_salt('bf', 10))
+   SET password = crypt(convert_from(decode('$HEX', 'hex'), 'UTF8'), gen_salt('bf', 10)),
+       password_changed_at = now() AT TIME ZONE 'UTC'
  WHERE id = $ID;
 SQL
-echo "Done. Sign in with the new password."
+echo "Done. Every device is signed out; sign in with the new password."

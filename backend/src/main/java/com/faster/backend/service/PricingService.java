@@ -2,10 +2,12 @@ package com.faster.backend.service;
 
 import com.faster.backend.dto.CartPrice;
 import com.faster.backend.dto.OrderItemLineRequest;
+import com.faster.backend.dto.OrderLine;
 import com.faster.backend.entity.Item;
 import com.faster.backend.entity.ItemAddon;
 import com.faster.backend.entity.ModifierOption;
 import com.faster.backend.entity.Offer;
+import com.faster.backend.entity.Order;
 import com.faster.backend.entity.OrderItemLine;
 import com.faster.backend.entity.RideVehicle;
 import com.faster.backend.exception.BusinessException;
@@ -24,6 +26,8 @@ import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * CLOSES AUDIT ITEM C2 (Critical) — Server-side pricing.
@@ -417,10 +421,29 @@ public class PricingService {
             orderItemLineRepository.save(OrderItemLine.builder()
                     .orderId(orderId)
                     .itemId(line.getItemId())
+                    .itemName(item.getName())
                     .quantity(line.getQuantity())
                     .build());
         }
         merchantIdsToEvict.forEach(menuCacheService::evictMenuCache);
+    }
+
+    // ─── Fill in what each order contains ─────────────
+    public List<Order> attachItems(List<Order> orders) {
+        if (orders.isEmpty()) {
+            return orders;
+        }
+        Map<Long, List<OrderLine>> byOrder = orderItemLineRepository
+                .findByOrderIdInOrderById(orders.stream().map(Order::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(OrderItemLine::getOrderId,
+                        Collectors.mapping(line -> new OrderLine(
+                                line.getItemName() != null
+                                        ? line.getItemName()
+                                        : "Item #" + line.getItemId(),
+                                line.getQuantity()), Collectors.toList())));
+        orders.forEach(order -> order.setItems(byOrder.get(order.getId())));
+        return orders;
     }
 
     // ─────────────────────────────────────────────────

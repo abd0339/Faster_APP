@@ -3,6 +3,7 @@ package com.faster.backend.entity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import jakarta.persistence.Column;
@@ -48,6 +49,11 @@ public class User {
 
     @Column(nullable = false)
     private String password;
+
+    // Sessions that started before this are no longer valid.
+    @Column(name = "password_changed_at")
+    @JsonIgnore
+    private LocalDateTime passwordChangedAt;
 
     // ─── Role ────────────────────────────────────────
     @Enumerated(EnumType.STRING)

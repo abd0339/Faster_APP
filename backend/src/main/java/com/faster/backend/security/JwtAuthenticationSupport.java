@@ -9,6 +9,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Component;
 
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 /**
@@ -79,6 +81,18 @@ public class JwtAuthenticationSupport {
                 .orElseThrow(() -> new AuthRejected(
                         "Your account no longer exists. Please sign in again.",
                         false));
+
+        // Tokens carry whole seconds, so compare whole seconds: otherwise
+        // signing in right after the change would already count as older.
+        if (user.getPasswordChangedAt() != null
+                && jwtUtil.getIssuedAtFromToken(token).isBefore(
+                        user.getPasswordChangedAt()
+                                .truncatedTo(ChronoUnit.SECONDS)
+                                .atZone(ZoneId.systemDefault())
+                                .toInstant())) {
+            throw new AuthRejected(
+                    "Your password was changed. Please sign in again.", false);
+        }
 
         if (Boolean.TRUE.equals(user.getIsBlocked())) {
             // Forbidden, not unauthorized: the credentials are valid, the

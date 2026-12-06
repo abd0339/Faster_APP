@@ -22,6 +22,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -37,6 +38,7 @@ public class AuthService {
     // ─── OTP config ───────────────────────────────────
     private static final int OTP_EXPIRY_MINUTES = 10;
     private static final int OTP_MAX_ATTEMPTS = 3;
+    private static final String NO_ACTIVE_CODE = "No active code found. Request a new one.";
     private static final SecureRandom RANDOM = new SecureRandom();
     private final OtpRateLimitService otpRateLimitService;
 
@@ -104,10 +106,81 @@ public class AuthService {
             throw new BusinessException("Phone number is already verified");
         }
 
+        consumeCode(user, code);
+
+        user.setIsPhoneVerified(true);
+        userRepository.save(user);
+
+        log.info("✅ Phone verified for user {} ({})", user.getFullName(), phone);
+
+        String token = jwtUtil.generateToken(user.getEmail(), user.getRole().name());
+
+        return AuthResponse.builder()
+                .token(token)
+                .role(user.getRole().name())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .isBlocked(user.getIsBlocked())
+                .isPhoneVerified(true)
+                .requiresOtp(false)
+                .message("Phone verified! Welcome to Faster, " + user.getFullName() + "!")
+                .build();
+    }
+
+    // ─────────────────────────────────────────────────
+    // FORGOT PASSWORD — send a code by SMS
+    // Unknown numbers go through the same rate limit and get the same
+    // answer, so this cannot be used to find out who has an account.
+    // Admin accounts are excluded: whoever gets hold of a phone number must
+    // not get the whole platform with it. They use infra/set-password.sh.
+    // ─────────────────────────────────────────────────
+    @Transactional
+    public void sendPasswordResetCode(String phone) {
+        Optional<User> user = findResettable(phone);
+        if (user.isEmpty()) {
+            otpRateLimitService.checkAndRecord(phone, resolveClientIp());
+            return;
+        }
+        otpRepository.deleteAllByUserId(user.get().getId());
+        sendOtp(user.get(), CommunicationService.Channel.SMS,
+                "your password reset code is ");
+    }
+
+    // ─────────────────────────────────────────────────
+    // RESET PASSWORD — code from the SMS plus a new password
+    // Also signs out every existing session (passwordChangedAt).
+    // ─────────────────────────────────────────────────
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void resetPassword(String phone, String code, String newPassword) {
+        User user = findResettable(phone)
+                .orElseThrow(() -> new NotFoundException(NO_ACTIVE_CODE));
+
+        consumeCode(user, code);
+
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(LocalDateTime.now());
+        // The code proved that the phone is theirs.
+        user.setIsPhoneVerified(true);
+        userRepository.save(user);
+        log.info("🔑 Password reset for user {}", user.getId());
+    }
+
+    private Optional<User> findResettable(String phone) {
+        return userRepository.findByPhone(phone)
+                .filter(user -> user.getRole() != User.Role.ADMIN)
+                .filter(user -> !Boolean.FALSE.equals(user.getIsActive()));
+    }
+
+    // ─────────────────────────────────────────────────
+    // Accepts a code once, or throws. Callers need
+    // noRollbackFor = BusinessException so that wrong attempts count.
+    // ─────────────────────────────────────────────────
+    private void consumeCode(User user, String code) {
+
         OtpVerification otp = otpRepository
                 .findTopByUserIdAndIsUsedFalseOrderByCreatedAtDesc(user.getId())
-                .orElseThrow(() -> new NotFoundException(
-                        "No active OTP found. Request a new code."));
+                .orElseThrow(() -> new NotFoundException(NO_ACTIVE_CODE));
 
         if (LocalDateTime.now().isAfter(otp.getExpiresAt())) {
             otpRepository.deleteAllByUserId(user.getId());
@@ -127,30 +200,8 @@ public class AuthService {
                     "Wrong code. " + remaining + " attempt(s) remaining.");
         }
 
-        otp.setIsUsed(true);
-        otpRepository.save(otp);
-
-        user.setIsPhoneVerified(true);
-        userRepository.save(user);
-
         otpRepository.deleteAllByUserId(user.getId());
-        otpRateLimitService.clear(phone); 
-
-        log.info("✅ Phone verified for user {} ({})", user.getFullName(), phone);
-
-        String token = jwtUtil.generateToken(user.getEmail(), user.getRole().name());
-
-        return AuthResponse.builder()
-                .token(token)
-                .role(user.getRole().name())
-                .fullName(user.getFullName())
-                .email(user.getEmail())
-                .phone(user.getPhone())
-                .isBlocked(user.getIsBlocked())
-                .isPhoneVerified(true)
-                .requiresOtp(false)
-                .message("Phone verified! Welcome to Faster, " + user.getFullName() + "!")
-                .build();
+        otpRateLimitService.clear(user.getPhone());
     }
 
     // ─────────────────────────────────────────────────
@@ -267,6 +318,10 @@ public class AuthService {
     // ─────────────────────────────────────────────────
 
     private void sendOtp(User user, CommunicationService.Channel channel) {
+        sendOtp(user, channel, "your verification code is ");
+    }
+
+    private void sendOtp(User user, CommunicationService.Channel channel, String purpose) {
         String code = String.format("%06d", RANDOM.nextInt(900000) + 100000);
 
         OtpVerification otp = OtpVerification.builder()
@@ -297,7 +352,7 @@ public class AuthService {
         // tripling the Twilio cost (OTP: $0.36 -> $1.08). Keep this
         // message plain ASCII and under 160 characters; verify with
         // Twilio's Message Segment Calculator before changing it.
-        String message = "Faster App: your verification code is "
+        String message = "Faster App: " + purpose
                 + code + ". It expires in " + OTP_EXPIRY_MINUTES
                 + " minutes. If you did not request this, ignore this message.";
 

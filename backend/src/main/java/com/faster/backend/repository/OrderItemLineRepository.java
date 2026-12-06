@@ -9,4 +9,6 @@ import com.faster.backend.entity.OrderItemLine;
 public interface OrderItemLineRepository extends JpaRepository<OrderItemLine, Long> {
 
     List<OrderItemLine> findByOrderId(Long orderId);
+
+    List<OrderItemLine> findByOrderIdInOrderById(List<Long> orderIds);
 }

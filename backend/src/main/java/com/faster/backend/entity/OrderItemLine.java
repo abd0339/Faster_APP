@@ -40,6 +40,10 @@ public class OrderItemLine {
     @Column(name = "item_id", nullable = false)
     private Long itemId;
 
+    // The name when it was ordered: items can be renamed or deleted later.
+    @Column(name = "item_name")
+    private String itemName;
+
     @Column(nullable = false)
     private Integer quantity;
 

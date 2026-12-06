@@ -290,7 +290,7 @@ public class OrderController {
                                         .body(Map.of("message", "Access denied"));
                 }
 
-                return ResponseEntity.ok(order);
+                return ResponseEntity.ok(orderService.withItems(order));
         }
 
         // ─────────────────────────────────────────────────

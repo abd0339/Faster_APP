@@ -3,6 +3,7 @@ import 'package:dio/dio.dart' as dio;
 import 'package:latlong2/latlong.dart' hide DistanceCalculator;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_motion.dart';
@@ -10,6 +11,8 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/location_service.dart';
+import '../../../core/services/store_alerts.dart';
+import '../../../core/services/websocket_service.dart';
 import '../../../core/services/exchange_rate_service.dart';
 import '../../../core/utils/currency_converter.dart';
 import '../../../core/utils/currency_input_formatter.dart';
@@ -27,6 +30,7 @@ import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/map_picker_screen.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
+import '../../../shared/widgets/order_contents.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
@@ -43,7 +47,7 @@ class MerchantDashboardScreen extends StatefulWidget {
 }
 
 class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
-    with LazyTabMixin {
+    with LazyTabMixin, WidgetsBindingObserver {
   int _currentIndex = 0;
   List<dynamic> _activeOrders = [];
   bool _isLoading = true;
@@ -67,8 +71,57 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    StoreAlerts.instance.openOrders.addListener(_openOrdersIfRequested);
+    WidgetsBinding.instance
+        .addPostFrameCallback((_) => _openOrdersIfRequested());
     _loadData();
+    _listenForOrders();
     _detectMerchantLocation();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    StoreAlerts.instance.openOrders.removeListener(_openOrdersIfRequested);
+    WebSocketService.instance.disconnect();
+    super.dispose();
+  }
+
+  // ─── Live orders ──────────────────────────────────
+  // Live updates stop while the app is in the background.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadData();
+  }
+
+  Future<void> _listenForOrders() async {
+    try {
+      final res = await ApiService.instance.get(ApiConstants.currentUser);
+      if (!mounted) return;
+      await WebSocketService.instance.connect();
+      if (!mounted) return;
+      WebSocketService.instance
+          .subscribeToMerchant(res.data['id'] as int, _onOrderMessage);
+    } catch (_) {
+      // The list can still be refreshed by hand, and push still arrives.
+    }
+  }
+
+  void _onOrderMessage(Map<String, dynamic> message) {
+    if (!mounted) return;
+    if (message['type'] == 'NEW_ORDER') {
+      if (!kIsWeb) HapticFeedback.heavyImpact();
+      SystemSound.play(SystemSoundType.alert);
+      AppToast.success(context, 'New order: ${message['contents']}');
+    }
+    _loadData();
+  }
+
+  void _openOrdersIfRequested() {
+    if (!mounted || !StoreAlerts.instance.take()) return;
+    setState(() => _currentIndex = 1);
+    _loadData();
   }
 
   // ─── Auto-detect merchant location on startup ─────
@@ -392,6 +445,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
             Text('\$${order['grandTotal'] ?? 0}',
                 style: AppTextStyles.priceSmall),
           ]),
+          OrderContents(order: order),
           if (isO2O) ...[
             const SizedBox(height: 6),
             Row(children: [

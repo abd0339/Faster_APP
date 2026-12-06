@@ -292,7 +292,10 @@ public class CommunicationService {
                                 .messageType(type)
                                 .provider("twilio")
                                 .channel(channel.name())
-                                .messageBody(body)
+                                // Codes can reset a password: never store them.
+                                .messageBody(type == MessageLog.MessageType.OTP_VERIFICATION
+                                                ? body.replaceAll("\\b[0-9]{6}\\b", "******")
+                                                : body)
                                 .status(MessageLog.DeliveryStatus.PENDING)
                                 .relatedOrderId(orderId)
                                 .trackingCode(trackingCode)

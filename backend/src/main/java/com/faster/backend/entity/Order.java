@@ -1,14 +1,17 @@
 package com.faster.backend.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.faster.backend.dto.OrderLine;
 import com.faster.backend.util.UtcTimestampSerializer;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.DynamicUpdate;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "orders", indexes = {
@@ -148,6 +151,13 @@ public class Order {
         @Column(name = "merchant_commission_billed")
         @JsonIgnore
         private Boolean merchantCommissionBilled = false;
+
+        // ─── What was ordered (store orders) ──────────────
+        // Not a column: filled in by PricingService.attachItems for the
+        // people who handle or placed the order.
+        @Transient
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private List<OrderLine> items;
 
         // ─── Location data ────────────────────────────────
         private Double pickupLat;

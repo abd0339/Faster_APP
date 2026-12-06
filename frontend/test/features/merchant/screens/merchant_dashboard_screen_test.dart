@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
+import 'package:faster_app/core/services/store_alerts.dart';
 import 'package:faster_app/features/merchant/screens/merchant_dashboard_screen.dart';
 import 'package:faster_app/shared/widgets/app_empty_state.dart';
 import 'package:faster_app/shared/widgets/app_error_state.dart';
@@ -288,5 +289,42 @@ void main() {
       FakeHttpClientRequest(FakeHttpClientResponse(_singleOrderJson)),
     );
     await tester.pump(const Duration(milliseconds: 100));
+  });
+
+  testWidgets('a tapped order notification opens the orders with their contents',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    routing.ordersResponder = (_) async => FakeHttpClientRequest(
+          FakeHttpClientResponse(jsonEncode([
+            {
+              'id': 1,
+              'trackingCode': 'ORD001',
+              'status': 'PENDING',
+              'grandTotal': 22,
+              'deliveryAddress': '123 Main St',
+              'customerNotes': 'No onions',
+              'items': [
+                {'name': 'Burger', 'quantity': 2},
+                {'name': 'Cola', 'quantity': 1},
+              ],
+            },
+          ])),
+        );
+
+    // The tap started the app, so it happened before the dashboard existed.
+    StoreAlerts.instance.openOrders.value = true;
+    await tester.pumpWidget(_buildApp(
+        mediaQueryData: const MediaQueryData(disableAnimations: true)));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('All Orders'), findsOneWidget);
+    expect(find.text('2 × Burger'), findsOneWidget);
+    expect(find.text('1 × Cola'), findsOneWidget);
+    expect(find.text('Note: No onions'), findsOneWidget);
+    expect(StoreAlerts.instance.openOrders.value, isFalse);
   });
 }

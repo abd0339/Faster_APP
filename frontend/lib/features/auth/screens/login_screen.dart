@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -234,7 +235,25 @@ class _LoginScreenState extends State<LoginScreen>
                                   },
                                 ),
 
-                                const SizedBox(height: 24),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    onPressed: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            const ForgotPasswordScreen(),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Forgot password?',
+                                      style: AppTextStyles.bodyMedium.copyWith(
+                                          color: AppColors.primary),
+                                    ),
+                                  ),
+                                ),
+
+                                const SizedBox(height: 8),
 
                                 // ─── Login button ─
                                 AppButton(

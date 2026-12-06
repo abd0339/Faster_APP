@@ -15,6 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -105,6 +107,7 @@ public class OrderService {
 
         // An offer that arrives later than this is probably taken.
         private static final Duration ORDER_OFFER_EXPIRY = Duration.ofMinutes(10);
+        private static final Duration STORE_ALERT_EXPIRY = Duration.ofHours(1);
 
         // ─────────────────────────────────────────────────
         // FIX (M2): ORDER STATUS STATE MACHINE
@@ -262,6 +265,8 @@ public class OrderService {
 
                 pricingService.claimOffer(price.offer());
                 pricingService.decrementStockForOrder(saved.getId(), items);
+                pricingService.attachItems(List.of(saved));
+                alertStore(saved);
 
                 notifyNearestDrivers(
                                 saved, effectivePickupLat, effectivePickupLng,
@@ -441,12 +446,15 @@ public class OrderService {
 
                 releaseReservations(saved);
 
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/order/" + saved.getId(),
                                 buildStatusUpdate(saved));
 
                 // Let the merchant know, if this order had one
                 if (saved.getMerchant() != null) {
+                        broadcast(
+                                        "/topic/merchant/" + saved.getMerchant().getId(),
+                                        buildStatusUpdate(saved));
                         pushNotificationService.sendToUser(
                                         saved.getMerchant().getId(),
                                         "Order cancelled",
@@ -741,8 +749,8 @@ public class OrderService {
         // GET CUSTOMER ORDERS
         // ─────────────────────────────────────────────────
         public List<Order> getCustomerOrders(Long customerId) {
-                return orderRepository
-                                .findByCustomerIdOrderByCreatedAtDesc(customerId);
+                return pricingService.attachItems(orderRepository
+                                .findByCustomerIdOrderByCreatedAtDesc(customerId));
         }
 
         // ─────────────────────────────────────────────────
@@ -797,14 +805,14 @@ public class OrderService {
                                 .orElseThrow(() -> new NotFoundException("Order not found"));
 
                 if (saved.getMerchant() != null) {
-                        messagingTemplate.convertAndSend(
+                        broadcast(
                                         "/topic/merchant/" +
                                                         saved.getMerchant().getId(),
                                         buildStatusUpdate(saved));
                 }
 
                 if (saved.getCustomer() != null) {
-                        messagingTemplate.convertAndSend(
+                        broadcast(
                                         "/topic/order/" + orderId,
                                         buildStatusUpdate(saved));
 
@@ -903,7 +911,7 @@ public class OrderService {
                         releaseReservations(saved);
                 }
 
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/order/" + orderId,
                                 buildStatusUpdate(saved));
 
@@ -931,7 +939,7 @@ public class OrderService {
                 }
 
                 if (saved.getMerchant() != null) {
-                        messagingTemplate.convertAndSend(
+                        broadcast(
                                         "/topic/merchant/" +
                                                         saved.getMerchant().getId(),
                                         buildStatusUpdate(saved));
@@ -1016,12 +1024,12 @@ public class OrderService {
                 // all) that meant a dispute produced zero realtime signal to
                 // either the customer or the driver, unlike every other
                 // status-mutating method in this class.
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/order/" + orderId,
                                 buildStatusUpdate(saved));
 
                 if (saved.getMerchant() != null) {
-                        messagingTemplate.convertAndSend(
+                        broadcast(
                                         "/topic/merchant/" +
                                                         saved.getMerchant().getId(),
                                         buildStatusUpdate(saved));
@@ -1049,7 +1057,7 @@ public class OrderService {
                                                         "trackingCode", saved.getTrackingCode()));
                 }
 
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/admin/disputes",
                                 buildStatusUpdate(saved));
 
@@ -1105,12 +1113,12 @@ public class OrderService {
                         releaseReservations(saved);
                 }
 
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/order/" + orderId,
                                 buildStatusUpdate(saved));
 
                 if (saved.getMerchant() != null) {
-                        messagingTemplate.convertAndSend(
+                        broadcast(
                                         "/topic/merchant/" +
                                                         saved.getMerchant().getId(),
                                         buildStatusUpdate(saved));
@@ -1179,7 +1187,7 @@ public class OrderService {
 
                 Order saved = orderRepository.save(order);
 
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/order/" + saved.getId(),
                                 buildStatusUpdate(saved));
 
@@ -1279,7 +1287,7 @@ public class OrderService {
 
                 Order saved = orderRepository.save(order);
 
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/order/" + saved.getId(),
                                 buildStatusUpdate(saved));
 
@@ -1355,7 +1363,7 @@ public class OrderService {
                 Order saved = orderRepository.save(order);
 
                 // Let the merchant/driver know the price just updated
-                messagingTemplate.convertAndSend(
+                broadcast(
                                 "/topic/order/" + saved.getId(),
                                 buildStatusUpdate(saved));
 
@@ -1365,14 +1373,18 @@ public class OrderService {
                 return saved;
         }
 
+        public Order withItems(Order order) {
+                return pricingService.attachItems(List.of(order)).get(0);
+        }
+
         public List<Order> getMerchantOrders(Long merchantId) {
-                return orderRepository
-                                .findByMerchantIdOrderByCreatedAtDesc(merchantId);
+                return pricingService.attachItems(orderRepository
+                                .findByMerchantIdOrderByCreatedAtDesc(merchantId));
         }
 
         public List<Order> getDriverOrders(Long driverId) {
-                return orderRepository
-                                .findByDriverIdOrderByCreatedAtDesc(driverId);
+                return pricingService.attachItems(orderRepository
+                                .findByDriverIdOrderByCreatedAtDesc(driverId));
         }
 
         public List<Order> getActiveDriverOrders(Long driverId) {
@@ -1407,7 +1419,7 @@ public class OrderService {
                                                         SEARCH_RADIUS_KM);
                 }
 
-                nearbyDrivers.forEach(driverId -> messagingTemplate.convertAndSend(
+                nearbyDrivers.forEach(driverId -> broadcast(
                                 "/topic/driver/" + driverId,
                                 buildOrderNotification(order)));
 
@@ -1417,8 +1429,9 @@ public class OrderService {
                         buildOrderNotification(order).forEach(
                                         (key, value) -> data.put(key, String.valueOf(value)));
                         data.put("type", "new_order");
-                        pushNotificationService.sendUrgentToUsers(
-                                        nearbyDrivers,
+                        List<Long> offeredTo = nearbyDrivers;
+                        afterCommit(() -> pushNotificationService.sendUrgentToUsers(
+                                        offeredTo,
                                         orderType == Order.OrderType.MOBILITY
                                                         ? "New ride request"
                                                         : "New delivery order",
@@ -1426,7 +1439,7 @@ public class OrderService {
                                                         ? "see order"
                                                         : data.get("pickupAddress"))
                                                         + ". Your fee: $" + order.getDeliveryFee(),
-                                        data, ORDER_OFFER_EXPIRY);
+                                        data, ORDER_OFFER_EXPIRY));
                 }
 
                 log.info("📡 Pinged {} drivers for {}",
@@ -1504,6 +1517,56 @@ public class OrderService {
                                 order.getDeliveryAddress() != null
                                                 ? order.getDeliveryAddress()
                                                 : "");
+        }
+
+        // Tells the store there is something to prepare: live if its app is
+        // open, by push notification otherwise.
+        private void alertStore(Order order) {
+                String contents = order.getItems() == null ? ""
+                                : order.getItems().stream()
+                                                .map(line -> line.quantity() + "x " + line.name())
+                                                .collect(Collectors.joining(", "));
+                Long merchantId = order.getMerchant().getId();
+
+                broadcast("/topic/merchant/" + merchantId,
+                                Map.of("type", "NEW_ORDER",
+                                                "orderId", order.getId(),
+                                                "trackingCode", order.getTrackingCode(),
+                                                "contents", contents));
+                afterCommit(() -> pushNotificationService.sendUrgentToUsers(
+                                List.of(merchantId),
+                                "New order: $" + order.getTotalPrice(),
+                                contents,
+                                Map.of("type", "store_order",
+                                                "orderId", String.valueOf(order.getId()),
+                                                "trackingCode", order.getTrackingCode()),
+                                STORE_ALERT_EXPIRY));
+        }
+
+        // Apps reload as soon as they hear about a change, so they must not
+        // hear about it before it is saved, or at all if saving fails.
+        private void broadcast(String destination, Object payload) {
+                afterCommit(() -> messagingTemplate.convertAndSend(destination, payload));
+        }
+
+        private void afterCommit(Runnable action) {
+                if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                        action.run();
+                        return;
+                }
+                TransactionSynchronizationManager.registerSynchronization(
+                                new TransactionSynchronization() {
+                                        @Override
+                                        public void afterCommit() {
+                                                try {
+                                                        action.run();
+                                                } catch (RuntimeException e) {
+                                                        // The change itself is saved.
+                                                        log.error("Could not send a live update: {}",
+                                                                        e.getMessage());
+                                                }
+                                        }
+                                });
         }
 
         // Gives back what a cancelled order was holding.

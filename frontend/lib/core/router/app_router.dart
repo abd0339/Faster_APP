@@ -15,6 +15,7 @@ import '../../core/constants/app_motion.dart';
 import '../../features/customer/screens/customer_order_tracking_screen.dart';
 import '../services/driver_offers.dart';
 import '../services/push_notification_service.dart';
+import '../services/store_alerts.dart';
 import '../services/notification_log_service.dart';
 import '../models/notification_entry.dart';
 
@@ -39,6 +40,13 @@ void handleNotificationNavigation(
   if (data['type'] == 'new_order') {
     navigatorKey.currentState?.popUntil((route) => route.isFirst);
     DriverOffers.instance.pending.value = data;
+    return;
+  }
+
+  // The store's own orders tab, not the customer's tracking screen.
+  if (data['type'] == 'store_order' || data['type'] == 'order_cancelled') {
+    navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    StoreAlerts.instance.openOrders.value = true;
     return;
   }
 

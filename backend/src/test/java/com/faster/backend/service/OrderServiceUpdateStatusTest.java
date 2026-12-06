@@ -18,6 +18,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.Order.OrderStatus;
@@ -99,5 +101,24 @@ class OrderServiceUpdateStatusTest {
         assertThrows(BusinessException.class,
                 () -> orderService.updateTrackingLocation("FST-TEST", 33.9, 35.5));
         verify(orderRepository, never()).save(any());
+    }
+
+    @Test
+    void appsHearAboutAChangeOnlyOnceItIsSaved() {
+        when(orderRepository.findById(9L)).thenReturn(Optional.of(order(OrderStatus.ACCEPTED)));
+        when(orderRepository.transitionStatus(eq(9L), any(), any(), any())).thenReturn(1);
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            orderService.updateStatus(9L, OrderStatus.PREPARING, 5L);
+            verifyNoInteractions(messagingTemplate);
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+            verify(messagingTemplate).convertAndSend(eq("/topic/merchant/3"), any(Object.class));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 }

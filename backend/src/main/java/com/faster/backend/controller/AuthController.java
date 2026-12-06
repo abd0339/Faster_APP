@@ -9,6 +9,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -69,6 +70,28 @@ public class AuthController {
             authService.resendOtp(request.getPhone(), request.getChannel()));
     }
 
+    // ─── POST /api/auth/forgot-password ──────────────
+    // Sends a reset code by SMS. Body: { "phone": "+96170000001" }
+    // Answers the same whether or not the number has an account.
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequest request) {
+        authService.sendPasswordResetCode(request.getPhone());
+        return ResponseEntity.ok(java.util.Map.of("message",
+                "If this number has an account, a code is on its way by SMS."));
+    }
+
+    // ─── POST /api/auth/reset-password ───────────────
+    // Body: { "phone": "...", "code": "482917", "newPassword": "..." }
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(
+            @Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(
+                request.getPhone(), request.getCode(), request.getNewPassword());
+        return ResponseEntity.ok(java.util.Map.of("message",
+                "Password changed. You can sign in now."));
+    }
+
     // ─── POST /api/auth/logout ────────────────────────
     // M5: revokes the caller's token so it stops working
     // immediately, instead of remaining valid for up to ten more
@@ -100,6 +123,35 @@ public class AuthController {
         @Pattern(regexp = "^[0-9]{6}$",
                  message = "Code must be exactly 6 digits")
         private String code;
+    }
+
+    @Data
+    public static class ForgotPasswordRequest {
+
+        @NotBlank(message = "Phone is required")
+        @Pattern(regexp = "^\\+?[0-9]{7,15}$",
+                 message = "Phone number must be valid")
+        private String phone;
+    }
+
+    @Data
+    public static class ResetPasswordRequest {
+
+        @NotBlank(message = "Phone is required")
+        private String phone;
+
+        @NotBlank(message = "Code is required")
+        @Pattern(regexp = "^[0-9]{6}$",
+                 message = "Code must be exactly 6 digits")
+        private String code;
+
+        // Same rules as registration. BCrypt ignores anything past 72 bytes.
+        @NotBlank(message = "Password is required")
+        @Size(min = 8, max = 72,
+              message = "Password must be between 8 and 72 characters")
+        @Pattern(regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).*$",
+                 message = "Password must contain at least one uppercase letter, one lowercase letter, and one number")
+        private String newPassword;
     }
 
     @Data

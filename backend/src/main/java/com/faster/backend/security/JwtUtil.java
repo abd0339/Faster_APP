@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.Key;
+import java.time.Instant;
 import java.util.Date;
 
 /**
@@ -52,6 +53,10 @@ public class JwtUtil {
 
     public String getEmailFromToken(String token) {
         return parseClaims(token).getSubject();
+    }
+
+    public Instant getIssuedAtFromToken(String token) {
+        return parseClaims(token).getIssuedAt().toInstant();
     }
 
     public String getRoleFromToken(String token) {
