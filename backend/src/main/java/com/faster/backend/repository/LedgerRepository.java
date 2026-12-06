@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface LedgerRepository
@@ -87,19 +88,19 @@ public interface LedgerRepository
             @Param("endOfMonth") LocalDateTime endOfMonth);
 
     // ─── Platform total revenue (all commissions ever) ──
-    @Query("SELECT COALESCE(SUM(l.amount), 0) " +
+    @Query("SELECT COALESCE(SUM(CASE WHEN l.category = 'REFUND' " +
+           "THEN -l.amount ELSE l.amount END), 0) " +
            "FROM LedgerEntry l " +
            "WHERE l.category IN " +
-           "('DRIVER_COMMISSION', 'MERCHANT_COMMISSION') " +
-           "AND l.type = 'DEBIT'")
+           "('DRIVER_COMMISSION', 'MERCHANT_COMMISSION', 'REFUND')")
     BigDecimal getPlatformTotalRevenue();
 
     // ─── Platform revenue in date range ───────────────
-    @Query("SELECT COALESCE(SUM(l.amount), 0) " +
+    @Query("SELECT COALESCE(SUM(CASE WHEN l.category = 'REFUND' " +
+           "THEN -l.amount ELSE l.amount END), 0) " +
            "FROM LedgerEntry l " +
            "WHERE l.category IN " +
-           "('DRIVER_COMMISSION', 'MERCHANT_COMMISSION') " +
-           "AND l.type = 'DEBIT' " +
+           "('DRIVER_COMMISSION', 'MERCHANT_COMMISSION', 'REFUND') " +
            "AND l.createdAt >= :from AND l.createdAt < :to")
     BigDecimal getPlatformRevenueInRange(
             @Param("from") LocalDateTime from,
@@ -119,6 +120,11 @@ public interface LedgerRepository
            "ORDER BY l.createdAt DESC")
     List<LedgerEntry> findUnsettledCommissions(
             @Param("driverId") Long driverId);
+
+    // ─── The entry of one kind for an order ───────────
+    Optional<LedgerEntry> findFirstByOrderIdAndCategory(
+            Long orderId,
+            LedgerEntry.EntryCategory category);
 
     // ─── Check if order already has a ledger entry ────
     // Used in recordDriverCommission() to prevent double-recording

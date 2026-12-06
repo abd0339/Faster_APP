@@ -35,7 +35,7 @@ public class Order {
         private Long id;
 
         // ─── Unique tracking code for O2O link ───────────
-        // Format: FST-20260606-A3X9
+        // Format: FST-7K2MQ9XR4T
         @Column(nullable = false, unique = true)
         private String trackingCode;
 
@@ -138,6 +138,16 @@ public class Order {
         @Builder.Default
         @Column(name = "merchant_commission", precision = 10, scale = 2)
         private BigDecimal merchantCommission = BigDecimal.ZERO;
+
+        // ─── Offer included in the price (store orders) ───
+        @Column(name = "applied_offer_id")
+        private Long appliedOfferId;
+
+        // ─── Already in a nightly merchant commission entry ─
+        @Builder.Default
+        @Column(name = "merchant_commission_billed")
+        @JsonIgnore
+        private Boolean merchantCommissionBilled = false;
 
         // ─── Location data ────────────────────────────────
         private Double pickupLat;

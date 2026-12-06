@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
 import 'package:faster_app/core/services/websocket_service.dart';
@@ -52,7 +51,6 @@ void main() {
   final routing = _OrderRouting();
 
   setUpAll(() {
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://localhost:8080');
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient(routing.route));
   });
 

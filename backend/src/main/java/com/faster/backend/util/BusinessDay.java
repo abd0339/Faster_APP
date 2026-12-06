@@ -21,6 +21,11 @@ public final class BusinessDay {
         return LocalDate.now(ZONE);
     }
 
+    /** Wall-clock time in Beirut, for comparing with dates merchants typed. */
+    public static LocalDateTime now() {
+        return LocalDateTime.now(ZONE);
+    }
+
     /** Beirut midnight at the start of {@code day}, in the storage zone. */
     public static LocalDateTime startOf(LocalDate day) {
         return startOf(day, ZoneId.systemDefault());

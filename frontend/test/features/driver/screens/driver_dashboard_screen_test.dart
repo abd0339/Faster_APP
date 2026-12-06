@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
 import 'package:faster_app/features/driver/screens/driver_dashboard_screen.dart';
@@ -104,7 +103,6 @@ void main() {
     // Every unrouted API call fired by the screen must fail immediately
     // rather than hang on a real network timeout — nothing here needs the
     // backend up.
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://localhost:8080');
     // Installed once, globally: see RoutingHttpClient's doc comment for
     // why a per-test HttpOverrides.runZoned wrapper wouldn't work here.
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient(routing.route));

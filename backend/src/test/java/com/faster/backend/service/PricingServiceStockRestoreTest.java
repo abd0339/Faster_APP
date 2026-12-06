@@ -67,13 +67,15 @@ class PricingServiceStockRestoreTest {
     void setUp() {
         pricingService = new PricingService(
                 itemRepository, modifierOptionRepository, addonRepository,
-                orderItemLineRepository, menuCacheService);
+                orderItemLineRepository, menuCacheService,
+                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class));
     }
 
     @Test
     void decrementStockForOrder_recordsOrderItemLineAndDecrementsFiniteStock() {
         Item finiteStockItem = Item.builder().id(ITEM_ID).stockQuantity(10).build();
         when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(finiteStockItem));
+        when(itemRepository.decrementStock(ITEM_ID, 3)).thenReturn(1);
 
         OrderItemLineRequest line = new OrderItemLineRequest();
         line.setItemId(ITEM_ID);
@@ -111,6 +113,7 @@ class PricingServiceStockRestoreTest {
                 .merchant(User.builder().id(MERCHANT_ID).build())
                 .build();
         when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(item));
+        when(itemRepository.decrementStock(ITEM_ID, 2)).thenReturn(1);
 
         OrderItemLineRequest line = new OrderItemLineRequest();
         line.setItemId(ITEM_ID);
@@ -155,5 +158,21 @@ class PricingServiceStockRestoreTest {
 
         verify(itemRepository, times(1)).incrementStock(ITEM_ID, 3);
         verify(itemRepository, never()).incrementStock(eq(UNLIMITED_ITEM_ID), anyInt());
+    }
+
+    @Test
+    void decrementStockForOrder_failsTheOrderWhenSomeoneElseTookTheLastOne() {
+        when(itemRepository.findById(ITEM_ID)).thenReturn(Optional.of(
+                Item.builder().id(ITEM_ID).name("Pie").stockQuantity(1).build()));
+        when(itemRepository.decrementStock(ITEM_ID, 1)).thenReturn(0);
+
+        OrderItemLineRequest line = new OrderItemLineRequest();
+        line.setItemId(ITEM_ID);
+        line.setQuantity(1);
+
+        org.junit.jupiter.api.Assertions.assertThrows(
+                com.faster.backend.exception.BusinessException.class,
+                () -> pricingService.decrementStockForOrder(ORDER_ID, List.of(line)));
+        verify(orderItemLineRepository, never()).save(any(OrderItemLine.class));
     }
 }

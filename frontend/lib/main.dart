@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'core/services/api_service.dart';
 import 'core/services/storage_service.dart';
@@ -66,12 +65,6 @@ void main() async {
   // WhatsApp/SMS message, so the app must be able to read it.
   if (kIsWeb) {
     usePathUrlStrategy();
-  }
-
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (_) {
-    // .env not found — using defaults
   }
 
   await SystemChrome.setPreferredOrientations([

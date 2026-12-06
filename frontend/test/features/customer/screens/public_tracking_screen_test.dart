@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
@@ -97,7 +96,6 @@ void main() {
   final routing = _TrackingRouting();
 
   setUpAll(() {
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://localhost:8080');
     FlutterSecureStoragePlatform.instance = _FakeSecureStorage();
     GeolocatorPlatform.instance = _DeniedGeolocatorPlatform();
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient(routing.route));

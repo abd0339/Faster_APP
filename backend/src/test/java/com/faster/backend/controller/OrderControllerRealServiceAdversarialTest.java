@@ -81,7 +81,8 @@ class OrderControllerRealServiceAdversarialTest {
     void setUp() {
         PricingService pricingService = new PricingService(
                 itemRepository, modifierOptionRepository, addonRepository,
-                orderItemLineRepository, menuCacheService);
+                orderItemLineRepository, menuCacheService,
+                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class));
         ReflectionTestUtils.setField(pricingService, "maxDeliveryDistanceKm", 6.0);
         ReflectionTestUtils.setField(
                 pricingService, "deliveryBaseFee", new BigDecimal("1.00"));

@@ -6,6 +6,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/offer_label.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
@@ -308,8 +309,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
         separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
         itemBuilder: (_, i) {
           final offer = _offers[i] as Map<String, dynamic>;
-          final discount = offer['discountPercent'];
-          final type = offer['offerType'] as String? ?? '';
+          final label = offerLabel(offer);
           return Container(
             width: 200,
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -324,9 +324,9 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (discount != null)
+                if (label != null)
                   Text(
-                    type == 'PERCENTAGE' ? '$discount% OFF' : '\$$discount OFF',
+                    label,
                     style: AppTextStyles.price.copyWith(fontSize: 22),
                   ),
                 const SizedBox(height: AppSpacing.xs),

@@ -255,5 +255,21 @@ class OrderServiceDisputeAndCancelTest {
 
         verify(pricingService, times(1)).restoreStockForOrder(ORDER_ID);
         verify(ledgerService, never()).recordDriverCommission(any());
+        verify(ledgerService, times(1)).refundCommissions(disputed);
+    }
+
+    @Test
+    void resolveDispute_toDelivered_keepsTheOriginalDeliveryTime() {
+        LocalDateTime delivered = LocalDateTime.now().minusDays(3);
+        Order disputed = Order.builder()
+                .id(ORDER_ID).status(Order.OrderStatus.DISPUTED)
+                .trackingCode("FST-TEST").deliveredAt(delivered).build();
+        when(orderRepository.resolveIfDisputed(
+                eq(ORDER_ID), eq(Order.OrderStatus.DELIVERED), any())).thenReturn(1);
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(disputed));
+        when(orderRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        assertEquals(delivered, orderService.resolveDispute(
+                ORDER_ID, Order.OrderStatus.DELIVERED).getDeliveredAt());
     }
 }

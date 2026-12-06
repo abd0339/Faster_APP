@@ -1,31 +1,20 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 class AppConfig {
   AppConfig._();
 
-  // ─── Backend URL ──────────────────────────────────
-  static String get backendUrl =>
-      dotenv.env['BACKEND_URL'] ?? 'http://localhost:8080';
+  // Everything in a Flutter build is public, so configuration is compiled in
+  // and never read from a bundled file that could contain secrets.
+  // Override with: flutter run --dart-define=BACKEND_URL=http://10.0.2.2:8080
+  static const String _backendOverride = String.fromEnvironment('BACKEND_URL');
 
-  // ─── Google Places API Key ─────────────────────────
-  // H5 REMOVED: the Places key must never be in the client bundle
-  // again — anything shipped to a browser is public. Address search
-  // goes through /api/places/* on the backend, which holds the key.
+  static String get backendUrl {
+    if (_backendOverride.isNotEmpty) return _backendOverride;
+    if (!kReleaseMode) return 'http://localhost:8080';
+    // nginx serves the web app and the API from the same origin.
+    return kIsWeb ? Uri.base.origin : 'https://faster-app.org';
+  }
 
-  // ─── Admin WhatsApp ────────────────────────────────
-  static String get adminWhatsApp =>
-      dotenv.env['ADMIN_WHATSAPP'] ?? '96100000000';
-
-  // ─── Is Google Places enabled? ────────────────────
-
-  // ─── Commission rates ──────────────────────────────
-  static double get driverCommissionRate =>
-      double.tryParse(dotenv.env['DRIVER_COMMISSION_RATE'] ?? '') ?? 0.20;
-
-  static double get merchantCommissionRate =>
-      double.tryParse(dotenv.env['MERCHANT_COMMISSION_RATE'] ?? '') ?? 0.10;
-
-  // ─── Static config (no secrets) ────────────────────
   static const double defaultDeliveryFee = 2.00;
   static const double searchRadiusKm = 5.0;
 }

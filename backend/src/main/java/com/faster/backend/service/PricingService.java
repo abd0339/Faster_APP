@@ -1,22 +1,28 @@
 package com.faster.backend.service;
 
+import com.faster.backend.dto.CartPrice;
 import com.faster.backend.dto.OrderItemLineRequest;
 import com.faster.backend.entity.Item;
 import com.faster.backend.entity.ItemAddon;
 import com.faster.backend.entity.ModifierOption;
+import com.faster.backend.entity.Offer;
 import com.faster.backend.entity.OrderItemLine;
 import com.faster.backend.entity.RideVehicle;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.ItemAddonRepository;
 import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.ModifierOptionRepository;
+import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.OrderItemLineRepository;
+import com.faster.backend.util.BusinessDay;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -73,6 +79,7 @@ public class PricingService {
     private final ItemAddonRepository addonRepository;
     private final OrderItemLineRepository orderItemLineRepository;
     private final MenuCacheService menuCacheService;
+    private final OfferRepository offerRepository;
 
     // FIX: these two rates used to be independently declared as
     // separate constants in both OrderService (feeding the estimate
@@ -177,12 +184,14 @@ public class PricingService {
     // Earth radius in km, for haversine
     private static final double EARTH_RADIUS_KM = 6371.0;
 
+    private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
+
     // ─────────────────────────────────────────────────
     // ITEM PRICING — the C2 fix
     // Recomputes the order total from the merchant's own
     // catalog. Client-sent prices are never trusted.
     // ─────────────────────────────────────────────────
-    public BigDecimal calculateItemsTotal(
+    private List<PricedLine> priceLines(
             Long merchantId,
             List<OrderItemLineRequest> lines) {
 
@@ -191,7 +200,7 @@ public class PricingService {
                     "Order must contain at least one item");
         }
 
-        BigDecimal total = BigDecimal.ZERO;
+        List<PricedLine> priced = new ArrayList<>();
 
         for (OrderItemLineRequest line : lines) {
 
@@ -265,15 +274,107 @@ public class PricingService {
             BigDecimal lineTotal = lineUnitPrice
                     .multiply(BigDecimal.valueOf(line.getQuantity()));
 
-            total = total.add(lineTotal);
+            priced.add(new PricedLine(item, lineTotal));
         }
 
-        return total.setScale(2, RoundingMode.HALF_UP);
+        return priced;
+    }
+
+    private record PricedLine(Item item, BigDecimal total) {
+    }
+
+    // ─────────────────────────────────────────────────
+    // CART PRICE — items, delivery and the best live offer
+    // One offer per order: the one that saves the customer most. Used for
+    // both the quote and the order, so they cannot disagree.
+    // ─────────────────────────────────────────────────
+    public CartPrice priceCart(
+            Long merchantId,
+            List<OrderItemLineRequest> lines,
+            BigDecimal deliveryFee) {
+
+        List<PricedLine> priced = priceLines(merchantId, lines);
+        BigDecimal subtotal = sum(priced);
+
+        CartPrice best = new CartPrice(
+                subtotal, BigDecimal.ZERO, deliveryFee, BigDecimal.ZERO, null);
+        for (Offer offer : offerRepository.findLiveOffers(merchantId, BusinessDay.now())) {
+            CartPrice candidate = applyOffer(offer, priced, subtotal, deliveryFee);
+            if (candidate.discount().compareTo(best.discount()) > 0) {
+                best = candidate;
+            }
+        }
+        return best;
+    }
+
+    private CartPrice applyOffer(Offer offer, List<PricedLine> priced,
+            BigDecimal subtotal, BigDecimal deliveryFee) {
+
+        BigDecimal eligible = sum(priced.stream()
+                .filter(line -> covers(offer, line.item()))
+                .toList());
+        BigDecimal value = offer.getDiscountPercent() != null
+                ? offer.getDiscountPercent().max(BigDecimal.ZERO)
+                : BigDecimal.ZERO;
+        BigDecimal itemsDiscount = BigDecimal.ZERO;
+        BigDecimal deliveryDiscount = BigDecimal.ZERO;
+
+        switch (offer.getOfferType()) {
+            case PERCENTAGE -> itemsDiscount = eligible
+                    .multiply(value.min(ONE_HUNDRED))
+                    .divide(ONE_HUNDRED, 2, RoundingMode.HALF_UP);
+            case FIXED_AMOUNT -> itemsDiscount = value.min(eligible);
+            // The store pays the driver's fee out of its sale, so it can
+            // never cover more than the sale is worth.
+            case FREE_DELIVERY -> deliveryDiscount = eligible.signum() > 0
+                    ? deliveryFee.min(subtotal)
+                    : BigDecimal.ZERO;
+            case BUY_X_GET_Y -> {
+                // Has no quantities to calculate with.
+            }
+        }
+        return new CartPrice(
+                subtotal, itemsDiscount, deliveryFee, deliveryDiscount, offer);
+    }
+
+    // No items and no categories selected means the whole store.
+    private boolean covers(Offer offer, Item item) {
+        if (offer.getAppliedToItems().isEmpty()
+                && offer.getAppliedToCategories().isEmpty()) {
+            return true;
+        }
+        boolean itemMatches = offer.getAppliedToItems().stream()
+                .anyMatch(i -> i.getId().equals(item.getId()));
+        boolean categoryMatches = item.getCategory() != null
+                && offer.getAppliedToCategories().stream()
+                        .anyMatch(c -> c.getId().equals(item.getCategory().getId()));
+        return itemMatches || categoryMatches;
+    }
+
+    private BigDecimal sum(List<PricedLine> lines) {
+        return lines.stream()
+                .map(PricedLine::total)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    public void claimOffer(Offer offer) {
+        if (offer != null && offerRepository.claimUse(offer.getId()) == 0) {
+            throw new BusinessException(
+                    "The offer \"" + offer.getTitle() + "\" has just ended. "
+                    + "Please review the new price.");
+        }
+    }
+
+    public void releaseOffer(Long offerId) {
+        if (offerId != null) {
+            offerRepository.releaseUse(offerId);
+        }
     }
 
     // ─────────────────────────────────────────────────
     // Decrement stock for each ordered line.
-    // Call ONLY after calculateItemsTotal() has validated
+    // Call ONLY after priceCart() has validated
     // availability, and only once per successfully created order.
     // Skips items with unlimited stock (-1).
     //
@@ -290,14 +391,25 @@ public class PricingService {
         // own doc). Without eviction here, the public menu kept serving a
         // stale pre-order stock count for up to the cache's 5-minute TTL.
         java.util.Set<Long> merchantIdsToEvict = new java.util.HashSet<>();
-        for (OrderItemLineRequest line : lines) {
+        // Always in the same order, so two carts with the same items cannot
+        // deadlock on each other's rows.
+        List<OrderItemLineRequest> ordered = lines.stream()
+                .sorted(Comparator.comparing(OrderItemLineRequest::getItemId))
+                .toList();
+        for (OrderItemLineRequest line : ordered) {
             Item item = itemRepository.findById(line.getItemId())
                     .orElse(null);
             if (item == null) continue;
             if (item.getStockQuantity() != null
                     && item.getStockQuantity() != -1) {
-                itemRepository.decrementStock(
-                        line.getItemId(), line.getQuantity());
+                // 0 rows: someone else bought it after the availability
+                // check. Throwing rolls the whole order back.
+                if (itemRepository.decrementStock(
+                        line.getItemId(), line.getQuantity()) == 0) {
+                    throw new BusinessException(
+                            "\"" + item.getName()
+                            + "\" does not have enough stock");
+                }
                 if (item.getMerchant() != null) {
                     merchantIdsToEvict.add(item.getMerchant().getId());
                 }

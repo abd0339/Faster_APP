@@ -90,8 +90,10 @@ class OrderServiceDistanceCapTest {
                 .thenReturn(Optional.of(userWithNoStoreLocation(merchantId)));
         when(userRepository.findById(customerId))
                 .thenReturn(Optional.of(userWithNoStoreLocation(customerId)));
-        when(pricingService.calculateItemsTotal(eq(merchantId), any()))
-                .thenReturn(new BigDecimal("10.00"));
+        when(pricingService.priceCart(eq(merchantId), any(), any()))
+                .thenReturn(new com.faster.backend.dto.CartPrice(
+                        new BigDecimal("10.00"), BigDecimal.ZERO,
+                        new BigDecimal("1.00"), BigDecimal.ZERO, null));
         when(pricingService.calculateDeliveryFee(any(), any(), any(), any()))
                 .thenReturn(new BigDecimal("1.00"));
         when(pricingService.exceedsMaxDeliveryDistance(any(), any(), any(), any()))

@@ -1,25 +1,34 @@
 package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.faster.backend.entity.LedgerEntry;
+import com.faster.backend.entity.LedgerEntry.EntryCategory;
+import com.faster.backend.entity.LedgerEntry.EntryType;
+import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
@@ -43,28 +52,31 @@ class LedgerServiceMerchantCommissionTest {
     private static final LocalDate DAY = LocalDate.parse("2026-12-06");
     private final User merchant = User.builder()
             .id(7L).fullName("Store").role(User.Role.MERCHANT).build();
+    private final User driver = User.builder()
+            .id(5L).fullName("Driver").role(User.Role.DRIVER).build();
 
     @BeforeEach
     void setUp() {
-        PricingService pricing = new PricingService(null, null, null, null, null);
+        PricingService pricing = new PricingService(null, null, null, null, null, null);
         ReflectionTestUtils.setField(pricing, "merchantCommissionRate", new BigDecimal("0.10"));
         ledgerService = new LedgerService(ledgerRepository, userRepository,
                 messagingTemplate, pricing, orderRepository);
+        lenient().when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(merchant));
+        lenient().when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(driver));
+        lenient().when(ledgerRepository.save(any(LedgerEntry.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
     }
 
-    private void salesOfDay(String amount) {
-        when(orderRepository.getMerchantDailySales(
-                7L, BusinessDay.startOf(DAY), BusinessDay.endOf(DAY)))
-                .thenReturn(new BigDecimal(amount));
+    private Order order(String total) {
+        return Order.builder().id(1L).trackingCode("FST-TEST")
+                .merchant(merchant).driver(driver).totalPrice(new BigDecimal(total)).build();
     }
 
     @Test
-    void chargesTenPercentOfTheDaysSales() {
-        salesOfDay("1000.00");
-        when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(merchant));
+    void chargesTenPercentAndMarksTheOrdersAsBilled() {
+        List<Order> orders = List.of(order("400.00"), order("600.00"));
+        when(orderRepository.findUnbilledDeliveries(7L, BusinessDay.endOf(DAY))).thenReturn(orders);
         when(ledgerRepository.getLatestBalance(7L)).thenReturn(new BigDecimal("25.00"));
-        when(ledgerRepository.save(any(LedgerEntry.class)))
-                .thenAnswer(inv -> inv.getArgument(0));
 
         LedgerEntry entry = ledgerService.recordMerchantDailyCommission(merchant, DAY);
 
@@ -72,13 +84,46 @@ class LedgerServiceMerchantCommissionTest {
         assertEquals(new BigDecimal("125.00"), entry.getBalanceAfter());
         assertEquals("Daily commission 10% of $1000.00 sales on 2026-12-06",
                 entry.getDescription());
+        assertTrue(orders.stream().allMatch(Order::getMerchantCommissionBilled));
     }
 
     @Test
-    void recordsNothingForADayWithoutSales() {
-        salesOfDay("0");
+    void recordsNothingWithoutUnbilledOrders() {
+        when(orderRepository.findUnbilledDeliveries(7L, BusinessDay.endOf(DAY)))
+                .thenReturn(List.of());
 
         assertNull(ledgerService.recordMerchantDailyCommission(merchant, DAY));
+        verify(ledgerRepository, never()).save(any());
+    }
+
+    @Test
+    void cancellingABilledOrderRefundsDriverAndMerchant() {
+        Order order = order("50.00");
+        order.setMerchantCommissionBilled(true);
+        driver.setDebtAmount(new BigDecimal("0.10"));
+        when(ledgerRepository.findFirstByOrderIdAndCategory(1L, EntryCategory.DRIVER_COMMISSION))
+                .thenReturn(Optional.of(LedgerEntry.builder().amount(new BigDecimal("0.60")).build()));
+        when(ledgerRepository.getLatestBalance(7L)).thenReturn(new BigDecimal("12.00"));
+
+        ledgerService.refundCommissions(order);
+
+        ArgumentCaptor<LedgerEntry> saved = ArgumentCaptor.forClass(LedgerEntry.class);
+        verify(ledgerRepository, times(2)).save(saved.capture());
+        assertTrue(saved.getAllValues().stream().allMatch(e ->
+                e.getType() == EntryType.CREDIT && e.getCategory() == EntryCategory.REFUND));
+        // Already settled most of it: the difference becomes a credit.
+        assertEquals(new BigDecimal("-0.50"), driver.getDebtAmount());
+        assertEquals(new BigDecimal("5.00"), saved.getAllValues().get(1).getAmount());
+        assertEquals(new BigDecimal("7.00"), saved.getAllValues().get(1).getBalanceAfter());
+        assertFalse(order.getMerchantCommissionBilled());
+    }
+
+    @Test
+    void cancellingAnOrderThatWasNeverChargedRefundsNothing() {
+        when(ledgerRepository.findFirstByOrderIdAndCategory(1L, EntryCategory.DRIVER_COMMISSION))
+                .thenReturn(Optional.empty());
+
+        ledgerService.refundCommissions(order("50.00"));
         verify(ledgerRepository, never()).save(any());
     }
 }

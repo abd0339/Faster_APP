@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/features/admin/screens/admin_dashboard_screen.dart';
@@ -61,7 +60,6 @@ class _RefusingHttpClient implements HttpClient {
 
 void main() {
   setUpAll(() {
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://localhost:8080');
     FlutterSecureStoragePlatform.instance = _FakeSecureStorage();
   });
 

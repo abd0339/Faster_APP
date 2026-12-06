@@ -4,7 +4,7 @@ class ApiConstants {
   ApiConstants._();
 
   // ─── Base URL ─────────────────────────────────────
-  // Read from .env via AppConfig — set in frontend/.env
+  // See AppConfig.backendUrl
   // Dev:  BACKEND_URL=http://localhost:8080
   // Prod: BACKEND_URL=https://your-domain.com
   static String get baseUrl => AppConfig.backendUrl;

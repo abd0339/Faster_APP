@@ -11,9 +11,6 @@
 #   VPS_HOST        → your server IP (e.g. 167.71.x.x)
 #   VPS_USER        → ssh username (e.g. root or ubuntu)
 #   VPS_SSH_KEY     → your private SSH key (cat ~/.ssh/id_rsa)
-#   BACKEND_URL     → https://your-domain.com
-#   GOOGLE_PLACES_KEY → your Google Places API key
-#   ADMIN_WHATSAPP  → your WhatsApp number
 # ─────────────────────────────────────────────────────
 
 name: Faster App CI/CD
@@ -79,26 +76,11 @@ jobs:
         working-directory: frontend
         run: flutter pub get
 
-      - name: Create placeholder .env
-        working-directory: frontend
-        # pubspec.yaml declares .env as a bundled asset (flutter_dotenv),
-        # but .env is gitignored (it holds secrets) so it doesn't exist
-        # in a fresh checkout. The web release build doesn't actually
-        # read it — real values come from --dart-define below — it just
-        # needs to EXIST or Flutter's asset bundler fails the build.
-        run: touch .env
-
       - name: Build Flutter web
         working-directory: frontend
-        run: |
-          flutter build web \
-            --dart-define=BACKEND_URL=${{ secrets.BACKEND_URL }} \
-            --dart-define=GOOGLE_PLACES_API_KEY=${{ secrets.GOOGLE_PLACES_KEY }} \
-            --dart-define=ADMIN_WHATSAPP=${{ secrets.ADMIN_WHATSAPP }} \
-            --release
-        # NOTE: dart-define injects values at compile time
-        # The .env file is NOT used in production Flutter web
-        # Values are baked into the JS bundle
+        # No configuration needed: release web builds call the API on the
+        # origin they are served from (see AppConfig.backendUrl).
+        run: flutter build web --release
 
       - name: Upload Flutter web artifact
         uses: actions/upload-artifact@v4

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/features/merchant/screens/merchant_categories_screen.dart';
 import 'package:faster_app/shared/widgets/app_toast.dart';
@@ -12,7 +11,6 @@ void main() {
   setUpAll(() {
     // Every API call fired by the screen must fail immediately rather than
     // hang on a real network timeout — nothing here needs the backend up.
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://127.0.0.1:1');
   });
 
   setUp(() {

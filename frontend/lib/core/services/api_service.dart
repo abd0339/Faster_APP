@@ -13,8 +13,6 @@ class ApiService {
   bool _initialized = false;
 
   // ─── Initialize once on app start ─────────────────
-  // Uses AppConfig.backendUrl which reads from .env
-  // Falls back to localhost:8080 if .env not loaded
   Future<void> init() async {
     if (_initialized) return;
 

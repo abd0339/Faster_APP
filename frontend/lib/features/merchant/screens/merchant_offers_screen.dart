@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/offer_label.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
@@ -292,8 +293,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
     final imageUrl = offer['imageUrl'] as String?;
     final hasImage = imageUrl != null && imageUrl.isNotEmpty;
     final isUploading = _uploadingIds.contains(offerId);
-    final discount = offer['discountPercent'];
-    final offerType = offer['offerType'] as String? ?? 'PERCENTAGE';
+    final label = offerLabel(offer);
 
     // Scope labels
     final cats = (offer['appliedToCategories'] as List?) ?? [];
@@ -403,7 +403,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                               : AppColors.textHint,
                         )),
                   ),
-                  if (discount != null)
+                  if (label != null)
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 10, vertical: 4),
@@ -414,9 +414,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                             color: AppColors.accent.withValues(alpha: 0.4)),
                       ),
                       child: Text(
-                        offerType == 'PERCENTAGE'
-                            ? '$discount% OFF'
-                            : '\$$discount OFF',
+                        label,
                         style: AppTextStyles.labelLarge
                             .copyWith(color: AppColors.accent),
                       ),
@@ -617,7 +615,6 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
       {'value': 'PERCENTAGE', 'label': '% Off', 'icon': '🏷️'},
       {'value': 'FIXED_AMOUNT', 'label': '\$ Off', 'icon': '💰'},
       {'value': 'FREE_DELIVERY', 'label': 'Free Delivery', 'icon': '🛵'},
-      {'value': 'BUY_X_GET_Y', 'label': 'Buy X Get Y', 'icon': '🎁'},
     ];
 
     showModalBottomSheet(
@@ -1056,8 +1053,12 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                     .split('.')
                                     .first,
                               if (endDate != null)
-                                'endDate':
-                                    endDate!.toIso8601String().split('.').first,
+                                // The chosen end date is the offer's last day.
+                                'endDate': DateTime(endDate!.year,
+                                        endDate!.month, endDate!.day, 23, 59, 59)
+                                    .toIso8601String()
+                                    .split('.')
+                                    .first,
                               // Scope
                               'categoryIds': scopeMode == 'categories'
                                   ? selectedCatIds.toList()

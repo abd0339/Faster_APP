@@ -151,12 +151,12 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
                   margin: const EdgeInsets.only(right: 6),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.accent,
+                    color: isOpen ? AppColors.accent : AppColors.error,
                   ),
                 ),
-                Text('Open now',
-                    style: AppTextStyles.caption
-                        .copyWith(color: AppColors.accent)),
+                Text(isOpen ? 'Open now' : 'Closed',
+                    style: AppTextStyles.caption.copyWith(
+                        color: isOpen ? AppColors.accent : AppColors.error)),
               ]),
             ],
           ),

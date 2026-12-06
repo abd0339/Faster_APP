@@ -880,6 +880,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         'No address';
     final total = order['grandTotal'] ?? 0;
     final fee = order['deliveryFee'] ?? 0;
+    final payStore = (order['driverPaysMerchant'] as num?) ?? 0;
 
     return GlassCard(
       borderColor: AppColors.accent.withValues(alpha: 0.5),
@@ -910,12 +911,18 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis),
         const SizedBox(height: 12),
-        Row(children: [
+        Wrap(spacing: 24, runSpacing: 8, children: [
+          // With a free-delivery offer this is less than the items cost:
+          // the store covers the driver's fee.
+          if (payStore > 0)
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Pay store', style: AppTextStyles.caption),
+              Text('\$$payStore', style: AppTextStyles.price),
+            ]),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Collect', style: AppTextStyles.caption),
             Text('\$$total', style: AppTextStyles.price),
           ]),
-          const SizedBox(width: 24),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Your fee', style: AppTextStyles.caption),
             Text('\$$fee',

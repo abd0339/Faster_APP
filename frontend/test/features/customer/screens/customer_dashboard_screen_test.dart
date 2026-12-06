@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/features/auth/bloc/auth_bloc.dart';
@@ -99,7 +98,6 @@ void main() {
   final routing = _OrdersRouting();
 
   setUpAll(() {
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://localhost:8080');
     // StorageService reads the auth token via flutter_secure_storage on
     // every request — no platform channel exists in widget tests, so give
     // it a working fake instead.

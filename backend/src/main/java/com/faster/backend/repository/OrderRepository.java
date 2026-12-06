@@ -247,15 +247,16 @@ public interface OrderRepository
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 
-    // ─── Merchant daily sales total ───────────────────
-    @Query("SELECT COALESCE(SUM(o.totalPrice), 0) " +
-           "FROM Order o " +
+    // ─── Deliveries the merchant still owes commission on ─
+    // Not limited to one day: an order that was disputed, or a night the
+    // job did not run, is picked up the next time.
+    @Query("SELECT o FROM Order o " +
            "WHERE o.merchant.id = :merchantId " +
            "AND o.status = 'DELIVERED' " +
-           "AND o.deliveredAt >= :from " +
-           "AND o.deliveredAt < :to")
-    BigDecimal getMerchantDailySales(
+           "AND o.deliveredAt < :before " +
+           "AND (o.merchantCommissionBilled IS NULL " +
+           "     OR o.merchantCommissionBilled = false)")
+    List<Order> findUnbilledDeliveries(
             @Param("merchantId") Long merchantId,
-            @Param("from") LocalDateTime from,
-            @Param("to") LocalDateTime to);
+            @Param("before") LocalDateTime before);
 }

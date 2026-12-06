@@ -50,7 +50,7 @@ public class ItemService {
                 categoryId, merchantId);
 
         // Reject a dangerous-scale price before it's ever stored — once
-        // saved, PricingService.calculateItemsTotal runs arithmetic on it
+        // saved, PricingService.priceCart runs arithmetic on it
         // for every future order that includes this item, not just once.
         pricingService.rejectIfScaleIsDangerous(price);
 

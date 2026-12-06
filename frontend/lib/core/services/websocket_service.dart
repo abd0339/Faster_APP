@@ -32,7 +32,6 @@ class WebSocketService {
   final List<_PendingSubscription> _pendingSubscriptions = [];
 
   // ─── Connect ──────────────────────────────────────
-  // Reads backend URL from .env via AppConfig
   // Adds heartbeat + auto-reconnect
   Future<void> connect() async {
     if (_isConnected || _isConnecting) return;

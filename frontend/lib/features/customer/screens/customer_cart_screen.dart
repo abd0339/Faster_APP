@@ -58,6 +58,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
   double? _serverTotalPrice;
   double? _serverDeliveryFee;
   double? _serverGrandTotal;
+  double? _serverSubtotal;
+  double _discount = 0;
+  String? _offerTitle;
   String? _quoteError;
 
   // Customer GPS coordinates
@@ -183,6 +186,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
         _serverTotalPrice = (data['totalPrice'] as num).toDouble();
         _serverDeliveryFee = (data['deliveryFee'] as num).toDouble();
         _serverGrandTotal = (data['grandTotal'] as num).toDouble();
+        _serverSubtotal = (data['subtotal'] as num?)?.toDouble();
+        _discount = (data['discount'] as num?)?.toDouble() ?? 0;
+        _offerTitle = data['offerTitle'] as String?;
       });
     } catch (e) {
       if (mounted && requestId == _quoteRequestId) {
@@ -270,7 +276,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
     // the server-computed values once available.
     final localSubtotalEstimate = cart.subtotal;
 
-    final displayTotal = _serverTotalPrice ?? localSubtotalEstimate;
+    final displayTotal =
+        _serverSubtotal ?? _serverTotalPrice ?? localSubtotalEstimate;
     final displayDeliveryFee = _serverDeliveryFee;
     final displayGrandTotal = _serverGrandTotal;
 
@@ -439,6 +446,13 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                       ? '\$${displayDeliveryFee.toStringAsFixed(2)}'
                                       : (_isQuoting ? 'Calculating…' : '—'),
                                   AppColors.textHint),
+                              if (_discount > 0) ...[
+                                const SizedBox(height: AppSpacing.sm),
+                                _summaryRow(
+                                    _offerTitle ?? 'Offer',
+                                    '-\$${_discount.toStringAsFixed(2)}',
+                                    AppColors.accent),
+                              ],
                               const Divider(
                                   color: AppColors.glassBorder,
                                   height: AppSpacing.xl),
@@ -585,7 +599,13 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
   Widget _summaryRow(String label, String value, Color color,
       {bool isBold = false}) {
     return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      Text(label, style: AppTextStyles.bodyMedium),
+      Expanded(
+        child: Text(label,
+            style: AppTextStyles.bodyMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis),
+      ),
+      const SizedBox(width: AppSpacing.md),
       Text(value,
           style:
               (isBold ? AppTextStyles.headlineSmall : AppTextStyles.bodyMedium)

@@ -34,6 +34,7 @@ public interface OfferRepository
            "AND o.isActive = true " +
            "AND (o.startDate IS NULL OR o.startDate <= :now) " +
            "AND (o.endDate IS NULL OR o.endDate >= :now) " +
+           "AND (o.usageLimit IS NULL OR o.usageCount < o.usageLimit) " +
            "ORDER BY o.createdAt DESC")
     List<Offer> findLiveOffers(
             @Param("merchantId") Long merchantId,
@@ -47,9 +48,17 @@ public interface OfferRepository
            "AND o.endDate < :now")
     int expireOldOffers(@Param("now") LocalDateTime now);
 
-    // ─── Increment usage count when offer is applied ─
+    // ─── Use an offer once (atomic) ───────────────────
+    // Returns 0 if another order just took the last use.
     @Modifying
     @Query("UPDATE Offer o SET o.usageCount = o.usageCount + 1 " +
-           "WHERE o.id = :offerId")
-    int incrementUsageCount(@Param("offerId") Long offerId);
+           "WHERE o.id = :offerId " +
+           "AND (o.usageLimit IS NULL OR o.usageCount < o.usageLimit)")
+    int claimUse(@Param("offerId") Long offerId);
+
+    // ─── Give a use back (order cancelled) ────────────
+    @Modifying
+    @Query("UPDATE Offer o SET o.usageCount = o.usageCount - 1 " +
+           "WHERE o.id = :offerId AND o.usageCount > 0")
+    int releaseUse(@Param("offerId") Long offerId);
 }

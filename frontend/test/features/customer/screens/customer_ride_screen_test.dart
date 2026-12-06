@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
@@ -31,7 +30,6 @@ void main() {
           'lat': 33.9, 'lng': 35.5},
       ]),
     });
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://localhost:8080');
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) {
       if (url.path == ApiConstants.quoteRide) return quote();
       if (url.path == ApiConstants.orders) ordersPlaced++;

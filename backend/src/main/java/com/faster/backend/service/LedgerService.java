@@ -361,18 +361,6 @@ public class LedgerService {
             User merchant,
             LocalDate day) {
 
-        // Sales, not the per-order commission: the rate is applied below.
-        BigDecimal dailySales = orderRepository
-                .getMerchantDailySales(
-                        merchant.getId(),
-                        BusinessDay.startOf(day),
-                        BusinessDay.endOf(day));
-
-        if (dailySales == null ||
-                dailySales.compareTo(BigDecimal.ZERO) == 0) {
-            return null; // No sales that day — nothing to record
-        }
-
         // Locked fetch — merchant balance has no dedicated column
         // (it's derived from the latest ledger row), so there's
         // nothing to row-lock that the balance read actually depends
@@ -383,6 +371,20 @@ public class LedgerService {
         // and one silently overwriting the other's effect.
         userRepository.findByIdForUpdate(merchant.getId())
                 .orElseThrow(() -> new NotFoundException("Merchant not found"));
+
+        // Marked as billed in this transaction, so each order is charged
+        // exactly once.
+        List<Order> orders = orderRepository.findUnbilledDeliveries(
+                merchant.getId(), BusinessDay.endOf(day));
+        orders.forEach(order -> order.setMerchantCommissionBilled(true));
+        orderRepository.saveAll(orders);
+
+        BigDecimal dailySales = orders.stream()
+                .map(Order::getTotalPrice)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (dailySales.signum() == 0) {
+            return null; // Nothing to charge
+        }
 
         // Commission — rate now lives on PricingService (see
         // recordDriverCommission's identical comment above).
@@ -432,6 +434,68 @@ public class LedgerService {
                 merchant.getFullName(), commission, ratePercent, dailySales);
 
         return saved;
+    }
+
+    // ─────────────────────────────────────────────────
+    // REFUND — A delivered order was voided after a dispute
+    // Credits back whatever commission was already charged for it. If the
+    // debt was settled in the meantime the balance goes below zero, which
+    // is a credit towards the next commission.
+    // ─────────────────────────────────────────────────
+    @Transactional
+    public void refundCommissions(Order order) {
+        ledgerRepository.findFirstByOrderIdAndCategory(
+                order.getId(), LedgerEntry.EntryCategory.DRIVER_COMMISSION)
+                .ifPresent(charged -> refundDriver(order, charged.getAmount()));
+
+        if (order.getMerchant() != null
+                && Boolean.TRUE.equals(order.getMerchantCommissionBilled())) {
+            refundMerchant(order);
+        }
+    }
+
+    private void refundDriver(Order order, BigDecimal amount) {
+        User driver = userRepository.findByIdForUpdate(order.getDriver().getId())
+                .orElseThrow(() -> new NotFoundException("Driver not found"));
+        BigDecimal debt = driver.getDebtAmount() != null
+                ? driver.getDebtAmount() : BigDecimal.ZERO;
+        BigDecimal newDebt = debt.subtract(amount);
+
+        saveRefund(driver, order, amount, newDebt);
+        driver.setDebtAmount(newDebt);
+        userRepository.save(driver);
+
+        messagingTemplate.convertAndSend(
+                "/topic/driver/" + driver.getId(),
+                Map.of("type", "COMMISSION_RECORDED",
+                        "message", "Commission $" + amount
+                                + " refunded for order " + order.getTrackingCode(),
+                        "totalDebt", newDebt));
+    }
+
+    private void refundMerchant(Order order) {
+        User merchant = userRepository.findByIdForUpdate(order.getMerchant().getId())
+                .orElseThrow(() -> new NotFoundException("Merchant not found"));
+        BigDecimal amount = pricingService.calculateMerchantCommission(order.getTotalPrice());
+        BigDecimal balance = ledgerRepository.getLatestBalance(merchant.getId());
+
+        saveRefund(merchant, order, amount,
+                (balance != null ? balance : BigDecimal.ZERO).subtract(amount));
+        order.setMerchantCommissionBilled(false);
+        orderRepository.save(order);
+    }
+
+    private void saveRefund(User user, Order order, BigDecimal amount, BigDecimal balance) {
+        ledgerRepository.save(LedgerEntry.builder()
+                .user(user)
+                .order(order)
+                .type(LedgerEntry.EntryType.CREDIT)
+                .category(LedgerEntry.EntryCategory.REFUND)
+                .amount(amount)
+                .balanceAfter(balance)
+                .description("Commission refund for cancelled order "
+                        + order.getTrackingCode())
+                .build());
     }
 
     // ─────────────────────────────────────────────────
@@ -565,10 +629,9 @@ public class LedgerService {
         BigDecimal newBalance = current
                 .subtract(amountPaid)
                 .setScale(2, RoundingMode.HALF_UP);
-        if (newBalance.compareTo(BigDecimal.ZERO) < 0) {
-            newBalance = BigDecimal.ZERO;
-        }
-        return newBalance;
+        // An overpayment is not credited, but a refund credit that already
+        // took the balance below zero is kept.
+        return newBalance.max(current.min(BigDecimal.ZERO));
     }
 
     // FIX: the ledger description/notification text for both commission

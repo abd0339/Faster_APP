@@ -1,5 +1,6 @@
 package com.faster.backend.service;
 
+import com.faster.backend.dto.CartPrice;
 import com.faster.backend.dto.OrderItemLineRequest;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.RideVehicle;
@@ -19,7 +20,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.List;
@@ -172,16 +172,19 @@ public class OrderService {
                 Double effectivePickupLng = merchant.getStoreLongitude() != null
                                 ? merchant.getStoreLongitude() : pickupLng;
 
-                BigDecimal totalPrice = pricingService.calculateItemsTotal(merchantId, items);
-                BigDecimal deliveryFee = pricingService.calculateDeliveryFee(
-                                effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng);
-                BigDecimal grandTotal = totalPrice.add(deliveryFee)
-                                .setScale(2, RoundingMode.HALF_UP);
+                CartPrice price = pricingService.priceCart(merchantId, items,
+                                pricingService.calculateDeliveryFee(
+                                                effectivePickupLat, effectivePickupLng,
+                                                deliveryLat, deliveryLng));
 
                 return com.faster.backend.dto.OrderQuoteResponse.builder()
-                                .totalPrice(totalPrice)
-                                .deliveryFee(deliveryFee)
-                                .grandTotal(grandTotal)
+                                .subtotal(price.subtotal())
+                                .discount(price.discount())
+                                .offerTitle(price.offer() != null
+                                                ? price.offer().getTitle() : null)
+                                .totalPrice(price.itemsTotal())
+                                .deliveryFee(price.deliveryFee())
+                                .grandTotal(price.grandTotal())
                                 .build();
         }
 
@@ -213,19 +216,14 @@ public class OrderService {
                 String effectivePickupAddress = merchant.getStoreAddress() != null
                                 ? merchant.getStoreAddress() : pickupAddress;
 
-                BigDecimal totalPrice = pricingService.calculateItemsTotal(merchantId, items);
-
                 BigDecimal actualDeliveryFee = pricingService.calculateDeliveryFee(
                                 effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng);
+                CartPrice price = pricingService.priceCart(
+                                merchantId, items, actualDeliveryFee);
 
                 BigDecimal driverCommission = calculateDriverCommission(actualDeliveryFee);
-
-                BigDecimal grandTotal = totalPrice
-                                .add(actualDeliveryFee)
-                                .setScale(2, RoundingMode.HALF_UP);
-
                 BigDecimal merchantCommission =
-                                pricingService.calculateMerchantCommission(totalPrice);
+                                pricingService.calculateMerchantCommission(price.itemsTotal());
 
                 if (pricingService.exceedsMaxDeliveryDistance(
                                 effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng)) {
@@ -239,12 +237,14 @@ public class OrderService {
                                 .customer(customer)
                                 .orderType(Order.OrderType.LOGISTICS)
                                 .status(Order.OrderStatus.PENDING)
-                                .totalPrice(totalPrice)
+                                .totalPrice(price.itemsTotal())
                                 .deliveryFee(actualDeliveryFee)
                                 .commissionAmount(driverCommission)
-                                .grandTotal(grandTotal)
-                                .driverPaysMerchant(totalPrice)
+                                .grandTotal(price.grandTotal())
+                                .driverPaysMerchant(price.driverPaysMerchant())
                                 .merchantCommission(merchantCommission)
+                                .appliedOfferId(price.offer() != null
+                                                ? price.offer().getId() : null)
                                 .pickupLat(effectivePickupLat)
                                 .pickupLng(effectivePickupLng)
                                 .pickupAddress(effectivePickupAddress)
@@ -256,6 +256,7 @@ public class OrderService {
 
                 Order saved = orderRepository.save(order);
 
+                pricingService.claimOffer(price.offer());
                 pricingService.decrementStockForOrder(saved.getId(), items);
 
                 notifyNearestDrivers(
@@ -263,7 +264,7 @@ public class OrderService {
                                 Order.OrderType.LOGISTICS);
 
                 log.info("📦 LOGISTICS order: {} | Merchant: {} | Total: ${}",
-                                saved.getTrackingCode(), merchantId, grandTotal);
+                                saved.getTrackingCode(), merchantId, saved.getGrandTotal());
 
                 return saved;
         }
@@ -434,7 +435,7 @@ public class OrderService {
                 order.setUpdatedAt(now);
                 Order saved = order;
 
-                pricingService.restoreStockForOrder(orderId);
+                releaseReservations(saved);
 
                 messagingTemplate.convertAndSend(
                                 "/topic/order/" + saved.getId(),
@@ -895,7 +896,7 @@ public class OrderService {
                         // endpoint decremented stock at creation the same as a
                         // customer-initiated one (cancelOrderByCustomer) — give
                         // it back the same way.
-                        pricingService.restoreStockForOrder(orderId);
+                        releaseReservations(saved);
                 }
 
                 messagingTemplate.convertAndSend(
@@ -1088,11 +1089,16 @@ public class OrderService {
                                 .orElseThrow(() -> new NotFoundException("Order not found"));
 
                 if (resolution == Order.OrderStatus.DELIVERED) {
-                        saved.setDeliveredAt(LocalDateTime.now());
+                        // An order disputed after delivery keeps its real
+                        // delivery time.
+                        if (saved.getDeliveredAt() == null) {
+                                saved.setDeliveredAt(LocalDateTime.now());
+                        }
                         saved = orderRepository.save(saved);
                         ledgerService.recordDriverCommission(saved);
                 } else {
-                        pricingService.restoreStockForOrder(orderId);
+                        ledgerService.refundCommissions(saved);
+                        releaseReservations(saved);
                 }
 
                 messagingTemplate.convertAndSend(
@@ -1264,13 +1270,8 @@ public class OrderService {
 
                 BigDecimal newDriverCommission = calculateDriverCommission(newDeliveryFee);
 
-                BigDecimal newGrandTotal = order.getTotalPrice()
-                                .add(newDeliveryFee)
-                                .setScale(2, RoundingMode.HALF_UP);
-
-                order.setDeliveryFee(newDeliveryFee);
+                applyDeliveryFee(order, newDeliveryFee);
                 order.setCommissionAmount(newDriverCommission);
-                order.setGrandTotal(newGrandTotal);
 
                 Order saved = orderRepository.save(order);
 
@@ -1344,13 +1345,8 @@ public class OrderService {
 
                 BigDecimal newDriverCommission = calculateDriverCommission(newDeliveryFee);
 
-                BigDecimal newGrandTotal = order.getTotalPrice()
-                                .add(newDeliveryFee)
-                                .setScale(2, RoundingMode.HALF_UP);
-
-                order.setDeliveryFee(newDeliveryFee);
+                applyDeliveryFee(order, newDeliveryFee);
                 order.setCommissionAmount(newDriverCommission);
-                order.setGrandTotal(newGrandTotal);
 
                 Order saved = orderRepository.save(order);
 
@@ -1432,12 +1428,19 @@ public class OrderService {
                 return nearest.stream().limit(RIDE_OFFER_LIMIT).toList();
         }
 
+        // The code is all that protects the public tracking page, which shows
+        // the address and accepts a new delivery location, so it must not be
+        // guessable: 10 symbols out of 32 is 50 random bits.
+        private static final SecureRandom TRACKING_RANDOM = new SecureRandom();
+        private static final String TRACKING_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
         private String generateTrackingCode() {
-                String date = LocalDateTime.now()
-                                .format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-                String random = String.format("%04X",
-                                new SecureRandom().nextInt(0xFFFF));
-                return "FST-" + date + "-" + random;
+                StringBuilder code = new StringBuilder("FST-");
+                for (int i = 0; i < 10; i++) {
+                        code.append(TRACKING_ALPHABET.charAt(
+                                        TRACKING_RANDOM.nextInt(TRACKING_ALPHABET.length())));
+                }
+                return code.toString();
         }
 
         private Map<String, Object> buildStatusUpdate(Order order) {
@@ -1478,6 +1481,33 @@ public class OrderService {
                                 order.getDeliveryAddress() != null
                                                 ? order.getDeliveryAddress()
                                                 : "");
+        }
+
+        // Gives back what a cancelled order was holding.
+        private void releaseReservations(Order order) {
+                pricingService.restoreStockForOrder(order.getId());
+                pricingService.releaseOffer(order.getAppliedOfferId());
+        }
+
+        // With a free-delivery offer the store pays the fee, so a new fee
+        // must not reappear on the customer's bill.
+        private void applyDeliveryFee(Order order, BigDecimal newFee) {
+                boolean storePaysDelivery = order.getAppliedOfferId() != null
+                                && order.getGrandTotal().compareTo(
+                                                order.getTotalPrice().add(order.getDeliveryFee())) < 0;
+                BigDecimal deliveryDiscount = storePaysDelivery
+                                ? newFee.min(order.getTotalPrice())
+                                : BigDecimal.ZERO;
+
+                order.setDeliveryFee(newFee);
+                order.setGrandTotal(order.getTotalPrice()
+                                .add(newFee)
+                                .subtract(deliveryDiscount)
+                                .setScale(2, RoundingMode.HALF_UP));
+                if (storePaysDelivery) {
+                        order.setDriverPaysMerchant(
+                                        order.getTotalPrice().subtract(deliveryDiscount));
+                }
         }
 
         private User getUser(Long userId) {

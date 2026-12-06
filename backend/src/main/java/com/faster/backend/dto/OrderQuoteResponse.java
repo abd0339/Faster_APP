@@ -21,4 +21,10 @@ public class OrderQuoteResponse {
     private BigDecimal totalPrice;
     private BigDecimal deliveryFee;
     private BigDecimal grandTotal;
+
+    // Items before the offer, what the offer saves (items or delivery),
+    // and its title. Discount is 0 and title null without an offer.
+    private BigDecimal subtotal;
+    private BigDecimal discount;
+    private String offerTitle;
 }

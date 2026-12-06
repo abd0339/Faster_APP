@@ -1,5 +1,7 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/features/customer/models/cart_item.dart';
 import 'package:faster_app/features/customer/screens/customer_cart_screen.dart';
@@ -7,17 +9,27 @@ import 'package:faster_app/features/customer/services/cart_service.dart';
 import 'package:faster_app/shared/widgets/app_empty_state.dart';
 import 'package:faster_app/shared/widgets/app_toast.dart';
 
+import '../../../helpers/fake_http.dart';
+
 void main() {
+  Map<String, dynamic>? quote;
+
   setUpAll(() {
+    HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) async {
+      if (quote == null || url.path != '/api/orders/quote') {
+        throw const SocketException('Connection refused');
+      }
+      return FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode(quote)));
+    }));
     // Any API call this screen fires in the background (quote fetch,
     // GPS reverse-geocode) must fail immediately rather than hang on a
     // real network timeout — nothing here needs the backend to be up.
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://127.0.0.1:1');
   });
 
   tearDown(() {
     AppToast.debugReset();
     CartService.instance.clear();
+    quote = null;
   });
 
   testWidgets(
@@ -85,5 +97,35 @@ void main() {
     // The action navigates back to the store/stores screen (pop) — the
     // cart screen's route is gone and nothing is left to find.
     expect(find.byType(CustomerCartScreen), findsNothing);
+  });
+
+  testWidgets('shows what the offer saves and the total after it',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+        (call) async => null);
+    CartService.instance.addItem(
+        CartItem(itemId: 1, name: 'Burger', price: 10), 42, 'Test Merchant');
+    quote = {
+      'subtotal': 10,
+      'discount': 2,
+      'offerTitle': 'Opening week',
+      'totalPrice': 8,
+      'deliveryFee': 1.5,
+      'grandTotal': 9.5,
+    };
+
+    await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: CustomerCartScreen())));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Opening week'), findsOneWidget);
+    expect(find.text('-\$2.00'), findsOneWidget);
+    expect(find.textContaining('Place Order — \$9.50'), findsOneWidget);
   });
 }

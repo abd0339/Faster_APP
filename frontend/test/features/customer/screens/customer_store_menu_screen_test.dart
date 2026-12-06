@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/features/customer/screens/customer_store_menu_screen.dart';
@@ -58,7 +57,6 @@ Future<HttpClientRequest> _route(Uri url) async {
 
 void main() {
   setUpAll(() {
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://localhost:8080');
     FlutterSecureStoragePlatform.instance = _FakeSecureStorage();
     // Installed once, globally: see RoutingHttpClient's doc comment for
     // why a per-test HttpOverrides.runZoned wrapper wouldn't work here.

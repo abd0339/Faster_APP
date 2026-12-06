@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,7 +38,6 @@ void main() {
     // which talks to the backend and to secure storage — every such call
     // must fail fast rather than hang on a real network timeout or throw
     // from a missing platform channel.
-    dotenv.testLoad(fileInput: 'BACKEND_URL=http://127.0.0.1:1');
   });
 
   setUp(() {

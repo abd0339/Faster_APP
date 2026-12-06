@@ -10,6 +10,7 @@ import com.faster.backend.repository.CategoryRepository;
 import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.BusinessDay;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,6 +48,8 @@ public class OfferService {
                              List<Long> categoryIds,
                              List<Long> itemIds) {
 
+        validateDiscount(offerType, discountPercent);
+
         User merchant = userRepository.findById(merchantId)
                 .orElseThrow(() ->
                     new NotFoundException("Merchant not found"));
@@ -75,6 +78,26 @@ public class OfferService {
         }
 
         return offerRepository.save(offer);
+    }
+
+    // Offers change what customers pay, so only accept ones that can be
+    // calculated. Buy-X-get-Y has no quantities to calculate with.
+    private void validateDiscount(Offer.OfferType type, BigDecimal discount) {
+        if (type == Offer.OfferType.FREE_DELIVERY) {
+            return;
+        }
+        if (type == Offer.OfferType.BUY_X_GET_Y) {
+            throw new BusinessException("Buy X Get Y offers are not supported yet");
+        }
+        BigDecimal max = type == Offer.OfferType.FIXED_AMOUNT
+                ? new BigDecimal("999.99")
+                : new BigDecimal("100");
+        if (discount == null
+                || discount.compareTo(new BigDecimal("0.01")) < 0
+                || discount.compareTo(max) > 0) {
+            throw new BusinessException(
+                    "Discount must be between 0.01 and " + max.toPlainString());
+        }
     }
 
     // ─── Ownership-scoped bulk lookups ────────────────
@@ -122,6 +145,10 @@ public class OfferService {
                 .findByIdAndMerchantId(offerId, merchantId)
                 .orElseThrow(() ->
                     new NotFoundException("Offer not found"));
+
+        validateDiscount(
+                offerType != null ? offerType : offer.getOfferType(),
+                discountPercent != null ? discountPercent : offer.getDiscountPercent());
 
         if (title != null && !title.isBlank()) {
             offer.setTitle(title);
@@ -186,7 +213,7 @@ public class OfferService {
     // ─── Get live offers ──────────────────────────────
     public List<Offer> getLiveOffers(Long merchantId) {
         return offerRepository.findLiveOffers(
-            merchantId, LocalDateTime.now());
+            merchantId, BusinessDay.now());
     }
 
     // ─── Get all offers ───────────────────────────────
@@ -224,7 +251,7 @@ public class OfferService {
     @Transactional
     public void autoExpireOffers() {
         int count = offerRepository
-            .expireOldOffers(LocalDateTime.now());
+            .expireOldOffers(BusinessDay.now());
         if (count > 0) {
             log.info("Auto-expired {} offers", count);
         }
