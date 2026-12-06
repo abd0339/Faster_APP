@@ -201,15 +201,23 @@ jobs:
             sleep 15
             docker exec faster_backend wget -qO- http://localhost:8080/api/health
 
-            echo "── Reloading nginx ──"
-            # nginx.conf is bind-mounted (read-only) into the nginx
-            # container, not baked into its image, so "up -d" above
-            # leaves a running nginx process serving its OLD in-memory
-            # config even after this deploy updates the file on disk --
-            # confirmed: a prior nginx.conf change never took effect on
-            # the live site until the container was restarted by hand.
-            # A graceful reload picks up the new file with no downtime.
-            docker exec faster_nginx nginx -s reload
+            echo "── Restarting nginx to pick up config changes ──"
+            # FIX: "nginx -s reload" alone is NOT enough here and was
+            # verified live to not work -- git checkout replaces
+            # nginx.conf on disk via unlink+rename (a fresh inode), not
+            # an in-place write. Docker's bind mount for a single file
+            # is attached to the inode that existed when the container
+            # started, so the already-running nginx process kept
+            # reading the OLD (now-unlinked) inode's content no matter
+            # how many times it was signaled to reload -- confirmed by
+            # checking response headers on the live site after a
+            # "successful" reload. Only an actual container restart
+            # (stop + start) makes Docker re-resolve the bind mount
+            # against the current file, which is why this uses
+            # "restart", not "exec ... nginx -s reload".
+            docker compose -f docker-compose.prod.yml \
+              --env-file /opt/faster-app/.env \
+              restart nginx
 
             echo "── Cleanup old images ──"
             docker image prune -f
