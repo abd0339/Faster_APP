@@ -201,6 +201,16 @@ jobs:
             sleep 15
             docker exec faster_backend wget -qO- http://localhost:8080/api/health
 
+            echo "── Reloading nginx ──"
+            # nginx.conf is bind-mounted (read-only) into the nginx
+            # container, not baked into its image, so "up -d" above
+            # leaves a running nginx process serving its OLD in-memory
+            # config even after this deploy updates the file on disk --
+            # confirmed: a prior nginx.conf change never took effect on
+            # the live site until the container was restarted by hand.
+            # A graceful reload picks up the new file with no downtime.
+            docker exec faster_nginx nginx -s reload
+
             echo "── Cleanup old images ──"
             docker image prune -f
 
