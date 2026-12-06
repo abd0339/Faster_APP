@@ -88,9 +88,12 @@ public class AuthService {
     }
 
     // ─────────────────────────────────────────────────
-    // VERIFY OTP — unchanged
+    // VERIFY OTP
+    // noRollbackFor: a rejected code must still count as an attempt. With
+    // the default rollback the count was undone by the very exception that
+    // reports the wrong code, so guesses were unlimited.
     // ─────────────────────────────────────────────────
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public AuthResponse verifyOtp(String phone, String code) {
 
         User user = userRepository.findByPhone(phone)
@@ -111,16 +114,15 @@ public class AuthService {
             throw new BusinessException("Code has expired. Request a new one.");
         }
 
-        if (otp.getAttempts() >= OTP_MAX_ATTEMPTS) {
+        if (otpRepository.claimAttempt(otp.getId(), OTP_MAX_ATTEMPTS) == 0) {
             otpRepository.deleteAllByUserId(user.getId());
             throw new BusinessException(
                     "Too many wrong attempts. Request a new code.");
         }
 
         if (!otp.getCode().equals(code.trim())) {
-            otp.setAttempts(otp.getAttempts() + 1);
-            otpRepository.save(otp);
-            int remaining = OTP_MAX_ATTEMPTS - otp.getAttempts();
+            int remaining = Math.max(0,
+                    OTP_MAX_ATTEMPTS - otp.getAttempts() - 1);
             throw new BusinessException(
                     "Wrong code. " + remaining + " attempt(s) remaining.");
         }

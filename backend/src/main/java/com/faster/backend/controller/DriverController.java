@@ -95,13 +95,11 @@ public class DriverController {
 
         Long driverId = authResolver.resolveId(auth);
 
-        if (!locationService.isDriverOnline(driverId)) {
+        if (!driverService.recordLocation(
+                driverId, req.getLat(), req.getLng())) {
             return ResponseEntity.badRequest().body(
                     Map.of("message", "You must be online first"));
         }
-
-        locationService.updateLocation(
-                driverId, req.getLat(), req.getLng());
 
         return ResponseEntity.ok(Map.of("message", "Location updated"));
     }
@@ -278,7 +276,7 @@ public class DriverController {
 
         if (auth == null) return;
         Long driverId = authResolver.resolveId(auth);
-        locationService.updateLocation(
+        driverService.recordLocation(
                 driverId, req.getLat(), req.getLng());
     }
 

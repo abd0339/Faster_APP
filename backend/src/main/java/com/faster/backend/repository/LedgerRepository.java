@@ -16,6 +16,13 @@ import java.util.List;
 public interface LedgerRepository
         extends JpaRepository<LedgerEntry, Long> {
 
+    // ─── Full ledger, newest first ────────────────────
+    // LedgerEntry.order is lazy but serialized, so it must be fetched
+    // here: the session is closed by the time the response is written.
+    @Query("SELECT l FROM LedgerEntry l LEFT JOIN FETCH l.order " +
+           "ORDER BY l.createdAt DESC")
+    List<LedgerEntry> findAllWithOrder();
+
     // ─── All entries for a user ───────────────────────
     List<LedgerEntry> findByUserIdOrderByCreatedAtDesc(
             Long userId);
@@ -67,19 +74,6 @@ public interface LedgerRepository
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 
-    // ─── Merchant daily sales total ──────────────────
-    // Sums merchantCommission from delivered orders in a day
-    @Query("SELECT COALESCE(SUM(o.merchantCommission), 0) " +
-           "FROM Order o " +
-           "WHERE o.merchant.id = :merchantId " +
-           "AND o.status = 'DELIVERED' " +
-           "AND o.deliveredAt >= :startOfDay " +
-           "AND o.deliveredAt < :endOfDay")
-    BigDecimal getMerchantDailyCommission(
-            @Param("merchantId") Long merchantId,
-            @Param("startOfDay") LocalDateTime startOfDay,
-            @Param("endOfDay") LocalDateTime endOfDay);
-
     // ─── Merchant monthly commission total ────────────
     @Query("SELECT COALESCE(SUM(o.merchantCommission), 0) " +
            "FROM Order o " +
@@ -106,13 +100,13 @@ public interface LedgerRepository
            "WHERE l.category IN " +
            "('DRIVER_COMMISSION', 'MERCHANT_COMMISSION') " +
            "AND l.type = 'DEBIT' " +
-           "AND l.createdAt BETWEEN :from AND :to")
+           "AND l.createdAt >= :from AND l.createdAt < :to")
     BigDecimal getPlatformRevenueInRange(
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 
     // ─── All driver commission entries (admin view) ───
-    @Query("SELECT l FROM LedgerEntry l " +
+    @Query("SELECT l FROM LedgerEntry l LEFT JOIN FETCH l.order " +
            "WHERE l.category = 'DRIVER_COMMISSION' " +
            "ORDER BY l.createdAt DESC")
     List<LedgerEntry> findAllDriverCommissions();

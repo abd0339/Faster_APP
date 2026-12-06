@@ -110,4 +110,18 @@ class OrderServiceAcceptOrderTest {
 
         assertDoesNotThrow(() -> orderService.acceptOrder(DRIVER_ID, ORDER_ID));
     }
+
+    @Test
+    void acceptOrder_onlyTheVehicleTheRideWasPricedForMayTakeIt() {
+        User motoDriver = driverWith(User.DriverVerificationStatus.APPROVED, false);
+        motoDriver.setVehicleType("MOTO");
+        when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(motoDriver));
+        when(orderRepository.findRideVehicleById(ORDER_ID))
+                .thenReturn(Optional.of(com.faster.backend.entity.RideVehicle.CAR));
+
+        assertThrows(BusinessException.class,
+                () -> orderService.acceptOrder(DRIVER_ID, ORDER_ID));
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never())
+                .assignDriver(anyLong(), anyLong(), any());
+    }
 }

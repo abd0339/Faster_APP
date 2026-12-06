@@ -10,9 +10,9 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.BusinessDay;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Sort;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -34,11 +33,7 @@ public class AdminService {
     private final LedgerService ledgerService;
     private final OrderService orderService;
     private final SimpMessagingTemplate messagingTemplate;
-
-    // See LedgerService's identical constant for why this must be
-    // explicit — the JVM's default zone is UTC, not Beirut.
-    private static final java.time.ZoneId BEIRUT =
-            java.time.ZoneId.of("Asia/Beirut");
+    private final DriverService driverService;
 
     // ─────────────────────────────────────────────────
     // PLATFORM STATS — Full dashboard overview
@@ -51,10 +46,9 @@ public class AdminService {
         // silently used UTC's calendar day, undercounting "today" for
         // the first ~2 hours after Beirut midnight. Same bug and fix as
         // LedgerService's scheduled jobs.
-        LocalDateTime startOfDay =
-                LocalDate.now(BEIRUT).atStartOfDay();
-        LocalDateTime endOfDay =
-                LocalDate.now(BEIRUT).atTime(LocalTime.MAX);
+        LocalDate today = BusinessDay.today();
+        LocalDateTime startOfDay = BusinessDay.startOf(today);
+        LocalDateTime endOfDay = BusinessDay.endOf(today);
 
         // ─── User counts ──────────────────────────────
         long totalUsers    = userRepository.count();
@@ -85,12 +79,10 @@ public class AdminService {
                 Order.OrderStatus.CANCELLED);
 
         // ─── Today's activity ─────────────────────────
-        long todayOrders = orderRepository.countByCreatedAtBetween(
+        long todayOrders = orderRepository.countCreatedInRange(
                 startOfDay, endOfDay);
         long todayDeliveries = orderRepository
-                .countByStatusAndDeliveredAtBetween(
-                        Order.OrderStatus.DELIVERED,
-                        startOfDay, endOfDay);
+                .countDeliveredInRange(startOfDay, endOfDay);
 
         // ─── Financial ────────────────────────────────
         BigDecimal totalRevenue =
@@ -181,13 +173,31 @@ public class AdminService {
         // ever sent one, so a driver blocked while already online and
         // connected got no proactive signal; the block was only
         // discovered the next time they tried to accept an order.
-        if (user.getRole() == User.Role.DRIVER) {
-            messagingTemplate.convertAndSend(
-                    "/topic/driver/" + userId,
-                    java.util.Map.of("type", "BLOCKED"));
-        }
+        stopDriver(user, "Account paused. Pay your balance to continue.");
 
         return AdminUserResponse.from(user);
+    }
+
+    // Takes a driver who may no longer work out of dispatch and tells an
+    // open app to stop. No-op for other roles.
+    private void stopDriver(User user, String message) {
+        if (user.getRole() != User.Role.DRIVER) {
+            return;
+        }
+        driverService.removeFromDispatch(user);
+        messagingTemplate.convertAndSend(
+                "/topic/driver/" + user.getId(),
+                java.util.Map.of("type", "BLOCKED", "message", message));
+    }
+
+    // ─── Reject a driver's verification ───────────────
+    @Transactional
+    public void rejectDriver(Long driverId) {
+        User driver = userRepository.findById(driverId)
+                .orElseThrow(() -> new NotFoundException("Driver not found"));
+        driver.setVerificationStatus(User.DriverVerificationStatus.REJECTED);
+        userRepository.save(driver);
+        stopDriver(driver, "Your verification was rejected. Please update your documents.");
     }
 
     // ─── Unblock user manually ────────────────────────
@@ -207,6 +217,7 @@ public class AdminService {
                 .orElseThrow(() -> new NotFoundException("User not found"));
         user.setIsActive(false);
         userRepository.save(user);
+        stopDriver(user, "Your account has been deactivated. Contact support.");
         return AdminUserResponse.from(user);
     }
 
@@ -239,8 +250,7 @@ public class AdminService {
     // ─────────────────────────────────────────────────
 
     public List<Order> getAllOrders() {
-        return orderRepository.findAll(
-                Sort.by(Sort.Direction.DESC, "createdAt"));
+        return orderRepository.findAllWithDriver();
     }
 
     // ─── Permanently delete an order ──────────────────
@@ -344,8 +354,7 @@ public class AdminService {
 
     // ─── Get full platform ledger ─────────────────────
     public List<LedgerEntry> getFullLedger() {
-        return ledgerRepository.findAll(
-                Sort.by(Sort.Direction.DESC, "createdAt"));
+        return ledgerRepository.findAllWithOrder();
     }
 
     // ─── Get all driver commission entries ────────────

@@ -49,6 +49,9 @@ class AdminServiceBlockUserTest {
     @Mock
     private SimpMessagingTemplate messagingTemplate;
 
+    @Mock
+    private DriverService driverService;
+
     private AdminService adminService;
 
     private static final long DRIVER_ID = 7L;
@@ -58,7 +61,7 @@ class AdminServiceBlockUserTest {
     void setUp() {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
-                orderService, messagingTemplate);
+                orderService, messagingTemplate, driverService);
     }
 
     @Test
@@ -81,5 +84,17 @@ class AdminServiceBlockUserTest {
 
         verify(messagingTemplate, never())
                 .convertAndSend(eq("/topic/driver/" + MERCHANT_ID), any(Object.class));
+    }
+
+    @Test
+    void losingEligibilityTakesADriverOutOfDispatch() {
+        User driver = User.builder().id(DRIVER_ID).role(User.Role.DRIVER).build();
+        when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver));
+
+        adminService.blockUser(DRIVER_ID);
+        adminService.rejectDriver(DRIVER_ID);
+        adminService.deactivateUser(DRIVER_ID);
+
+        verify(driverService, times(3)).removeFromDispatch(driver);
     }
 }

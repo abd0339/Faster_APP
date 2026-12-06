@@ -1,6 +1,7 @@
 package com.faster.backend.dto;
 
 import com.faster.backend.entity.Order;
+import com.faster.backend.entity.RideVehicle;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import lombok.Data;
@@ -86,6 +87,10 @@ public class OrderRequest {
     // LOGISTICS = package delivery (default)
     // MOBILITY = people transport (Uber-style ride)
     private Order.OrderType orderType;
+
+    // ─── Ride vehicle (MOBILITY only) ─────────────────
+    // Sets the minimum fare — see PricingService.calculateRideFee
+    private RideVehicle rideVehicle;
 
     // ─── O2O fields (offline customer via phone) ──────
     // Set isO2O = true when merchant creates order

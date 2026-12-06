@@ -88,12 +88,15 @@ public class LocationService {
     // online driver every 5 seconds, so its up to 4 sequential round
     // trips (3 geo adds for HYBRID + 1 expire) were the highest-volume
     // case of this pattern in the app.
-    public void updateLocation(Long driverId,
-                               double lat,
-                               double lng) {
+    //
+    // Returns false when the driver has no live presence in Redis, so the
+    // caller can decide whether to restore it (see DriverService).
+    public boolean updateLocation(Long driverId,
+                                  double lat,
+                                  double lng) {
 
         String mode = getDriverMode(driverId);
-        if (mode == null) return;
+        if (mode == null) return false;
 
         String memberId = driverId.toString();
 
@@ -115,10 +118,16 @@ public class LocationService {
                 }
             }
 
+            // Both keys must be renewed together: without the mode key
+            // every later update is ignored and the driver drops out of
+            // dispatch while their app still shows them online.
             redisTemplate.expire(
                 DRIVER_STATUS + driverId, 10, TimeUnit.MINUTES);
+            redisTemplate.expire(
+                DRIVER_MODE + driverId, 10, TimeUnit.MINUTES);
             return null;
         });
+        return true;
     }
 
     // ─── Driver goes OFFLINE ──────────────────────────
@@ -137,14 +146,16 @@ public class LocationService {
     public List<Long> findNearestPackageDrivers(
             double lat, double lng, double radiusKm) {
         return searchNearby(
-            GEO_KEY_PACKAGE, lat, lng, radiusKm);
+            GEO_KEY_PACKAGE, lat, lng, radiusKm,
+            RAW_CANDIDATE_LIMIT, RESULT_LIMIT);
     }
 
     // ─── Find nearest drivers for MOBILITY order ──────
+    // The caller narrows these down by vehicle, so it sets the limit.
     public List<Long> findNearestPeopleDrivers(
-            double lat, double lng, double radiusKm) {
+            double lat, double lng, double radiusKm, int limit) {
         return searchNearby(
-            GEO_KEY_PEOPLE, lat, lng, radiusKm);
+            GEO_KEY_PEOPLE, lat, lng, radiusKm, limit, limit);
     }
 
     // ─── Core GeoSearch logic (Spring Data Redis 3.x) ─
@@ -165,7 +176,8 @@ public class LocationService {
     private List<Long> searchNearby(
             String geoKey,
             double lat, double lng,
-            double radiusKm) {
+            double radiusKm,
+            int rawLimit, int resultLimit) {
 
         List<Long> driverIds = new ArrayList<>();
 
@@ -180,12 +192,12 @@ public class LocationService {
                         .newGeoSearchArgs()
                         .includeDistance()
                         .sortAscending()
-                        .limit(RAW_CANDIDATE_LIMIT)
+                        .limit(rawLimit)
                 );
 
             if (results != null) {
                 for (var result : results.getContent()) {
-                    if (driverIds.size() >= RESULT_LIMIT) break;
+                    if (driverIds.size() >= resultLimit) break;
 
                     RedisGeoCommands.GeoLocation<String> location =
                         result.getContent();

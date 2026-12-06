@@ -67,11 +67,14 @@ class ApiConstants {
   // the customer confirms.
   static const String quoteDeliveryFee = '/api/orders/quote-delivery-fee';
 
+  // Real fare per vehicle for a trip, shown before the customer confirms.
+  static const String quoteRide = '/api/orders/quote-ride';
+
   // NEW — customer submits feedback after delivery confirmation
   static String orderFeedback(int orderId) => '/api/orders/$orderId/feedback';
 
-  // Customer cancels their own order. Allowed only within 10 minutes
-  // of placing AND only while no driver has accepted — both rules are
+  // Customer cancels their own order. Allowed only once 10 minutes have
+  // passed AND only while no driver has accepted — both rules are
   // enforced server-side, the UI just hides the button when it can't
   // apply.
   static String cancelOrder(int orderId) => '/api/orders/$orderId/cancel';

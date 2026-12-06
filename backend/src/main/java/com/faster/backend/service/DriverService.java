@@ -2,6 +2,8 @@ package com.faster.backend.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
@@ -69,13 +71,61 @@ public class DriverService {
     public User goOffline(Long driverId) {
         User driver = getDriver(driverId);
 
+        removeFromDispatch(driver);
+
+        return driver;
+    }
+
+    // ─── Stop offering orders to a driver ─────────────
+    // Also used when an admin blocks, rejects or deactivates a driver: GPS
+    // updates keep presence alive, so it has to be ended explicitly. Must be
+    // called inside a transaction that saves the driver.
+    //
+    // Redis is cleared only after the commit. Earlier, a GPS update could
+    // still read isOnline=true from the database and restore the presence.
+    @Transactional
+    public void removeFromDispatch(User driver) {
         driver.setIsOnline(false);
         userRepository.save(driver);
 
-        // Remove from Redis GeoSets
-        locationService.driverOffline(driverId);
+        Long driverId = driver.getId();
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            locationService.driverOffline(driverId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        locationService.driverOffline(driverId);
+                    }
+                });
+    }
 
-        return driver;
+    // ─── Record a GPS update ──────────────────────────
+    // Presence in Redis expires after a connection gap (tunnel, locked
+    // phone) or is lost if Redis restarts. The database still knows the
+    // driver chose to be online, so the next GPS update restores them
+    // instead of being dropped. Returns false if they are not online.
+    //
+    // Not @Transactional: this runs for every GPS update and normally only
+    // touches Redis, so it should not hold a database connection.
+    public boolean recordLocation(Long driverId, double lat, double lng) {
+        if (locationService.updateLocation(driverId, lat, lng)) {
+            return true;
+        }
+
+        User driver = getDriver(driverId);
+        if (!Boolean.TRUE.equals(driver.getIsOnline())
+                || Boolean.TRUE.equals(driver.getIsBlocked())
+                || driver.getVerificationStatus() != User.DriverVerificationStatus.APPROVED
+                || driver.getDriverMode() == null) {
+            return false;
+        }
+
+        locationService.driverOnline(
+                driverId, lat, lng, driver.getDriverMode().name());
+        return true;
     }
 
     // ─── Switch mode while online ─────────────────────

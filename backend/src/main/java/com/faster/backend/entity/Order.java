@@ -1,9 +1,12 @@
 package com.faster.backend.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.faster.backend.util.UtcTimestampSerializer;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.DynamicUpdate;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -21,6 +24,10 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @JsonIgnoreProperties({ "hibernateLazyInitializer",
                 "handler" })
+// Write only the columns a transaction changed. A full-row update from a
+// location or price change would put back a stale status and driver_id if a
+// driver accepted the order in the meantime.
+@DynamicUpdate
 public class Order {
 
         @Id
@@ -85,6 +92,12 @@ public class Order {
         @Builder.Default
         private OrderType orderType = OrderType.LOGISTICS;
 
+        // ─── Ride vehicle (MOBILITY only) ─────────────────
+        // The fare was priced for it, so only matching drivers may accept.
+        @Enumerated(EnumType.STRING)
+        @Column(name = "ride_vehicle", length = 20)
+        private RideVehicle rideVehicle;
+
         // ─── Order status lifecycle ───────────────────────
         @Enumerated(EnumType.STRING)
         @Column(nullable = false)
@@ -136,8 +149,11 @@ public class Order {
         private String deliveryAddress;
 
         // ─── Timing ──────────────────────────────────────
+        @JsonSerialize(using = UtcTimestampSerializer.class)
         private LocalDateTime acceptedAt;
+        @JsonSerialize(using = UtcTimestampSerializer.class)
         private LocalDateTime pickedUpAt;
+        @JsonSerialize(using = UtcTimestampSerializer.class)
         private LocalDateTime deliveredAt;
 
         @Builder.Default
@@ -152,7 +168,9 @@ public class Order {
 
         // ─── Timestamps ──────────────────────────────────
         @Column(updatable = false)
+        @JsonSerialize(using = UtcTimestampSerializer.class)
         private LocalDateTime createdAt;
+        @JsonSerialize(using = UtcTimestampSerializer.class)
         private LocalDateTime updatedAt;
 
         @PrePersist

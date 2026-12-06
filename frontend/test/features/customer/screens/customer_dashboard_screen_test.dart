@@ -338,4 +338,63 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
   });
+
+  group('cancel button', () {
+    Future<void> openOrders(WidgetTester tester, DateTime createdAt) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      routing.ordersResponder = (_) async => FakeHttpClientRequest(
+            FakeHttpClientResponse(jsonEncode([
+              {
+                'id': 1,
+                'trackingCode': 'ORD001',
+                'status': 'PENDING',
+                'grandTotal': 12.5,
+                'deliveryAddress': '123 Main St',
+                'orderType': 'LOGISTICS',
+                // The server's format: UTC with an explicit offset.
+                'createdAt': createdAt.toUtc().toIso8601String(),
+              },
+            ])),
+          );
+      await tester.pumpWidget(
+        _buildApp(
+          mediaQueryData: const MediaQueryData(disableAnimations: true),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('Orders'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('ORD001'), findsOneWidget);
+    }
+
+    testWidgets('is hidden on an order placed a moment ago', (tester) async {
+      await openOrders(tester, DateTime.now());
+      expect(find.text('Cancel'), findsNothing);
+    });
+
+    testWidgets('is shown once the order has waited 10 minutes',
+        (tester) async {
+      await openOrders(
+          tester, DateTime.now().subtract(const Duration(minutes: 11)));
+      expect(find.text('Cancel'), findsOneWidget);
+    });
+
+    testWidgets('appears by itself when the 10 minutes are up',
+        (tester) async {
+      const left = Duration(seconds: 2);
+      await openOrders(tester,
+          DateTime.now().subtract(const Duration(minutes: 10) - left));
+      expect(find.text('Cancel'), findsNothing);
+
+      // The screen compares against the real clock, while its timer runs on
+      // the test clock: let both pass the mark.
+      await tester.runAsync(() => Future<void>.delayed(left));
+      await tester.pump(left + const Duration(seconds: 1));
+      expect(find.text('Cancel'), findsOneWidget);
+    });
+  });
 }

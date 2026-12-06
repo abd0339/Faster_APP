@@ -21,6 +21,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import com.faster.backend.entity.LedgerEntry;
 import com.faster.backend.entity.User;
 import com.faster.backend.repository.LedgerRepository;
+import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 
 /**
@@ -46,6 +47,9 @@ class LedgerServiceDebtSettlementTest {
     @Mock
     private PricingService pricingService;
 
+    @Mock
+    private OrderRepository orderRepository;
+
     private LedgerService ledgerService;
 
     private static final long DRIVER_ID = 5L;
@@ -53,7 +57,8 @@ class LedgerServiceDebtSettlementTest {
     @BeforeEach
     void setUp() {
         ledgerService = new LedgerService(
-                ledgerRepository, userRepository, messagingTemplate, pricingService);
+                ledgerRepository, userRepository, messagingTemplate, pricingService,
+                orderRepository);
     }
 
     private User blockedDriverWithDebt(BigDecimal debt) {

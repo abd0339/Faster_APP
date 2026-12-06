@@ -17,6 +17,16 @@ public interface OtpVerificationRepository
     Optional<OtpVerification> findTopByUserIdAndIsUsedFalseOrderByCreatedAtDesc(
             Long userId);
 
+    // ─── Use up one attempt (atomic) ─────────────────
+    // Returns 0 once the limit is reached. Counting in the database,
+    // before the code is compared, stops parallel guesses from sharing
+    // one attempt.
+    @Modifying
+    @Query("UPDATE OtpVerification o SET o.attempts = o.attempts + 1 " +
+           "WHERE o.id = :id AND o.attempts < :maxAttempts")
+    int claimAttempt(@Param("id") Long id,
+                     @Param("maxAttempts") int maxAttempts);
+
     // ─── Delete all OTPs for a user ──────────────────
     // Called before creating a new OTP (one at a time)
     // and after successful verification (cleanup)

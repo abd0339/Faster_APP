@@ -72,20 +72,58 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   List<SavedDestination> _saved = [];
 
   static const _vehicles = [
-    {'value': 'MOTO', 'label': 'Moto', 'icon': '🏍️', 'fare': 2.50},
-    {'value': 'CAR', 'label': 'Car', 'icon': '🚗', 'fare': 5.00},
-    {'value': 'TOKTOK', 'label': 'Toktok', 'icon': '🛺', 'fare': 3.00},
+    {'value': 'MOTO', 'label': 'Moto', 'icon': '🏍️'},
+    {'value': 'CAR', 'label': 'Car', 'icon': '🚗'},
+    {'value': 'TOKTOK', 'label': 'Toktok', 'icon': '🛺'},
   ];
 
-  double get _fare =>
-      (_vehicles.firstWhere((v) => v['value'] == _selectedVehicle,
-              orElse: () => _vehicles[0])['fare'] as num)
-          .toDouble();
+  // Server-computed fare per vehicle for the current trip. Empty while a
+  // quote is loading or has failed, so an outdated price is never shown.
+  Map<String, double> _fares = {};
+  bool _isQuoting = false;
+  // Lets a slow response for a previous trip be ignored.
+  int _quoteRequestId = 0;
+
+  double? get _fare => _fares[_selectedVehicle];
+
+  String _fareText(String vehicle) {
+    final fare = _fares[vehicle];
+    return fare == null ? '—' : '\$${fare.toStringAsFixed(2)}';
+  }
+
+  Future<void> _fetchFares() async {
+    if (!mounted) return;
+    final requestId = ++_quoteRequestId;
+    setState(() {
+      _fares = {};
+      _isQuoting = true;
+    });
+    var fares = <String, double>{};
+    try {
+      final res =
+          await ApiService.instance.post(ApiConstants.quoteRide, data: {
+        'pickupLat': _pickupLat,
+        'pickupLng': _pickupLng,
+        'deliveryLat': _dropoffLat,
+        'deliveryLng': _dropoffLng,
+      });
+      fares = (res.data['fares'] as Map).map((vehicle, fare) =>
+          MapEntry(vehicle as String, (fare as num).toDouble()));
+    } catch (_) {
+      // Left empty: requesting a ride asks for the quote again.
+    }
+    if (!mounted || requestId != _quoteRequestId) return;
+    setState(() {
+      _fares = fares;
+      _isQuoting = false;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
     _loadSaved();
+    _fetchFares();
     if (!kIsWeb) _detectPickup();
   }
 
@@ -125,6 +163,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       // Update coordinates
       _pickupLat = pos.latitude;
       _pickupLng = pos.longitude;
+      _fetchFares();
 
       try {
         // Use Nominatim to get the address name
@@ -157,6 +196,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       _dropoffLat = d.lat;
       _dropoffLng = d.lng;
     });
+    _fetchFares();
   }
 
   Future<void> _showSaveSheet({SavedDestination? existing}) async {
@@ -299,6 +339,11 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       _showErr('Enter destination');
       return;
     }
+    if (_fare == null) {
+      if (!_isQuoting) _fetchFares();
+      _showErr('Calculating your fare. Please try again in a moment.');
+      return;
+    }
     if (!mounted) return;
     setState(() => _isRequesting = true);
     try {
@@ -314,6 +359,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         'deliveryLng': _dropoffLng,
         'customerNotes': '[$vLabel] ${_notesCtrl.text.trim()}',
         'orderType': 'MOBILITY',
+        'rideVehicle': _selectedVehicle,
         'isO2O': false,
       });
       final orderData = res.data as Map<String, dynamic>;
@@ -412,7 +458,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                                       ? AppColors.primary
                                       : AppColors.textPrimary,
                                   fontWeight: FontWeight.w700)),
-                          Text('\$${(v['fare'] as num).toStringAsFixed(2)}',
+                          Text(_fareText(v['value'] as String),
                               style: AppTextStyles.caption.copyWith(
                                   color: isSel
                                       ? AppColors.primary
@@ -440,7 +486,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                         color: AppColors.accent, size: 20),
                     const SizedBox(width: AppSpacing.md),
                     Text('Cash fare: ', style: AppTextStyles.bodyMedium),
-                    Text('\$${_fare.toStringAsFixed(2)}',
+                    Text(_fareText(_selectedVehicle),
                         style: AppTextStyles.price),
                     const Spacer(),
                     Text('Pay driver on arrival', style: AppTextStyles.caption),
@@ -588,7 +634,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                   _dropoffCtrl.text = result.address;
                   _dropoffLat = result.lat;
                   _dropoffLng = result.lng;
-                  setState(() {});
+                  _fetchFares();
                 },
               ),
               const SizedBox(height: AppSpacing.md),
@@ -601,7 +647,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
 
               AppButton(
                 label:
-                    'Request ${(_vehicles.firstWhere((v) => v['value'] == _selectedVehicle)['label'] as String)} — \$${_fare.toStringAsFixed(2)}',
+                    'Request ${(_vehicles.firstWhere((v) => v['value'] == _selectedVehicle)['label'] as String)} — ${_fareText(_selectedVehicle)}',
                 icon: Icons.directions_car_rounded,
                 isLoading: _isRequesting,
                 color: AppColors.primary,

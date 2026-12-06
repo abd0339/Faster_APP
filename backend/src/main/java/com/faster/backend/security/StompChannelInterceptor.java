@@ -71,9 +71,25 @@ public class StompChannelInterceptor implements ChannelInterceptor {
             authenticateConnect(accessor);
         } else if (StompCommand.SUBSCRIBE.equals(command)) {
             authorizeSubscribe(accessor);
+        } else if (StompCommand.SEND.equals(command)) {
+            authorizeSend(accessor);
         }
 
         return message;
+    }
+
+    // Only the server may publish to /topic and /queue. The simple broker
+    // relays a client SEND addressed to those prefixes straight to every
+    // subscriber, so without this anyone could forge order or account
+    // messages. Clients may only call @MessageMapping handlers (/app).
+    private void authorizeSend(StompHeaderAccessor accessor) {
+        String destination = accessor.getDestination();
+        if (accessor.getUser() == null
+                || destination == null
+                || !destination.startsWith("/app/")) {
+            throw new IllegalArgumentException(
+                    "Not authorized to send to " + destination);
+        }
     }
 
     private void authenticateConnect(StompHeaderAccessor accessor) {

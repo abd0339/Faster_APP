@@ -326,11 +326,7 @@ public class AdminController {
         public ResponseEntity<?> rejectDriver(
                         @PathVariable Long id,
                         @RequestParam String reason) {
-                User driver = userRepository.findById(id)
-                                .orElseThrow(() -> new NotFoundException("Driver not found"));
-                driver.setVerificationStatus(
-                                User.DriverVerificationStatus.REJECTED);
-                userRepository.save(driver);
+                adminService.rejectDriver(id);
                 return ResponseEntity.ok(Map.of(
                                 "message", "Driver rejected",
                                 "reason", reason));

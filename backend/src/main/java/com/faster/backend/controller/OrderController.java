@@ -9,6 +9,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.security.AuthenticatedUserResolver;
 import com.faster.backend.service.OrderService;
+import com.faster.backend.util.UtcTimestampSerializer;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -84,6 +85,23 @@ public class OrderController {
         }
 
         // ─────────────────────────────────────────────────
+        // POST /api/orders/quote-ride
+        // The real fare per vehicle (MOTO / CAR / TOKTOK) for a trip.
+        // Missing coordinates quote the vehicle's minimum fare, which is
+        // also what creating the ride without them would charge.
+        // ─────────────────────────────────────────────────
+        @PostMapping("/api/orders/quote-ride")
+        public ResponseEntity<?> quoteRide(
+                        @RequestBody Map<String, Double> body) {
+
+                return ResponseEntity.ok(Map.of("fares", orderService.quoteRideFares(
+                                body.get("pickupLat"),
+                                body.get("pickupLng"),
+                                body.get("deliveryLat"),
+                                body.get("deliveryLng"))));
+        }
+
+        // ─────────────────────────────────────────────────
         // POST /api/orders
         // Who calls this:
         // MERCHANT → O2O (isO2O: true, offline customer by phone)
@@ -149,6 +167,7 @@ public class OrderController {
                         // the ride fee from pickup→destination distance.
                         order = orderService.createMobilityOrder(
                                         user.getId(),
+                                        req.getRideVehicle(),
                                         req.getPickupLat(),
                                         req.getPickupLng(),
                                         req.getPickupAddress(),
@@ -416,8 +435,10 @@ public class OrderController {
                 response.put("deliveryLng", order.getDeliveryLng());
                 response.put("grandTotal", order.getGrandTotal());
                 response.put("deliveryFee", order.getDeliveryFee());
-                response.put("createdAt", order.getCreatedAt());
-                response.put("updatedAt", order.getUpdatedAt());
+                response.put("createdAt",
+                                UtcTimestampSerializer.format(order.getCreatedAt()));
+                response.put("updatedAt",
+                                UtcTimestampSerializer.format(order.getUpdatedAt()));
 
                 if (order.getDriver() != null) {
                         response.put("driverName", order.getDriver().getFullName());

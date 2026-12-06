@@ -1,5 +1,6 @@
 package com.faster.backend.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -17,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.faster.backend.entity.RideVehicle;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.ItemAddonRepository;
 import com.faster.backend.repository.ItemRepository;
@@ -201,7 +203,7 @@ class PricingServiceDistanceTest {
 
     @Test
     void calculateRideFee_throwsBusinessException_whenDistanceIsNonFinite() {
-        assertThrows(BusinessException.class, () -> pricingService.calculateRideFee(
+        assertThrows(BusinessException.class, () -> pricingService.calculateRideFee(RideVehicle.MOTO,
                 0.0, 0.0, Double.POSITIVE_INFINITY, 0.0));
     }
 
@@ -331,5 +333,36 @@ class PricingServiceDistanceTest {
         BigDecimal overBoundary = new BigDecimal("1e-101"); // scale = 101
         assertThrows(BusinessException.class,
                 () -> pricingService.rejectIfScaleIsDangerous(overBoundary));
+    }
+
+    private void setRideRates() {
+        ReflectionTestUtils.setField(pricingService, "rideBaseFee", new BigDecimal("1.50"));
+        ReflectionTestUtils.setField(pricingService, "rideRatePerKm", new BigDecimal("0.60"));
+        ReflectionTestUtils.setField(pricingService, "rideMinFee", new BigDecimal("2.00"));
+        ReflectionTestUtils.setField(pricingService, "rideMinFeeMoto", new BigDecimal("2.50"));
+        ReflectionTestUtils.setField(pricingService, "rideMinFeeCar", new BigDecimal("5.00"));
+        ReflectionTestUtils.setField(pricingService, "rideMinFeeToktok", new BigDecimal("3.00"));
+    }
+
+    @Test
+    void calculateRideFee_shortTripCostsTheVehicleMinimum() {
+        setRideRates();
+        // ~0.1 km
+        assertEquals(new BigDecimal("2.50"), pricingService.calculateRideFee(
+                RideVehicle.MOTO, 33.8938, 35.5018, 33.8947, 35.5018));
+        assertEquals(new BigDecimal("5.00"), pricingService.calculateRideFee(
+                RideVehicle.CAR, 33.8938, 35.5018, 33.8947, 35.5018));
+        assertEquals(new BigDecimal("3.00"), pricingService.calculateRideFee(
+                RideVehicle.TOKTOK, 33.8938, 35.5018, 33.8947, 35.5018));
+        assertEquals(new BigDecimal("2.00"), pricingService.calculateRideFee(
+                null, 33.8938, 35.5018, 33.8947, 35.5018));
+    }
+
+    @Test
+    void calculateRideFee_longTripIsPricedByDistance() {
+        setRideRates();
+        // 0.1349 degrees of latitude is 15.0 km: 1.50 + 15 * 0.60
+        assertEquals(new BigDecimal("10.50"), pricingService.calculateRideFee(
+                RideVehicle.MOTO, 33.8938, 35.5018, 34.0287, 35.5018));
     }
 }

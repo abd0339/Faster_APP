@@ -1,0 +1,103 @@
+package com.faster.backend.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+import com.faster.backend.entity.Order;
+import com.faster.backend.entity.Order.OrderStatus;
+import com.faster.backend.entity.User;
+import com.faster.backend.exception.BusinessException;
+import com.faster.backend.repository.OrderRepository;
+import com.faster.backend.repository.UserRepository;
+
+@ExtendWith(MockitoExtension.class)
+class OrderServiceUpdateStatusTest {
+
+    @Mock
+    private OrderRepository orderRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private LocationService locationService;
+    @Mock
+    private SimpMessagingTemplate messagingTemplate;
+    @Mock
+    private LedgerService ledgerService;
+    @Mock
+    private CommunicationService communicationService;
+    @Mock
+    private PricingService pricingService;
+    @Mock
+    private PushNotificationService pushNotificationService;
+
+    private OrderService orderService;
+
+    @BeforeEach
+    void setUp() {
+        orderService = new OrderService(
+                orderRepository, userRepository, locationService,
+                messagingTemplate, ledgerService, communicationService,
+                pricingService, pushNotificationService);
+    }
+
+    private Order order(OrderStatus status) {
+        return Order.builder().id(9L).trackingCode("FST-TEST").status(status)
+                .merchant(User.builder().id(3L).build())
+                .driver(User.builder().id(5L).build())
+                .build();
+    }
+
+    @Test
+    void losingARaceChangesNothing() {
+        when(orderRepository.findById(9L)).thenReturn(Optional.of(order(OrderStatus.PENDING)));
+        when(orderRepository.transitionStatus(
+                eq(9L), eq(OrderStatus.PENDING), eq(OrderStatus.CANCELLED), any())).thenReturn(0);
+
+        assertThrows(BusinessException.class,
+                () -> orderService.updateStatus(9L, OrderStatus.CANCELLED, 3L));
+
+        verify(orderRepository, never()).save(any());
+        verifyNoInteractions(pricingService, messagingTemplate);
+    }
+
+    @Test
+    void deliveryRecordsTheTimeAndTheCommission() {
+        when(orderRepository.findById(9L)).thenReturn(Optional.of(order(OrderStatus.PICKED_UP)));
+        when(orderRepository.transitionStatus(
+                eq(9L), eq(OrderStatus.PICKED_UP), eq(OrderStatus.DELIVERED), any())).thenReturn(1);
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order saved = orderService.updateStatus(9L, OrderStatus.DELIVERED, 5L);
+
+        assertEquals(OrderStatus.DELIVERED, saved.getStatus());
+        assertNotNull(saved.getDeliveredAt());
+        verify(ledgerService).recordDriverCommission(saved);
+    }
+
+    @Test
+    void sharingALocationCannotRepriceARide() {
+        Order ride = order(OrderStatus.PENDING);
+        ride.setOrderType(Order.OrderType.MOBILITY);
+        when(orderRepository.findByTrackingCode("FST-TEST")).thenReturn(Optional.of(ride));
+
+        assertThrows(BusinessException.class,
+                () -> orderService.updateTrackingLocation("FST-TEST", 33.9, 35.5));
+        verify(orderRepository, never()).save(any());
+    }
+}

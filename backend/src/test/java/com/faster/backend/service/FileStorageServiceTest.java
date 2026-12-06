@@ -44,6 +44,10 @@ class FileStorageServiceTest {
                 tempDir.resolve("private-uploads").toString());
     }
 
+    private Path onDisk(String url) {
+        return tempDir.resolve(url.substring(1));
+    }
+
     private MockMultipartFile pngFile() {
         return new MockMultipartFile(
                 "file", "photo.png", "image/png", PNG_HEADER);
@@ -53,13 +57,11 @@ class FileStorageServiceTest {
     void saveImage_savesUnderUploadDirAndReturnsPublicUrl() throws IOException {
         String url = service.saveImage(pngFile(), "items");
 
-        assertTrue(url.startsWith("/"), "public URL should be absolute: " + url);
-        assertTrue(url.contains("/items/"));
-        assertTrue(url.endsWith(".png"));
+        // The upload root here is an absolute path, as in production. The
+        // URL must be the one nginx serves, with no trace of that path.
+        assertTrue(url.matches("/uploads/items/[0-9a-f-]+\\.png"), url);
 
-        // The returned URL is "/<uploadDir>/items/<file>" — strip the
-        // leading slash to get the path relative to the project root.
-        Path saved = Path.of(url.substring(1));
+        Path saved = onDisk(url);
         assertTrue(Files.exists(saved));
     }
 
@@ -81,12 +83,21 @@ class FileStorageServiceTest {
     @Test
     void deleteImage_removesAFileSavedBySaveImage() {
         String url = service.saveImage(pngFile(), "items");
-        Path saved = Path.of(url.substring(1));
+        Path saved = onDisk(url);
         assertTrue(Files.exists(saved));
 
         service.deleteImage(url);
 
         assertFalse(Files.exists(saved));
+    }
+
+    @Test
+    void deleteImage_cannotEscapeTheUploadRoot() throws IOException {
+        Path outside = Files.createFile(tempDir.resolve("secret.txt"));
+
+        service.deleteImage("/uploads/../secret.txt");
+
+        assertTrue(Files.exists(outside));
     }
 
     @Test

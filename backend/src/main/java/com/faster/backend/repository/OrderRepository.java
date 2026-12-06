@@ -1,6 +1,7 @@
 package com.faster.backend.repository;
 
 import com.faster.backend.entity.Order;
+import com.faster.backend.entity.RideVehicle;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -30,6 +31,17 @@ public interface OrderRepository
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.id = :id")
     Optional<Order> findByIdWithDriver(@Param("id") Long id);
+
+    // ─── Every order, newest first (admin) ────────────
+    @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "ORDER BY o.createdAt DESC")
+    List<Order> findAllWithDriver();
+
+    // ─── Vehicle a ride was priced for ────────────────
+    // A projection on purpose: loading the entity before assignDriver's
+    // bulk update would leave a stale copy in the session.
+    @Query("SELECT o.rideVehicle FROM Order o WHERE o.id = :id")
+    Optional<RideVehicle> findRideVehicleById(@Param("id") Long id);
 
     // ─── Find order by tracking code ─────────────────
     // Used for O2O tracking link (public endpoint) -- same
@@ -118,14 +130,19 @@ public interface OrderRepository
     List<Order> findPendingOrdersByMerchant(
             @Param("merchantId") Long merchantId);
 
-    // ─── Update order status ──────────────────────────
+    // ─── Move an order to its next status (atomic) ────
+    // Only succeeds if the order is still in the status the caller
+    // validated the transition from, so a concurrent accept, cancel or
+    // dispute is never overwritten.
     @Modifying
-    @Query("UPDATE Order o SET o.status = :status, " +
+    @Query("UPDATE Order o SET o.status = :next, " +
            "o.updatedAt = :now " +
-           "WHERE o.id = :orderId")
-    int updateOrderStatus(
+           "WHERE o.id = :orderId " +
+           "AND o.status = :expected")
+    int transitionStatus(
             @Param("orderId") Long orderId,
-            @Param("status") Order.OrderStatus status,
+            @Param("expected") Order.OrderStatus expected,
+            @Param("next") Order.OrderStatus next,
             @Param("now") LocalDateTime now);
 
     // ─── Assign driver to order (atomic) ─────────────
@@ -216,14 +233,19 @@ public interface OrderRepository
     long countByStatusIn(List<Order.OrderStatus> statuses);
 
     // ─── Count orders created in a time range ─────────
-    long countByCreatedAtBetween(
-            LocalDateTime from, LocalDateTime to);
+    @Query("SELECT COUNT(o) FROM Order o " +
+           "WHERE o.createdAt >= :from AND o.createdAt < :to")
+    long countCreatedInRange(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 
     // ─── Count delivered orders in a time range ───────
-    long countByStatusAndDeliveredAtBetween(
-            Order.OrderStatus status,
-            LocalDateTime from,
-            LocalDateTime to);
+    @Query("SELECT COUNT(o) FROM Order o " +
+           "WHERE o.status = 'DELIVERED' " +
+           "AND o.deliveredAt >= :from AND o.deliveredAt < :to")
+    long countDeliveredInRange(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 
     // ─── Merchant daily sales total ───────────────────
     @Query("SELECT COALESCE(SUM(o.totalPrice), 0) " +

@@ -61,6 +61,10 @@ public class FileStorageService {
     private static final Set<String> ALLOWED_PRIVATE_SUBFOLDERS =
             Set.of("drivers");
 
+    // URL prefix nginx and FileStorageConfig serve the public root under.
+    // Independent of where that root lives on disk (/app/uploads in prod).
+    private static final String PUBLIC_URL_PREFIX = "/uploads/";
+
     private static final long MAX_BYTES = 5L * 1024 * 1024;
 
     // ═════════════════════════════════════════════════
@@ -78,14 +82,18 @@ public class FileStorageService {
         String fileName = storeValidatedImage(
                 file, root, targetDir, "Failed to save image");
 
-        return "/" + uploadDir + "/" + subFolder + "/" + fileName;
+        return PUBLIC_URL_PREFIX + subFolder + "/" + fileName;
     }
 
     public void deleteImage(String imageUrl) {
         if (imageUrl == null || imageUrl.isBlank()) return;
+        if (!imageUrl.startsWith(PUBLIC_URL_PREFIX)) {
+            log.warn("Refusing to delete unrecognized image URL: {}", imageUrl);
+            return;
+        }
         Path root = Paths.get(uploadDir).toAbsolutePath().normalize();
-        String relative = imageUrl.startsWith("/") ? imageUrl.substring(1) : imageUrl;
-        Path filePath = Paths.get(relative).toAbsolutePath().normalize();
+        Path filePath = root.resolve(
+                imageUrl.substring(PUBLIC_URL_PREFIX.length())).normalize();
         deleteStoredFile(root, filePath, "upload");
     }
 
@@ -211,13 +219,7 @@ public class FileStorageService {
 
     /**
      * Verifies filePath is still under root, then deletes it if present.
-     * deleteImage and deletePrivateImage share this skeleton; each still
-     * resolves its own filePath differently (deleteImage's stored
-     * imageUrl embeds the upload dir prefix and resolves relative to the
-     * JVM's working directory, deletePrivateImage's stored relativePath
-     * resolves directly under its own root) — reconciling those two
-     * resolution techniques would mean changing what's already stored in
-     * existing rows, a bigger behavior change than this cleanup covers.
+     * Shared by deleteImage and deletePrivateImage.
      */
     private void deleteStoredFile(Path root, Path filePath, String context) {
         if (!filePath.startsWith(root)) {

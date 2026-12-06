@@ -75,6 +75,10 @@ class FakeHttpClientRequest implements HttpClientRequest {
   @override
   HttpHeaders get headers => FakeHttpHeaders();
 
+  // Dio streams a POST/PATCH body through here and awaits it.
+  @override
+  Future<void> addStream(Stream<List<int>> stream) => stream.drain<void>();
+
   @override
   Future<HttpClientResponse> close() async => _response;
 

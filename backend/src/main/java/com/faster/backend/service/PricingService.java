@@ -5,6 +5,7 @@ import com.faster.backend.entity.Item;
 import com.faster.backend.entity.ItemAddon;
 import com.faster.backend.entity.ModifierOption;
 import com.faster.backend.entity.OrderItemLine;
+import com.faster.backend.entity.RideVehicle;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.ItemAddonRepository;
 import com.faster.backend.repository.ItemRepository;
@@ -162,6 +163,16 @@ public class PricingService {
 
     @Value("${pricing.ride.min-fee:2.00}")
     private BigDecimal rideMinFee;
+
+    // Minimum fare per vehicle; longer trips cost more by distance.
+    @Value("${pricing.ride.min-fee.moto:2.50}")
+    private BigDecimal rideMinFeeMoto;
+
+    @Value("${pricing.ride.min-fee.car:5.00}")
+    private BigDecimal rideMinFeeCar;
+
+    @Value("${pricing.ride.min-fee.toktok:3.00}")
+    private BigDecimal rideMinFeeToktok;
 
     // Earth radius in km, for haversine
     private static final double EARTH_RADIUS_KM = 6371.0;
@@ -417,11 +428,24 @@ public class PricingService {
     // separate configurable rate from delivery.
     // ─────────────────────────────────────────────────
     public BigDecimal calculateRideFee(
+            RideVehicle vehicle,
             Double pickupLat, Double pickupLng,
             Double deliveryLat, Double deliveryLng) {
         return calculateDistanceFee(
                 pickupLat, pickupLng, deliveryLat, deliveryLng,
-                rideBaseFee, rideRatePerKm, rideMinFee);
+                rideBaseFee, rideRatePerKm, rideMinFeeFor(vehicle));
+    }
+
+    // Older app versions do not send a vehicle.
+    private BigDecimal rideMinFeeFor(RideVehicle vehicle) {
+        if (vehicle == null) {
+            return rideMinFee;
+        }
+        return switch (vehicle) {
+            case MOTO -> rideMinFeeMoto;
+            case CAR -> rideMinFeeCar;
+            case TOKTOK -> rideMinFeeToktok;
+        };
     }
 
     // ─────────────────────────────────────────────────

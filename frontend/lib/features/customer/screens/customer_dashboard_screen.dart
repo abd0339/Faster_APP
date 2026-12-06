@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -46,6 +47,16 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
   List<dynamic> _myOrders = [];
   bool _ordersLoading = false;
   bool _ordersLoadFailed = false;
+
+  // Fires when the next pending order becomes cancellable, so its button
+  // appears without the customer having to refresh.
+  Timer? _cancelWindowTimer;
+
+  @override
+  void dispose() {
+    _cancelWindowTimer?.cancel();
+    super.dispose();
+  }
 
   // Number of skeleton rows shown while the order list is loading — a
   // typical phone screen's worth, independent of how many orders will
@@ -231,7 +242,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                         children: [
                           Text('Request a Ride',
                               style: AppTextStyles.headlineSmall),
-                          Text('Moto, Car, or Toktok — Moto \$2.50',
+                          Text('Moto, Car, or Toktok',
                               style: AppTextStyles.bodyMedium),
                         ],
                       ),
@@ -905,7 +916,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                         children: [
                           Text('Request a Ride',
                               style: AppTextStyles.headlineSmall),
-                          Text('Moto \$2.50 · Car \$5.00 · Toktok \$3.00',
+                          Text('Moto, Car, or Toktok',
                               style: AppTextStyles.bodyMedium),
                         ]),
                   ),
@@ -1091,6 +1102,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
       final d = res.data;
       setState(() =>
           _myOrders = d is List ? d : (d as Map?)?['content'] as List? ?? []);
+      _scheduleCancelWindowRefresh();
     } catch (_) {
       // Recorded rather than rethrown: an empty list after a failed load
       // shows AppErrorState with a retry instead of "No orders yet".
@@ -1107,22 +1119,41 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
   //      bail-out, instead of letting the customer cancel instantly.
   // The backend enforces both independently — this is only to
   // avoid offering a button that would fail.
-  static const int _cancelWindowMinutes = 10;
+  static const Duration _cancelWindow = Duration(minutes: 10);
 
   bool _canCancel(Map<String, dynamic> order) {
     if (order['status'] != 'PENDING') return false;
-    return _minutesUntilCancellable(order) <= 0;
+    return _timeUntilCancellable(order) <= Duration.zero;
   }
 
-  /// Minutes still left to wait before the cancel button appears.
-  /// 0 or negative means it's cancellable now.
-  int _minutesUntilCancellable(Map<String, dynamic> order) {
-    final createdRaw = order['createdAt'];
-    if (createdRaw == null) return 0;
-    final created = DateTime.tryParse(createdRaw.toString());
-    if (created == null) return 0;
-    final elapsed = DateTime.now().difference(created).inMinutes;
-    return _cancelWindowMinutes - elapsed;
+  /// Time left before the cancel button appears; zero or negative means
+  /// the order can be cancelled now. The server sends createdAt in UTC
+  /// with an explicit offset, so the difference holds in any time zone.
+  Duration _timeUntilCancellable(Map<String, dynamic> order) {
+    final created = DateTime.tryParse(order['createdAt']?.toString() ?? '');
+    if (created == null) return Duration.zero;
+    return _cancelWindow - DateTime.now().difference(created);
+  }
+
+  void _scheduleCancelWindowRefresh() {
+    _cancelWindowTimer?.cancel();
+    _cancelWindowTimer = null;
+
+    final waits = _myOrders
+        .cast<Map<String, dynamic>>()
+        .where((o) => o['status'] == 'PENDING')
+        .map(_timeUntilCancellable)
+        .where((wait) => wait > Duration.zero)
+        .toList()
+      ..sort();
+    if (waits.isEmpty) return;
+
+    // One second of slack so the server's clock has passed the mark too.
+    _cancelWindowTimer = Timer(waits.first + const Duration(seconds: 1), () {
+      if (!mounted) return;
+      setState(() {});
+      _scheduleCancelWindowRefresh();
+    });
   }
 
   Future<void> _confirmCancel(Map<String, dynamic> order) async {

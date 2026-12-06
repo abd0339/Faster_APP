@@ -44,13 +44,16 @@ class AdminServiceDistanceFlagTest {
     @Mock
     private SimpMessagingTemplate messagingTemplate;
 
+    @Mock
+    private DriverService driverService;
+
     private AdminService adminService;
 
     @BeforeEach
     void setUp() {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
-                orderService, messagingTemplate);
+                orderService, messagingTemplate, driverService);
     }
 
     @Test

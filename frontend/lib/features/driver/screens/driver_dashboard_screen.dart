@@ -92,6 +92,13 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
 
   // WebSocket + GPS
   StreamSubscription? _locationSub;
+
+  // The GPS stream only emits when the driver moves, but the server drops
+  // a driver it has not heard from in 10 minutes. Re-sending the last
+  // position keeps a parked driver available for orders.
+  static const Duration _locationHeartbeat = Duration(minutes: 2);
+  Timer? _heartbeatTimer;
+  ({double lat, double lng})? _lastLocation;
   int? _driverId;
 
   // Incoming order overlay
@@ -119,8 +126,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   void dispose() {
     _disposed = true;
     // Stop GPS stream first (prevents more API calls)
-    _locationSub?.cancel();
-    _locationSub = null;
+    _stopLocationStream();
     // Then disconnect WebSocket
     WebSocketService.instance.disconnect();
     super.dispose();
@@ -221,7 +227,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
       setState(() => _isOnline = false);
       _stopLocationStream();
       WebSocketService.instance.disconnect();
-      _showError('Account paused. Pay your balance to continue.');
+      _showError(data['message'] as String? ??
+          'Account paused. Pay your balance to continue.');
     } else if (type == 'ACCOUNT_REACTIVATED') {
       // FIX: LedgerService sends this on /topic/driver/{id} when an
       // admin settles the driver's debt in full, but this handler had
@@ -246,38 +253,59 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     _locationSub?.cancel();
     _locationSub = LocationService.instance
         .getLiveLocationStream()
-        .listen((position) async {
-      // Guard: don't send GPS if logging out or disposed
-      if (_isLoggingOut || _disposed) return;
+        .listen((position) => _sendLocation(
+            position.latitude, position.longitude),
+            // A GPS error must not end the session: the heartbeat keeps
+            // the driver available at their last known position.
+            onError: (_) {});
 
-      // PRIMARY: Send GPS via WebSocket (no auth overhead per packet)
-      // This is the main channel — fast, lightweight, real-time.
-      if (WebSocketService.instance.isConnected) {
-        WebSocketService.instance.sendDriverLocation(
-          position.latitude,
-          position.longitude,
-        );
-      } else {
-        // FALLBACK: Only use REST if WebSocket is disconnected
-        // e.g. during reconnect window after network drop
-        try {
-          await ApiService.instance.post(
-            ApiConstants.driverLocation,
-            data: {
-              'lat': position.latitude,
-              'lng': position.longitude,
-            },
-          );
-        } catch (_) {
-          // Silently ignore — location will resume when WS reconnects
-        }
-      }
-    });
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer =
+        Timer.periodic(_locationHeartbeat, (_) => _sendHeartbeat());
+  }
+
+  Future<void> _sendHeartbeat() async {
+    var location = _lastLocation;
+    if (location == null) {
+      final position = await LocationService.instance.getCurrentPosition();
+      if (position == null) return;
+      location = (lat: position.latitude, lng: position.longitude);
+    }
+    // Cancelled while waiting for GPS (went offline or logged out).
+    if (_heartbeatTimer == null) return;
+    await _sendLocation(location.lat, location.lng);
+  }
+
+  Future<void> _sendLocation(double lat, double lng) async {
+    // Guard: don't send GPS if logging out or disposed
+    if (_isLoggingOut || _disposed) return;
+    _lastLocation = (lat: lat, lng: lng);
+
+    // PRIMARY: Send GPS via WebSocket (no auth overhead per packet)
+    // This is the main channel — fast, lightweight, real-time.
+    if (WebSocketService.instance.isConnected) {
+      WebSocketService.instance.sendDriverLocation(lat, lng);
+      return;
+    }
+
+    // FALLBACK: Only use REST if WebSocket is disconnected
+    // e.g. during reconnect window after network drop
+    try {
+      await ApiService.instance.post(
+        ApiConstants.driverLocation,
+        data: {'lat': lat, 'lng': lng},
+      );
+    } catch (_) {
+      // Silently ignore — location will resume when WS reconnects
+    }
   }
 
   void _stopLocationStream() {
     _locationSub?.cancel();
     _locationSub = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _lastLocation = null;
   }
 
   // ─── TOGGLE ONLINE / OFFLINE ──────────────────────
@@ -314,16 +342,23 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         // ── GOING ONLINE ────────────────────────────
         // Step 1: Get GPS location
         final position = await LocationService.instance.getCurrentPosition();
+        if (position == null) {
+          // Orders are matched by distance, so a made-up position would
+          // offer this driver orders they are nowhere near.
+          if (mounted && !_disposed) {
+            _showError('Turn on location access to go online.');
+          }
+          return;
+        }
+        final lat = position.latitude;
+        final lng = position.longitude;
 
         // Step 2: Tell backend driver is online
         await ApiService.instance.post(
           ApiConstants.driverOnline,
-          data: {
-            'mode': _currentMode,
-            'lat': position?.latitude ?? 33.8938,
-            'lng': position?.longitude ?? 35.5018,
-          },
+          data: {'mode': _currentMode, 'lat': lat, 'lng': lng},
         );
+        _lastLocation = (lat: lat, lng: lng);
 
         // Step 3: Connect WebSocket
         _connectWebSocket();

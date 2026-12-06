@@ -26,12 +26,6 @@ class AppConfig {
       double.tryParse(dotenv.env['MERCHANT_COMMISSION_RATE'] ?? '') ?? 0.10;
 
   // ─── Static config (no secrets) ────────────────────
-  static const Map<String, double> rideFares = {
-    'MOTO': 2.50,
-    'CAR': 5.00,
-    'TOKTOK': 3.00,
-  };
-
   static const double defaultDeliveryFee = 2.00;
   static const double searchRadiusKm = 5.0;
 }

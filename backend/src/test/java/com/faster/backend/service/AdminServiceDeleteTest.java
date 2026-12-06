@@ -54,6 +54,9 @@ class AdminServiceDeleteTest {
     @Mock
     private SimpMessagingTemplate messagingTemplate;
 
+    @Mock
+    private DriverService driverService;
+
     private AdminService adminService;
 
     private static final long USER_ID = 42L;
@@ -63,7 +66,7 @@ class AdminServiceDeleteTest {
     void setUp() {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
-                orderService, messagingTemplate);
+                orderService, messagingTemplate, driverService);
     }
 
     @Test

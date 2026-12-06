@@ -1,0 +1,95 @@
+package com.faster.backend.service;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.faster.backend.entity.User;
+import com.faster.backend.repository.UserRepository;
+
+@ExtendWith(MockitoExtension.class)
+class DriverServiceLocationTest {
+
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private LocationService locationService;
+
+    private DriverService driverService;
+
+    @BeforeEach
+    void setUp() {
+        driverService = new DriverService(userRepository, locationService);
+    }
+
+    private User.UserBuilder onlineDriver() {
+        return User.builder().id(5L).role(User.Role.DRIVER)
+                .isOnline(true).isBlocked(false)
+                .verificationStatus(User.DriverVerificationStatus.APPROVED)
+                .driverMode(User.DriverMode.HYBRID);
+    }
+
+    @Test
+    void livePresenceNeedsNoDatabaseLookup() {
+        when(locationService.updateLocation(5L, 33.9, 35.5)).thenReturn(true);
+
+        assertTrue(driverService.recordLocation(5L, 33.9, 35.5));
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void expiredPresenceIsRestoredInTheDriversOwnMode() {
+        when(userRepository.findById(5L)).thenReturn(Optional.of(onlineDriver().build()));
+
+        assertTrue(driverService.recordLocation(5L, 33.9, 35.5));
+        verify(locationService).driverOnline(5L, 33.9, 35.5, "HYBRID");
+    }
+
+    @Test
+    void offlineBlockedOrUnapprovedDriversAreNotRestored() {
+        for (User driver : java.util.List.of(
+                onlineDriver().isOnline(false).build(),
+                onlineDriver().isBlocked(true).build(),
+                onlineDriver().verificationStatus(
+                        User.DriverVerificationStatus.REJECTED).build())) {
+            when(userRepository.findById(5L)).thenReturn(Optional.of(driver));
+            assertFalse(driverService.recordLocation(5L, 33.9, 35.5));
+        }
+        verify(locationService, never())
+                .driverOnline(anyLong(), anyDouble(), anyDouble(), any());
+    }
+
+    @Test
+    void presenceIsClearedOnlyAfterTheDatabaseCommit() {
+        User driver = onlineDriver().build();
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            driverService.removeFromDispatch(driver);
+
+            assertFalse(driver.getIsOnline());
+            verify(locationService, never()).driverOffline(anyLong());
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+            verify(locationService).driverOffline(5L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+}

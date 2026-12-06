@@ -248,4 +248,43 @@ class StompChannelInterceptorTest {
         assertThrows(IllegalArgumentException.class, () ->
                 preSend("/topic/some-future-topic", principal(CUSTOMER_EMAIL)));
     }
+
+    // ───────────────────────── SEND ─────────────────────────
+
+    private void send(String destination, Authentication principal) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SEND);
+        if (destination != null) {
+            accessor.setDestination(destination);
+        }
+        accessor.setLeaveMutable(true);
+        if (principal != null) {
+            accessor.setUser(principal);
+        }
+        interceptor.preSend(
+                MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders()),
+                mock(MessageChannel.class));
+    }
+
+    @Test
+    void clientsCannotPublishToBrokerDestinations() {
+        for (String destination : List.of("/topic/driver/5", "/topic/order/1",
+                "/topic/admin/disputes", "/queue/anything", "/application/x")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> send(destination, principal(ADMIN_EMAIL)), destination);
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> send(null, principal(DRIVER_EMAIL)));
+    }
+
+    @Test
+    void authenticatedClientCanSendToApplicationHandlers() {
+        assertDoesNotThrow(() ->
+                send("/app/driver.location", principal(DRIVER_EMAIL)));
+    }
+
+    @Test
+    void unauthenticatedClientCannotSendAnything() {
+        assertThrows(IllegalArgumentException.class,
+                () -> send("/app/driver.location", null));
+    }
 }

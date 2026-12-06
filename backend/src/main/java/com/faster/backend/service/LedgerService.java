@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +20,9 @@ import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.LedgerRepository;
+import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.BusinessDay;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +36,7 @@ public class LedgerService {
     private final UserRepository userRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final PricingService pricingService;
+    private final OrderRepository orderRepository;
 
     // Self-injected proxy reference. recordDailyMerchantCommissions()
     // below calls recordMerchantDailyCommission() in a loop — calling
@@ -59,12 +61,8 @@ public class LedgerService {
     // env var or -Duser.timezone flag anywhere in the repo). Beirut is
     // UTC+2/+3, so for the first ~2 hours after Beirut midnight, an
     // unzoned "today"/"yesterday" was silently still the day before
-    // the one Beirut had already started. Every LocalDate.now() in
-    // this class that means "today in Beirut" must pass this zone
-    // explicitly — matching the pattern StoreScheduleService already
-    // uses for the same reason.
-    private static final java.time.ZoneId BEIRUT =
-            java.time.ZoneId.of("Asia/Beirut");
+    // the one Beirut had already started. Use BusinessDay for anything
+    // in this class that means a Beirut calendar day.
 
     // ─────────────────────────────────────────────────
     // DRIVER — Record commission on delivery
@@ -309,7 +307,7 @@ public class LedgerService {
                                 "isBlocked",
                                 Boolean.TRUE.equals(
                                         driver.getIsBlocked()),
-                                "date", LocalDate.now(BEIRUT).toString(),
+                                "date", BusinessDay.today().toString(),
                                 "message", "Driver "
                                         + driver.getFullName()
                                         + " has outstanding debt of $"
@@ -337,10 +335,7 @@ public class LedgerService {
     @Scheduled(cron = "0 0 0 * * *", zone = "Asia/Beirut")
     public void recordDailyMerchantCommissions() {
 
-        // Get yesterday's date range
-        LocalDate yesterday = LocalDate.now(BEIRUT).minusDays(1);
-        LocalDateTime startOfDay = yesterday.atStartOfDay();
-        LocalDateTime endOfDay = yesterday.atTime(LocalTime.MAX);
+        LocalDate yesterday = BusinessDay.today().minusDays(1);
 
         // Get all active merchants
         List<User> merchants = userRepository
@@ -352,7 +347,7 @@ public class LedgerService {
                 // above and the method comment on
                 // recordDailyMerchantCommissions for why.
                 self.recordMerchantDailyCommission(
-                        merchant, startOfDay, endOfDay);
+                        merchant, yesterday);
             } catch (Exception e) {
                 log.error("Failed to record commission for merchant {}: {}",
                         merchant.getId(), e.getMessage());
@@ -364,15 +359,14 @@ public class LedgerService {
     @Transactional
     public LedgerEntry recordMerchantDailyCommission(
             User merchant,
-            LocalDateTime startOfDay,
-            LocalDateTime endOfDay) {
+            LocalDate day) {
 
-        // Get total delivered sales for that day
-        BigDecimal dailySales = ledgerRepository
-                .getMerchantDailyCommission(
+        // Sales, not the per-order commission: the rate is applied below.
+        BigDecimal dailySales = orderRepository
+                .getMerchantDailySales(
                         merchant.getId(),
-                        startOfDay,
-                        endOfDay);
+                        BusinessDay.startOf(day),
+                        BusinessDay.endOf(day));
 
         if (dailySales == null ||
                 dailySales.compareTo(BigDecimal.ZERO) == 0) {
@@ -415,7 +409,7 @@ public class LedgerService {
                 .description(
                         "Daily commission " + ratePercent + " of $"
                         + dailySales + " sales on "
-                        + startOfDay.toLocalDate())
+                        + day)
                 .build();
 
         LedgerEntry saved = ledgerRepository.save(entry);
@@ -429,7 +423,7 @@ public class LedgerService {
                         "merchantName", merchant.getFullName(),
                         "dailySales", dailySales,
                         "commission", commission,
-                        "date", startOfDay.toLocalDate().toString(),
+                        "date", day.toString(),
                         "message", "Merchant " + merchant.getFullName()
                                 + " owes $" + commission
                                 + " (" + ratePercent + " of $" + dailySales + ")"));

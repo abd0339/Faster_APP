@@ -2,6 +2,7 @@ package com.faster.backend.service;
 
 import com.faster.backend.dto.OrderItemLineRequest;
 import com.faster.backend.entity.Order;
+import com.faster.backend.entity.RideVehicle;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.ForbiddenException;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -94,6 +96,11 @@ public class OrderService {
         // see cancelOrderByCustomer below for why that rule never flips).
         private static final int CANCEL_WINDOW_MINUTES = 10;
         private static final double SEARCH_RADIUS_KM = 5.0;
+
+        // Rides are offered to the nearest drivers with the right vehicle,
+        // so the search has to look past nearer drivers with another one.
+        private static final int RIDE_CANDIDATE_LIMIT = 100;
+        private static final int RIDE_OFFER_LIMIT = 10;
 
         // ─────────────────────────────────────────────────
         // FIX (M2): ORDER STATUS STATE MACHINE
@@ -267,6 +274,7 @@ public class OrderService {
         @Transactional
         public Order createMobilityOrder(
                         Long customerId,
+                        RideVehicle vehicle,
                         Double pickupLat,
                         Double pickupLng,
                         String pickupAddress,
@@ -279,7 +287,7 @@ public class OrderService {
                 User customer = getUser(customerId);
 
                 BigDecimal actualFee = pricingService.calculateRideFee(
-                                pickupLat, pickupLng, deliveryLat, deliveryLng);
+                                vehicle, pickupLat, pickupLng, deliveryLat, deliveryLng);
 
                 BigDecimal driverCommission = calculateDriverCommission(actualFee);
 
@@ -292,6 +300,7 @@ public class OrderService {
                                 .merchant(null)
                                 .customer(customer)
                                 .orderType(Order.OrderType.MOBILITY)
+                                .rideVehicle(vehicle)
                                 .status(Order.OrderStatus.PENDING)
                                 .totalPrice(totalPrice)
                                 .deliveryFee(actualFee)
@@ -464,6 +473,26 @@ public class OrderService {
 
                 return pricingService.calculateDeliveryFee(
                                 pickupLat, pickupLng, deliveryLat, deliveryLng);
+        }
+
+        // ─────────────────────────────────────────────────
+        // QUOTE RIDE FARES
+        // One fare per vehicle, from the same calculation that prices
+        // the ride on creation, so the customer confirms the real fare.
+        // ─────────────────────────────────────────────────
+        public Map<RideVehicle, BigDecimal> quoteRideFares(
+                        Double pickupLat, Double pickupLng,
+                        Double deliveryLat, Double deliveryLng) {
+
+                validateCoordinates(pickupLat, pickupLng);
+                validateCoordinates(deliveryLat, deliveryLng);
+
+                Map<RideVehicle, BigDecimal> fares = new EnumMap<>(RideVehicle.class);
+                for (RideVehicle vehicle : RideVehicle.values()) {
+                        fares.put(vehicle, pricingService.calculateRideFee(
+                                        vehicle, pickupLat, pickupLng, deliveryLat, deliveryLng));
+                }
+                return fares;
         }
 
         // ─────────────────────────────────────────────────
@@ -741,6 +770,15 @@ public class OrderService {
                                                         "for admin approval.");
                 }
 
+                orderRepository.findRideVehicleById(orderId)
+                                .filter(vehicle -> !vehicle.isServedBy(driver.getVehicleType()))
+                                .ifPresent(vehicle -> {
+                                        throw new BusinessException(
+                                                        "This ride was requested for a "
+                                                                        + vehicle.name().toLowerCase()
+                                                                        + ", which does not match your vehicle.");
+                                });
+
                 int updated = orderRepository.assignDriver(
                                 orderId, driverId, LocalDateTime.now());
 
@@ -827,11 +865,22 @@ public class OrderService {
                                                                         : allowedNext));
                 }
 
+                // Atomic write — the check above ran against a snapshot that a
+                // concurrent accept, cancel or dispute may have outdated.
+                LocalDateTime now = LocalDateTime.now();
+                int updated = orderRepository.transitionStatus(
+                                orderId, order.getStatus(), newStatus, now);
+                if (updated == 0) {
+                        throw new BusinessException(
+                                        "This order was just updated by someone else. "
+                                                        + "Refresh and try again.");
+                }
+
                 switch (newStatus) {
                         case PICKED_UP ->
-                                order.setPickedUpAt(LocalDateTime.now());
+                                order.setPickedUpAt(now);
                         case DELIVERED ->
-                                order.setDeliveredAt(LocalDateTime.now());
+                                order.setDeliveredAt(now);
                         default -> {
                         }
                 }
@@ -1130,6 +1179,15 @@ public class OrderService {
                 return Optional.of(saved);
         }
 
+        // A ride's fare is fixed when the customer confirms it, and its
+        // destination is where the passenger is going, not where they are.
+        private void rejectIfRide(Order order) {
+                if (order.getOrderType() == Order.OrderType.MOBILITY) {
+                        throw new BusinessException(
+                                        "The destination of a ride cannot be changed here");
+                }
+        }
+
         // Clears any PREVIOUS flag from an earlier out-of-range attempt —
         // the recipient/customer is allowed to retry (e.g. their GPS was
         // briefly inaccurate), and once a good location comes in this
@@ -1168,6 +1226,7 @@ public class OrderService {
                         throw new ForbiddenException(
                                         "This delivery is not addressed to you");
                 }
+                rejectIfRide(order);
 
                 if (order.getStatus() == Order.OrderStatus.DELIVERED
                                 || order.getStatus() == Order.OrderStatus.CANCELLED) {
@@ -1251,6 +1310,7 @@ public class OrderService {
                                 .findByTrackingCode(trackingCode)
                                 .orElseThrow(() -> new NotFoundException(
                                                 "Order not found. Check your tracking code."));
+                rejectIfRide(order);
 
                 if (order.getStatus() == Order.OrderStatus.DELIVERED
                                 || order.getStatus() == Order.OrderStatus.CANCELLED) {
@@ -1338,10 +1398,8 @@ public class OrderService {
                 List<Long> nearbyDrivers;
 
                 if (orderType == Order.OrderType.MOBILITY) {
-                        nearbyDrivers = locationService
-                                        .findNearestPeopleDrivers(
-                                                        pickupLat, pickupLng,
-                                                        SEARCH_RADIUS_KM);
+                        nearbyDrivers = findRideDrivers(
+                                        order.getRideVehicle(), pickupLat, pickupLng);
                 } else {
                         nearbyDrivers = locationService
                                         .findNearestPackageDrivers(
@@ -1355,6 +1413,23 @@ public class OrderService {
 
                 log.info("📡 Pinged {} drivers for {}",
                                 nearbyDrivers.size(), order.getTrackingCode());
+        }
+
+        private List<Long> findRideDrivers(
+                        RideVehicle vehicle, Double pickupLat, Double pickupLng) {
+
+                List<Long> nearest = locationService.findNearestPeopleDrivers(
+                                pickupLat, pickupLng, SEARCH_RADIUS_KM,
+                                RIDE_CANDIDATE_LIMIT);
+
+                if (vehicle != null && !nearest.isEmpty()) {
+                        Set<Long> matching = userRepository.findAllById(nearest).stream()
+                                        .filter(d -> vehicle.isServedBy(d.getVehicleType()))
+                                        .map(User::getId)
+                                        .collect(Collectors.toSet());
+                        nearest = nearest.stream().filter(matching::contains).toList();
+                }
+                return nearest.stream().limit(RIDE_OFFER_LIMIT).toList();
         }
 
         private String generateTrackingCode() {

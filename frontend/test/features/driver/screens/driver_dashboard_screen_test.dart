@@ -29,6 +29,9 @@ const _secureStorageChannel =
 /// "backend unreachable" test below.
 class _OrdersRouting {
   Future<HttpClientRequest> Function(Uri url)? ordersResponder;
+  bool canGoOnline = false;
+  int locationUpdates = 0;
+  int onlineRequests = 0;
 
   Future<HttpClientRequest> route(Uri url) {
     if (url.path == ApiConstants.driverOrders) {
@@ -38,6 +41,18 @@ class _OrdersRouting {
       );
     }
     if (url.path == ApiConstants.myDebt || url.path == ApiConstants.driverStatus) {
+      return Future.value(
+        FakeHttpClientRequest(FakeHttpClientResponse('{}')),
+      );
+    }
+    if (url.path == ApiConstants.driverOnline) onlineRequests++;
+    if (canGoOnline && url.path == ApiConstants.driverOnline) {
+      return Future.value(
+        FakeHttpClientRequest(FakeHttpClientResponse('{}')),
+      );
+    }
+    if (url.path == ApiConstants.driverLocation) {
+      locationUpdates++;
       return Future.value(
         FakeHttpClientRequest(FakeHttpClientResponse('{}')),
       );
@@ -63,6 +78,25 @@ Widget _buildApp({MediaQueryData? mediaQueryData}) {
   return MediaQuery(data: mediaQueryData, child: app);
 }
 
+void _mockGps({required bool available}) {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(_geolocatorChannel, (call) async {
+    switch (call.method) {
+      case 'checkPermission':
+      case 'requestPermission':
+        return available ? 3 : 1; // always : deniedForever
+      case 'getCurrentPosition':
+        return {
+          'latitude': 34.43,
+          'longitude': 35.84,
+          'timestamp': 0,
+          'accuracy': 5.0,
+        };
+    }
+    return null;
+  });
+}
+
 void main() {
   final routing = _OrdersRouting();
 
@@ -79,8 +113,7 @@ void main() {
   setUp(() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    // Location permission is denied, so going online proceeds without GPS.
-    messenger.setMockMethodCallHandler(_geolocatorChannel, (call) async => 1);
+    _mockGps(available: true);
     // No stored session token.
     messenger.setMockMethodCallHandler(
         _secureStorageChannel, (call) async => null);
@@ -93,6 +126,9 @@ void main() {
     messenger.setMockMethodCallHandler(_secureStorageChannel, null);
     AppToast.debugReset();
     routing.ordersResponder = null;
+    routing.canGoOnline = false;
+    routing.locationUpdates = 0;
+    routing.onlineRequests = 0;
   });
 
   testWidgets(
@@ -290,5 +326,62 @@ void main() {
       FakeHttpClientRequest(FakeHttpClientResponse(_singleOrderJson)),
     );
     await tester.pump(const Duration(milliseconds: 100));
+  });
+
+  testWidgets(
+      'an online driver who is not moving keeps reporting their position',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    routing.canGoOnline = true;
+
+    await tester.pumpWidget(_buildApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.ensureVisible(find.textContaining('Go Online'));
+    await tester.tap(find.textContaining('Go Online'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('You are Online'), findsOneWidget);
+
+    // No GPS event ever arrives. The server forgets a driver after 10
+    // minutes of silence, so several updates must land in that time.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(routing.locationUpdates, greaterThanOrEqualTo(4));
+
+    final sent = routing.locationUpdates;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 10));
+    expect(routing.locationUpdates, sent);
+  });
+
+  testWidgets('a driver without GPS is asked for it instead of going online',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    routing.canGoOnline = true;
+    _mockGps(available: false);
+
+    await tester.pumpWidget(_buildApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.ensureVisible(find.textContaining('Go Online'));
+    await tester.tap(find.textContaining('Go Online'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('Turn on location access to go online.'), findsOneWidget);
+    expect(find.text('You are Offline'), findsOneWidget);
+    expect(routing.onlineRequests, 0);
+
+    await tester.pump(AppToast.displayDuration);
+    await tester.pump();
   });
 }
