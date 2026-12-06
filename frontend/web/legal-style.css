@@ -1,0 +1,204 @@
+/* Faster — shared styling for legal pages (Terms of Service, Privacy Policy) */
+
+:root {
+  --bg: #0A0A0B;
+  --surface: #141416;
+  --glass-white: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --primary: #00D1FF;
+  --accent: #39FF14;
+  --text-primary: #F5F6F7;
+  --text-secondary: #AAAAAA;
+  --text-hint: #7A7A7D;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: "Inter", "Open Sans", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+  line-height: 1.65;
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--glass-border);
+  position: sticky;
+  top: 0;
+  background: rgba(10, 10, 11, 0.9);
+  backdrop-filter: blur(8px);
+  z-index: 10;
+}
+
+.topbar a.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.2px;
+}
+
+.topbar .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 8px var(--primary);
+}
+
+.topbar nav a {
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 14px;
+  margin-left: 20px;
+  transition: color 0.15s ease;
+}
+
+.topbar nav a:hover,
+.topbar nav a.active {
+  color: var(--primary);
+}
+
+.wrap {
+  max-width: 780px;
+  margin: 0 auto;
+  padding: 48px 24px 96px;
+}
+
+.doc-card {
+  background: var(--glass-white);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: 40px 44px;
+}
+
+@media (max-width: 600px) {
+  .doc-card { padding: 28px 20px; }
+  .wrap { padding: 28px 16px 72px; }
+}
+
+.doc-card h1 {
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0 0 6px;
+  color: var(--text-primary);
+}
+
+.doc-meta {
+  color: var(--text-hint);
+  font-size: 14px;
+  margin-bottom: 36px;
+}
+
+.doc-card h2 {
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--primary);
+  margin: 40px 0 14px;
+  padding-top: 20px;
+  border-top: 1px solid var(--glass-border);
+}
+
+.doc-card h2:first-of-type {
+  border-top: none;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+.doc-card p {
+  color: var(--text-primary);
+  margin: 0 0 14px;
+}
+
+.doc-card ul {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+
+.doc-card li {
+  margin-bottom: 8px;
+  color: var(--text-primary);
+}
+
+.doc-card strong {
+  color: #FFFFFF;
+}
+
+.doc-card a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.doc-card a:hover {
+  text-decoration: underline;
+}
+
+.doc-card table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 10px 0 20px;
+  font-size: 14.5px;
+}
+
+.doc-card th,
+.doc-card td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--glass-border);
+  vertical-align: top;
+}
+
+.doc-card th {
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.contact-block {
+  background: rgba(0, 209, 255, 0.06);
+  border: 1px solid rgba(0, 209, 255, 0.25);
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin: 8px 0 20px;
+  font-size: 15px;
+}
+
+footer.legal-footer {
+  text-align: center;
+  color: var(--text-hint);
+  font-size: 13px;
+  padding: 32px 24px 48px;
+}
+
+footer.legal-footer a {
+  color: var(--text-secondary);
+}
+
+/* Printing a dark page is unreadable and wastes ink — flip to a
+   plain light document when the user actually prints this. */
+@media print {
+  .topbar, footer.legal-footer { display: none; }
+  html, body { background: #FFFFFF; color: #000000; }
+  .doc-card {
+    background: none;
+    border: none;
+    padding: 0;
+  }
+  .doc-card h2 { color: #000000; border-top-color: #cccccc; }
+  .doc-card a { color: #000000; text-decoration: underline; }
+  .contact-block { background: none; border: 1px solid #999999; }
+}
