@@ -369,6 +369,15 @@ class _CustomerOrderTrackingScreenState
                               _statusLabels[_currentStatus] ?? _currentStatus,
                               style: AppTextStyles.headlineLarge,
                             ),
+                            if (isCancelled && _order?['cancelReason'] != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  'Reason: ${_order!['cancelReason']}',
+                                  style: AppTextStyles.bodyMedium,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             const SizedBox(height: 4),
                             StatusBadge(
                               status: _currentStatus,

@@ -277,10 +277,20 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
                         : Icons.report_problem_outlined,
                     color: AppColors.error),
                 const SizedBox(width: 12),
-                Text(
-                  isCancelled ? 'Order Cancelled' : 'Order Under Review',
-                  style: AppTextStyles.headlineSmall
-                      .copyWith(color: AppColors.error),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isCancelled ? 'Order Cancelled' : 'Order Under Review',
+                        style: AppTextStyles.headlineSmall
+                            .copyWith(color: AppColors.error),
+                      ),
+                      if (isCancelled && order['cancelReason'] != null)
+                        Text('Reason: ${order['cancelReason']}',
+                            style: AppTextStyles.bodyMedium),
+                    ],
+                  ),
                 ),
               ]),
             )

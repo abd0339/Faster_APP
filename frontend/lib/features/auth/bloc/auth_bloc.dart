@@ -4,6 +4,7 @@ import '../../../core/services/storage_service.dart';
 import '../../../core/services/push_notification_service.dart';
 import '../../../core/services/notification_log_service.dart';
 import '../../../core/constants/api_constants.dart';
+import '../../../core/constants/legal.dart';
 import 'auth_event.dart';
 import 'auth_state.dart';
 
@@ -34,6 +35,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
           'email': event.email,
           'password': event.password,
           'role': event.role,
+          // The form cannot be sent without agreeing.
+          'termsVersion': Legal.version,
         },
       );
 

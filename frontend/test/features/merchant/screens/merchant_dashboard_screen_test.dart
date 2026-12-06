@@ -27,7 +27,13 @@ const _secureStorageChannel =
 class _OrdersRouting {
   Future<HttpClientRequest> Function(Uri url)? ordersResponder;
 
+  final statusRequests = <String>[];
+
   Future<HttpClientRequest> route(Uri url) {
+    if (url.path.endsWith('/status')) {
+      statusRequests.add(url.path);
+      return Future.value(FakeHttpClientRequest(FakeHttpClientResponse('{}')));
+    }
     if (url.path == ApiConstants.merchantOrders) {
       if (ordersResponder != null) return ordersResponder!(url);
       return Future.value(
@@ -326,5 +332,52 @@ void main() {
     expect(find.text('1 × Cola'), findsOneWidget);
     expect(find.text('Note: No onions'), findsOneWidget);
     expect(StoreAlerts.instance.openOrders.value, isFalse);
+  });
+
+  testWidgets('a store can refuse an order, but only with a reason',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final order = {
+      'id': 4,
+      'trackingCode': 'ORD004',
+      'status': 'PENDING',
+      'grandTotal': 9,
+      'deliveryAddress': 'Hamra',
+      'orderType': 'LOGISTICS',
+    };
+    routing.ordersResponder = (_) async => FakeHttpClientRequest(
+        FakeHttpClientResponse(jsonEncode([
+          order,
+          {...order, 'id': 5, 'trackingCode': 'ORD005', 'status': 'PICKED_UP'},
+        ])));
+    routing.statusRequests.clear();
+
+    await tester.pumpWidget(_buildApp());
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    // Not for the order that is already with the driver.
+    expect(find.text("Can't make it"), findsOneWidget);
+    await tester.tap(find.text("Can't make it"));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.text('Cancel This Order'));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(routing.statusRequests, isEmpty);
+
+    await tester.tap(find.text('An item has run out'));
+    await tester.pump();
+    await tester.tap(find.text('Cancel This Order'));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(routing.statusRequests, [ApiConstants.orderStatus(4)]);
+
+    AppToast.debugReset();
+    await tester.pump(AppToast.displayDuration);
   });
 }

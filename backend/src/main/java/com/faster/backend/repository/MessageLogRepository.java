@@ -33,4 +33,6 @@ public interface MessageLogRepository
     // message ID so the status webhook can update
     // DeliveryStatus.DELIVERED / FAILED after the fact.
     List<MessageLog> findByProviderMessageId(String providerMessageId);
+
+    void deleteByRecipientPhone(String phone);
 }

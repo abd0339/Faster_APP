@@ -34,6 +34,8 @@ import '../../../shared/widgets/order_contents.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
+import '../../auth/screens/account_screen.dart';
+import '../widgets/refuse_order_sheet.dart';
 import 'merchant_categories_screen.dart';
 import 'merchant_offers_screen.dart';
 import 'merchant_schedule_screen.dart';
@@ -114,6 +116,36 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
       if (!kIsWeb) HapticFeedback.heavyImpact();
       SystemSound.play(SystemSoundType.alert);
       AppToast.success(context, 'New order: ${message['contents']}');
+    }
+    _loadData();
+  }
+
+  // Possible until the driver has the goods, as on the server.
+  static const _refusableStatuses = {
+    'PENDING',
+    'ACCEPTED',
+    'PREPARING',
+    'READY_FOR_PICKUP',
+  };
+
+  Future<void> _refuseOrder(Map<String, dynamic> order) async {
+    final reason = await showRefuseOrderSheet(context);
+    if (reason == null || !mounted) return;
+    try {
+      await ApiService.instance.patch(
+        ApiConstants.orderStatus(order['id'] as int),
+        data: {'status': 'CANCELLED', 'cancelReason': reason},
+      );
+      if (mounted) {
+        // Phone customers have no app to be notified in.
+        AppToast.success(
+            context,
+            order['offlineCustomerPhone'] != null
+                ? 'Order cancelled. Please call the customer to tell them.'
+                : 'Order cancelled. We are letting the customer know.');
+      }
+    } catch (e) {
+      if (mounted) AppToast.error(context, ApiService.getErrorMessage(e));
     }
     _loadData();
   }
@@ -227,31 +259,27 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Command Center',
-                          style: AppTextStyles.displayMedium),
-                      Text('Your store at a glance',
-                          style: AppTextStyles.bodyMedium),
-                    ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Command Center',
+                              style: AppTextStyles.displayMedium),
+                        ),
+                        Text('Your store at a glance',
+                            style: AppTextStyles.bodyMedium),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Row(children: [
                     const NotificationBellButton(),
                     const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: () =>
+                    AccountButton(
+                      onLogout: () =>
                           context.read<AuthBloc>().add(LogoutRequested()),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppColors.glassWhite,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.glassBorder),
-                        ),
-                        child: const Icon(Icons.logout_rounded,
-                            color: AppColors.error, size: 20),
-                      ),
                     ),
                   ]),
                 ],
@@ -446,6 +474,16 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 style: AppTextStyles.priceSmall),
           ]),
           OrderContents(order: order),
+          if (_refusableStatuses.contains(order['status']))
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => _refuseOrder(order),
+                child: Text("Can't make it",
+                    style: AppTextStyles.bodyMedium
+                        .copyWith(color: AppColors.error)),
+              ),
+            ),
           if (isO2O) ...[
             const SizedBox(height: 6),
             Row(children: [

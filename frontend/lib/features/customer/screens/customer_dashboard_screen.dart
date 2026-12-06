@@ -28,6 +28,7 @@ import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
+import '../../auth/screens/account_screen.dart';
 import '../../auth/bloc/auth_state.dart';
 import 'customer_stores_screen.dart';
 import 'customer_order_tracking_screen.dart';
@@ -851,19 +852,9 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               Row(children: [
                 const NotificationBellButton(),
                 const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: () =>
+                AccountButton(
+                  onLogout: () =>
                       context.read<AuthBloc>().add(LogoutRequested()),
-                  child: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.glassWhite,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.glassBorder),
-                    ),
-                    child: const Icon(Icons.logout_rounded,
-                        color: AppColors.error, size: 20),
-                  ),
                 ),
               ]),
             ]),

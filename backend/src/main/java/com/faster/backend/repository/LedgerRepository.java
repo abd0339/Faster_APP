@@ -121,6 +121,8 @@ public interface LedgerRepository
     List<LedgerEntry> findUnsettledCommissions(
             @Param("driverId") Long driverId);
 
+    boolean existsByUserId(Long userId);
+
     // ─── The entry of one kind for an order ───────────
     Optional<LedgerEntry> findFirstByOrderIdAndCategory(
             Long orderId,

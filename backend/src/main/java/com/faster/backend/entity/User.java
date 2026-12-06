@@ -55,6 +55,15 @@ public class User {
     @JsonIgnore
     private LocalDateTime passwordChangedAt;
 
+    // Version of the Terms and Privacy Policy agreed to at registration.
+    @Column(name = "terms_version", length = 20)
+    @JsonIgnore
+    private String termsVersion;
+
+    @Column(name = "terms_accepted_at")
+    @JsonIgnore
+    private LocalDateTime termsAcceptedAt;
+
     // ─── Role ────────────────────────────────────────
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

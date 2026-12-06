@@ -23,5 +23,7 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
     // (uninstalled app, token rotated, etc.)
     void deleteByFcmToken(String fcmToken);
 
+    void deleteByUserId(Long userId);
+
     void deleteByUserIdAndFcmToken(Long userId, String fcmToken);
 }

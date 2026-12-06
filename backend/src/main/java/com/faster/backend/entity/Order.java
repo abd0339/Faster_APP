@@ -186,6 +186,10 @@ public class Order {
         @Column(columnDefinition = "TEXT")
         private String disputeReason;
 
+        // Why the store cancelled, for the customer
+        @Column(name = "cancel_reason")
+        private String cancelReason;
+
         // ─── Timestamps ──────────────────────────────────
         @Column(updatable = false)
         @JsonSerialize(using = UtcTimestampSerializer.class)

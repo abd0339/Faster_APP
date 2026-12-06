@@ -166,7 +166,7 @@ public class OrderService {
                         Double pickupLat, Double pickupLng,
                         Double deliveryLat, Double deliveryLng) {
 
-                User merchant = getUser(merchantId);
+                User merchant = getAvailableStore(merchantId);
 
                 // Pickup for a store order is always the STORE's
                 // location, never a client-supplied value — same
@@ -211,7 +211,7 @@ public class OrderService {
                         String customerNotes,
                         Order.OrderType orderType) {
 
-                User merchant = getUser(merchantId);
+                User merchant = getAvailableStore(merchantId);
                 User customer = getUser(customerId);
 
                 // Same store-location resolution as quoteLogisticsOrder()
@@ -846,7 +846,8 @@ public class OrderService {
         @Transactional
         public Order updateStatus(Long orderId,
                         Order.OrderStatus newStatus,
-                        Long requesterId) {
+                        Long requesterId,
+                        String cancelReason) {
 
                 Order order = orderRepository
                                 .findById(orderId)
@@ -898,6 +899,10 @@ public class OrderService {
                         }
                 }
 
+                if (newStatus == Order.OrderStatus.CANCELLED
+                                && cancelReason != null && !cancelReason.isBlank()) {
+                        order.setCancelReason(cancelReason.trim());
+                }
                 order.setStatus(newStatus);
                 Order saved = orderRepository.save(order);
 
@@ -909,6 +914,7 @@ public class OrderService {
                         // customer-initiated one (cancelOrderByCustomer) — give
                         // it back the same way.
                         releaseReservations(saved);
+                        tellOthersAboutCancellation(saved, isMerchant, requesterId);
                 }
 
                 broadcast(
@@ -1491,6 +1497,8 @@ public class OrderService {
                 update.put("trackingCode", order.getTrackingCode());
                 update.put("status", order.getStatus());
                 update.put("updatedAt", LocalDateTime.now().toString());
+                update.put("cancelReason",
+                                order.getCancelReason() != null ? order.getCancelReason() : "");
                 update.put("distanceFlagged",
                                 Boolean.TRUE.equals(order.getIsDistanceFlagged()));
                 update.put("distanceFlagReason",
@@ -1517,6 +1525,38 @@ public class OrderService {
                                 order.getDeliveryAddress() != null
                                                 ? order.getDeliveryAddress()
                                                 : "");
+        }
+
+        // The customer is waiting and a driver may be on the way, so neither
+        // should find out by looking at the app.
+        private void tellOthersAboutCancellation(
+                        Order order, boolean byStore, Long cancelledBy) {
+                String reason = order.getCancelReason() != null
+                                ? " Reason: " + order.getCancelReason() : "";
+
+                if (order.getCustomer() != null) {
+                        pushNotificationService.sendToUser(
+                                        order.getCustomer().getId(),
+                                        byStore ? "The store cancelled your order"
+                                                        : "Your order was cancelled",
+                                        "Order " + order.getTrackingCode()
+                                                        + " will not be delivered." + reason,
+                                        Map.of("type", "order_status",
+                                                        "orderId", String.valueOf(order.getId()),
+                                                        "trackingCode", order.getTrackingCode()));
+                }
+                if (order.getDriver() != null
+                                && !order.getDriver().getId().equals(cancelledBy)) {
+                        String message = "Order " + order.getTrackingCode()
+                                        + " was cancelled by the store. You don't need to pick it up.";
+                        broadcast("/topic/driver/" + order.getDriver().getId(),
+                                        Map.of("type", "ORDER_CANCELLED",
+                                                        "orderId", order.getId(),
+                                                        "message", message));
+                        pushNotificationService.sendToUser(
+                                        order.getDriver().getId(), "Order cancelled", message,
+                                        Map.of("type", "driver_order_cancelled"));
+                }
         }
 
         // Tells the store there is something to prepare: live if its app is
@@ -1594,6 +1634,20 @@ public class OrderService {
                         order.setDriverPaysMerchant(
                                         order.getTotalPrice().subtract(deliveryDiscount));
                 }
+        }
+
+        // A closed or blocked store is hidden, but may still be in a cart.
+        public static boolean isStoreAvailable(User store) {
+                return !Boolean.FALSE.equals(store.getIsActive())
+                                && !Boolean.TRUE.equals(store.getIsBlocked());
+        }
+
+        private User getAvailableStore(Long merchantId) {
+                User store = getUser(merchantId);
+                if (!isStoreAvailable(store)) {
+                        throw new BusinessException("This store is no longer available");
+                }
+                return store;
         }
 
         private User getUser(Long userId) {

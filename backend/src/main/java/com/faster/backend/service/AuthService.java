@@ -63,6 +63,9 @@ public class AuthService {
                 .role(User.Role.valueOf(request.getRole().toUpperCase()))
                 .isPhoneVerified(false)
                 .isEmailVerified(false)
+                .termsVersion(request.getTermsVersion())
+                .termsAcceptedAt(request.getTermsVersion() != null
+                        ? LocalDateTime.now() : null)
                 .build();
 
         userRepository.save(user);

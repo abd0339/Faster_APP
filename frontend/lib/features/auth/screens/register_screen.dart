@@ -7,6 +7,7 @@ import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/phone_input_field.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/legal_links.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
@@ -28,6 +29,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   String _selectedRole = 'CUSTOMER';
+  bool _acceptedTerms = false;
 
   final List<Map<String, dynamic>> _roles = [
     {
@@ -66,6 +68,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
     // string until a national number is entered.
     if (_phoneE164.isEmpty) {
       AppToast.error(context, 'Phone number is required');
+      return;
+    }
+    if (!_acceptedTerms) {
+      AppToast.error(context,
+          'Please agree to the Terms of Service and Privacy Policy');
       return;
     }
 
@@ -152,12 +159,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   size: 28,
                                 ),
                                 const SizedBox(height: 8),
-                                Text(
-                                  role['label'] as String,
-                                  style: AppTextStyles.labelMedium.copyWith(
-                                    color: isSelected
-                                        ? role['color'] as Color
-                                        : AppColors.textHint,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    role['label'] as String,
+                                    style: AppTextStyles.labelMedium.copyWith(
+                                      color: isSelected
+                                          ? role['color'] as Color
+                                          : AppColors.textHint,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -240,7 +250,23 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             return null;
                           },
                         ),
-                        const SizedBox(height: 24),
+                        const SizedBox(height: 12),
+                        CheckboxListTile(
+                          value: _acceptedTerms,
+                          onChanged: (value) =>
+                              setState(() => _acceptedTerms = value ?? false),
+                          controlAffinity: ListTileControlAffinity.leading,
+                          contentPadding: EdgeInsets.zero,
+                          activeColor: AppColors.accent,
+                          checkColor: AppColors.background,
+                          title: Text(
+                            'I have read and agree to the Terms of Service '
+                            'and Privacy Policy',
+                            style: AppTextStyles.bodyMedium,
+                          ),
+                        ),
+                        const LegalLinks(),
+                        const SizedBox(height: 12),
                         AppButton(
                           label: 'Create Account',
                           isLoading: state is AuthLoading,

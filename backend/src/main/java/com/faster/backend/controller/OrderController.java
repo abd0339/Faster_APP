@@ -346,7 +346,7 @@ public class OrderController {
                 }
 
                 Order order = orderService.updateStatus(
-                                id, req.getStatus(), user.getId());
+                                id, req.getStatus(), user.getId(), req.getCancelReason());
 
                 return ResponseEntity.ok(Map.of(
                                 "message", "Status updated to " + req.getStatus(),
@@ -422,6 +422,7 @@ public class OrderController {
                 response.put("orderId", order.getId());
                 response.put("trackingCode", order.getTrackingCode());
                 response.put("status", order.getStatus());
+                response.put("cancelReason", order.getCancelReason());
                 response.put("orderType", order.getOrderType());
                 response.put("pickupAddress",
                                 order.getPickupAddress() != null

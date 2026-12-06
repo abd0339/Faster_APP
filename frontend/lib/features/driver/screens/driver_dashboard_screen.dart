@@ -23,6 +23,7 @@ import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
+import '../../auth/screens/account_screen.dart';
 import '../../auth/bloc/auth_state.dart';
 
 class _StatusStage {
@@ -244,6 +245,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
       // figures this screen shows without implying the account is
       // unblocked (only ACCOUNT_REACTIVATED means that).
       _loadData();
+    } else if (type == 'ORDER_CANCELLED') {
+      _loadData();
+      _showError(data['message'] as String? ?? 'Your order was cancelled.');
     } else if (type == 'ORDER_UPDATE') {
       _loadData();
     }
@@ -556,19 +560,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                   Row(children: [
                     const NotificationBellButton(),
                     const SizedBox(width: 8),
-                    // Logout — now uses safe _handleLogout
-                    GestureDetector(
-                      onTap: _handleLogout,
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppColors.glassWhite,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.glassBorder),
-                        ),
-                        child: const Icon(Icons.logout_rounded,
-                            color: AppColors.error, size: 20),
-                      ),
+                    AccountButton(
+                      onLogout: _handleLogout,
                     ),
                   ]),
                 ],

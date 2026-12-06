@@ -7,6 +7,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.service.MenuCacheService;
 import com.faster.backend.service.OfferService;
+import com.faster.backend.service.OrderService;
 import com.faster.backend.service.StoreScheduleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -70,6 +71,7 @@ public class PublicMenuController {
                         @PathVariable Long merchantId) {
 
                 userRepository.findById(merchantId)
+                                .filter(OrderService::isStoreAvailable)
                                 .orElseThrow(() -> new NotFoundException(
                                                 "Store not found"));
 

@@ -15,6 +15,7 @@ import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
+import '../../auth/screens/account_screen.dart';
 import '../../../core/constants/api_constants.dart';
 import 'driver_dashboard_screen.dart';
 
@@ -463,18 +464,9 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
               ],
             ),
           ),
-          GestureDetector(
-            onTap: () => context.read<AuthBloc>().add(LogoutRequested()),
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.glassWhite,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.glassBorder),
-              ),
-              child: const Icon(Icons.logout_rounded,
-                  color: AppColors.error, size: 18),
-            ),
+          AccountButton(
+            onLogout: () =>
+                context.read<AuthBloc>().add(LogoutRequested()),
           ),
         ],
       ),

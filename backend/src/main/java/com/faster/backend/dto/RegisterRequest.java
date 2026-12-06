@@ -34,4 +34,9 @@ public class RegisterRequest {
     @NotBlank(message = "Role is required")
     @Pattern(regexp = "^(MERCHANT|DRIVER|CUSTOMER)$", message = "Role must be MERCHANT, DRIVER, or CUSTOMER")
     private String role;
+
+    // ─── Terms ───────────────────────────────────────
+    // Version the user ticked the box for; the app requires it.
+    @Size(max = 20, message = "Invalid terms version")
+    private String termsVersion;
 }

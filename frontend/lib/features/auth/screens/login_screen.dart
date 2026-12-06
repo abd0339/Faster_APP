@@ -7,6 +7,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/phone_input_field.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/legal_links.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
@@ -298,6 +299,7 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                             ),
                           ),
+                          const Center(child: LegalLinks()),
                         ],
                       ),
                     ),

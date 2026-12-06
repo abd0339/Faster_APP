@@ -94,6 +94,10 @@ public class JwtAuthenticationSupport {
                     "Your password was changed. Please sign in again.", false);
         }
 
+        if (Boolean.FALSE.equals(user.getIsActive())) {
+            throw new AuthRejected("This account is closed.", false);
+        }
+
         if (Boolean.TRUE.equals(user.getIsBlocked())) {
             // Forbidden, not unauthorized: the credentials are valid, the
             // account is barred. Treating it as unauthorized would make

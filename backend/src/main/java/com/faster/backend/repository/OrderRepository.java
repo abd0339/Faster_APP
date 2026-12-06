@@ -37,6 +37,26 @@ public interface OrderRepository
            "ORDER BY o.createdAt DESC")
     List<Order> findAllWithDriver();
 
+    // ─── Does this user appear on any order? ──────────
+    @Query("SELECT COUNT(o) > 0 FROM Order o " +
+           "WHERE o.customer.id = :userId OR o.driver.id = :userId " +
+           "OR o.merchant.id = :userId")
+    boolean existsForUser(@Param("userId") Long userId);
+
+    @Query("SELECT COUNT(o) > 0 FROM Order o " +
+           "WHERE (o.customer.id = :userId OR o.driver.id = :userId " +
+           "OR o.merchant.id = :userId) " +
+           "AND o.status NOT IN ('DELIVERED', 'CANCELLED')")
+    boolean existsUnfinishedForUser(@Param("userId") Long userId);
+
+    // ─── Forget a deleted user's number ───────────────
+    // Kept on unfinished orders: that delivery still needs it.
+    @Modifying
+    @Query("UPDATE Order o SET o.offlineCustomerPhone = null " +
+           "WHERE o.offlineCustomerPhone = :phone " +
+           "AND o.status IN ('DELIVERED', 'CANCELLED')")
+    void eraseContactPhone(@Param("phone") String phone);
+
     // ─── Vehicle a ride was priced for ────────────────
     // A projection on purpose: loading the entity before assignDriver's
     // bulk update would leave a stale copy in the session.

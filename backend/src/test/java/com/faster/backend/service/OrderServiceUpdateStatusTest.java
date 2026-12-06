@@ -4,12 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -72,7 +74,7 @@ class OrderServiceUpdateStatusTest {
                 eq(9L), eq(OrderStatus.PENDING), eq(OrderStatus.CANCELLED), any())).thenReturn(0);
 
         assertThrows(BusinessException.class,
-                () -> orderService.updateStatus(9L, OrderStatus.CANCELLED, 3L));
+                () -> orderService.updateStatus(9L, OrderStatus.CANCELLED, 3L, null));
 
         verify(orderRepository, never()).save(any());
         verifyNoInteractions(pricingService, messagingTemplate);
@@ -85,7 +87,7 @@ class OrderServiceUpdateStatusTest {
                 eq(9L), eq(OrderStatus.PICKED_UP), eq(OrderStatus.DELIVERED), any())).thenReturn(1);
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        Order saved = orderService.updateStatus(9L, OrderStatus.DELIVERED, 5L);
+        Order saved = orderService.updateStatus(9L, OrderStatus.DELIVERED, 5L, null);
 
         assertEquals(OrderStatus.DELIVERED, saved.getStatus());
         assertNotNull(saved.getDeliveredAt());
@@ -111,7 +113,7 @@ class OrderServiceUpdateStatusTest {
 
         TransactionSynchronizationManager.initSynchronization();
         try {
-            orderService.updateStatus(9L, OrderStatus.PREPARING, 5L);
+            orderService.updateStatus(9L, OrderStatus.PREPARING, 5L, null);
             verifyNoInteractions(messagingTemplate);
 
             TransactionSynchronizationManager.getSynchronizations()
@@ -120,5 +122,33 @@ class OrderServiceUpdateStatusTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    @Test
+    void whenAStoreRefusesTheCustomerAndTheDriverAreTold() {
+        Order refused = order(OrderStatus.ACCEPTED);
+        refused.setCustomer(User.builder().id(2L).build());
+        when(orderRepository.findById(9L)).thenReturn(Optional.of(refused));
+        when(orderRepository.transitionStatus(eq(9L), any(), any(), any())).thenReturn(1);
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order saved = orderService.updateStatus(
+                9L, OrderStatus.CANCELLED, 3L, " An item has run out ");
+
+        assertEquals("An item has run out", saved.getCancelReason());
+        verify(pushNotificationService).sendToUser(
+                eq(2L), any(), contains("An item has run out"), any());
+        verify(pushNotificationService).sendToUser(eq(5L), any(), any(), any());
+        verify(messagingTemplate).convertAndSend(eq("/topic/driver/5"), any(Object.class));
+    }
+
+    @Test
+    void aClosedStoreTakesNoOrders() {
+        when(userRepository.findById(3L)).thenReturn(
+                Optional.of(User.builder().id(3L).isActive(false).build()));
+
+        assertThrows(BusinessException.class, () -> orderService.quoteLogisticsOrder(
+                3L, List.of(), 33.9, 35.5, 33.9, 35.5));
+        verifyNoInteractions(pricingService);
     }
 }

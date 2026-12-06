@@ -48,4 +48,12 @@ class JwtAuthenticationSupportTest {
         user.setPasswordChangedAt(LocalDateTime.now());
         assertNotNull(support.authenticate(jwtUtil.generateToken("a@b.test", "CUSTOMER")));
     }
+
+    @Test
+    void aClosedAccountIsSignedOut() {
+        String token = jwtUtil.generateToken("a@b.test", "CUSTOMER");
+        user.setIsActive(false);
+        assertThrows(JwtAuthenticationSupport.AuthRejected.class,
+                () -> support.authenticate(token));
+    }
 }
