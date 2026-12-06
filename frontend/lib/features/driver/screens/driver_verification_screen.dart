@@ -138,8 +138,13 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
       CurvedAnimation(parent: _animCtrl, curve: Curves.easeOut),
     );
     _animCtrl.forward();
-    _checkExistingStatus();
+    _checkExistingStatus().whenComplete(() {
+      if (mounted) setState(() => _isCheckingStatus = false);
+    });
   }
+
+  // Until the first answer, so approved drivers don't see the form flash by.
+  bool _isCheckingStatus = true;
 
   @override
   void dispose() {
@@ -381,6 +386,18 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
   // ─── BUILD ────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    // Shown in place, not pushed: AppRouter has to stay underneath to react
+    // to a logout, and a tapped order notification opens here directly.
+    if (_submittedStatus == 'APPROVED') return const DriverDashboardScreen();
+
+    if (_isCheckingStatus) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+            child: CircularProgressIndicator(color: AppColors.primary)),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -1041,7 +1058,6 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
 
   // ─── STEP 5: WAITING / STATUS ─────────────────────
   Widget _buildWaitingStep() {
-    final isApproved = _submittedStatus == 'APPROVED';
     final isRejected = _submittedStatus == 'REJECTED';
 
     return Center(
@@ -1056,24 +1072,18 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
               height: 100,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: isApproved
-                    ? AppColors.accent.withValues(alpha: 0.15)
-                    : isRejected
-                        ? AppColors.error.withValues(alpha: 0.15)
-                        : AppColors.warning.withValues(alpha: 0.15),
+                color: isRejected
+                    ? AppColors.error.withValues(alpha: 0.15)
+                    : AppColors.warning.withValues(alpha: 0.15),
                 border: Border.all(
-                  color: isApproved
-                      ? AppColors.accent
-                      : isRejected
+                  color: isRejected
                           ? AppColors.error
                           : AppColors.warning,
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: (isApproved
-                            ? AppColors.accent
-                            : isRejected
+                    color: (isRejected
                                 ? AppColors.error
                                 : AppColors.warning)
                         .withValues(alpha: 0.3),
@@ -1084,15 +1094,11 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
               ),
               child: Center(
                 child: Icon(
-                  isApproved
-                      ? Icons.check_rounded
-                      : isRejected
+                  isRejected
                           ? Icons.close_rounded
                           : Icons.hourglass_top_rounded,
                   size: 48,
-                  color: isApproved
-                      ? AppColors.accent
-                      : isRejected
+                  color: isRejected
                           ? AppColors.error
                           : AppColors.warning,
                 ),
@@ -1100,15 +1106,11 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             ),
             const SizedBox(height: 32),
             Text(
-              isApproved
-                  ? 'You\'re Approved!'
-                  : isRejected
+              isRejected
                       ? 'Application Rejected'
                       : 'Application Submitted!',
               style: AppTextStyles.displayMedium.copyWith(
-                color: isApproved
-                    ? AppColors.accent
-                    : isRejected
+                color: isRejected
                         ? AppColors.error
                         : AppColors.textPrimary,
               ),
@@ -1116,10 +1118,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             ),
             const SizedBox(height: 16),
             Text(
-              isApproved
-                  ? 'Your account is approved. You can now '
-                      'go online and start receiving orders!'
-                  : isRejected
+              isRejected
                       ? 'Your application was not approved. '
                           'Please contact support for more information.'
                       : 'Your application and documents are under '
@@ -1129,22 +1128,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),
-            if (isApproved) ...[
-              AppButton(
-                label: 'Go to Dashboard',
-                icon: Icons.dashboard_rounded,
-                color: AppColors.accent,
-                textColor: AppColors.background,
-                onPressed: () {
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const DriverDashboardScreen(),
-                    ),
-                  );
-                },
-              ),
-            ] else if (isRejected) ...[
+            if (isRejected) ...[
               AppButton(
                 label: 'Resubmit Application',
                 icon: Icons.refresh_rounded,

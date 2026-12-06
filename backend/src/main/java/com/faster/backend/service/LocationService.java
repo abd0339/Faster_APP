@@ -1,5 +1,6 @@
 package com.faster.backend.service;
 
+import org.springframework.beans.factory.annotation.Value;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.geo.Distance;
@@ -22,6 +23,12 @@ import java.util.concurrent.TimeUnit;
 public class LocationService {
 
     private final RedisTemplate<String, Object> redisTemplate;
+
+    // How long a driver stays available after their last GPS update. Phones
+    // stop sending GPS soon after the screen locks, but the driver can still
+    // be reached by push notification at their last known position.
+    @Value("${app.driver.presence-minutes:60}")
+    private long presenceMinutes = 60;
 
     // ─── Redis key patterns ───────────────────────────
     private static final String GEO_KEY_PACKAGE = "geo:drivers:PACKAGE";
@@ -75,10 +82,10 @@ public class LocationService {
 
             redisTemplate.opsForValue()
                 .set(DRIVER_STATUS + driverId,
-                     "ONLINE", 10, TimeUnit.MINUTES);
+                     "ONLINE", presenceMinutes, TimeUnit.MINUTES);
             redisTemplate.opsForValue()
                 .set(DRIVER_MODE + driverId,
-                     upperMode, 10, TimeUnit.MINUTES);
+                     upperMode, presenceMinutes, TimeUnit.MINUTES);
             return null;
         });
     }
@@ -122,9 +129,9 @@ public class LocationService {
             // every later update is ignored and the driver drops out of
             // dispatch while their app still shows them online.
             redisTemplate.expire(
-                DRIVER_STATUS + driverId, 10, TimeUnit.MINUTES);
+                DRIVER_STATUS + driverId, presenceMinutes, TimeUnit.MINUTES);
             redisTemplate.expire(
-                DRIVER_MODE + driverId, 10, TimeUnit.MINUTES);
+                DRIVER_MODE + driverId, presenceMinutes, TimeUnit.MINUTES);
             return null;
         });
         return true;
@@ -162,7 +169,7 @@ public class LocationService {
     //
     // FIX (review 2026-11-01): Redis GEO entries have no per-member
     // TTL — only DRIVER_STATUS (set in driverOnline/updateLocation)
-    // expires after 10 minutes of inactivity. A driver whose app
+    // expires after presenceMinutes of inactivity. A driver whose app
     // crashes or loses network without calling driverOffline leaves
     // a GPS entry that stays matchable here FOREVER, even though
     // isDriverOnline() correctly reports them offline. Dispatch would

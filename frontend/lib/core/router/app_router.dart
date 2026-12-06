@@ -13,6 +13,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/constants/app_motion.dart';
 import '../../features/customer/screens/customer_order_tracking_screen.dart';
+import '../services/driver_offers.dart';
 import '../services/push_notification_service.dart';
 import '../services/notification_log_service.dart';
 import '../models/notification_entry.dart';
@@ -32,6 +33,14 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 void handleNotificationNavigation(
     BuildContext context, Map<String, dynamic> data) {
   debugPrint('📬 Notification tapped: $data');
+
+  // A new order offered to a driver: their dashboard shows it with the
+  // Accept button. The tracking screen is only for people on the order.
+  if (data['type'] == 'new_order') {
+    navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    DriverOffers.instance.pending.value = data;
+    return;
+  }
 
   final orderIdRaw = data['orderId'];
   final trackingCodeRaw = data['trackingCode'];

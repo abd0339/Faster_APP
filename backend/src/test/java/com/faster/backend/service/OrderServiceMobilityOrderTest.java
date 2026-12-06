@@ -13,11 +13,13 @@ import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -122,6 +124,12 @@ class OrderServiceMobilityOrderTest {
                 33.6, 36.4, "dropoff", null, "notes");
 
         assertEquals(RideVehicle.CAR, saved.getRideVehicle());
+        ArgumentCaptor<Map<String, String>> data = ArgumentCaptor.captor();
+        verify(pushNotificationService).sendUrgentToUsers(
+                eq(List.of(12L, 14L)), eq("New ride request"), any(), data.capture(), any());
+        assertEquals("new_order", data.getValue().get("type"));
+        assertEquals("1", data.getValue().get("orderId"));
+        assertEquals("5.00", data.getValue().get("grandTotal"));
         verify(messagingTemplate).convertAndSend(eq("/topic/driver/12"), any(Object.class));
         verify(messagingTemplate).convertAndSend(eq("/topic/driver/14"), any(Object.class));
         verify(messagingTemplate, never()).convertAndSend(eq("/topic/driver/11"), any(Object.class));

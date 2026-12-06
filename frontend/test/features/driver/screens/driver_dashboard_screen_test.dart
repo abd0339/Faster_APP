@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
+import 'package:faster_app/core/services/driver_offers.dart';
 import 'package:faster_app/features/driver/screens/driver_dashboard_screen.dart';
 import 'package:faster_app/shared/widgets/app_empty_state.dart';
 import 'package:faster_app/shared/widgets/app_error_state.dart';
@@ -31,6 +32,7 @@ class _OrdersRouting {
   bool canGoOnline = false;
   int locationUpdates = 0;
   int onlineRequests = 0;
+  final List<String> accepted = [];
 
   Future<HttpClientRequest> route(Uri url) {
     if (url.path == ApiConstants.driverOrders) {
@@ -40,6 +42,12 @@ class _OrdersRouting {
       );
     }
     if (url.path == ApiConstants.myDebt || url.path == ApiConstants.driverStatus) {
+      return Future.value(
+        FakeHttpClientRequest(FakeHttpClientResponse('{}')),
+      );
+    }
+    if (url.path.endsWith('/accept')) {
+      accepted.add(url.path);
       return Future.value(
         FakeHttpClientRequest(FakeHttpClientResponse('{}')),
       );
@@ -127,6 +135,8 @@ void main() {
     routing.canGoOnline = false;
     routing.locationUpdates = 0;
     routing.onlineRequests = 0;
+    routing.accepted.clear();
+    DriverOffers.instance.take();
   });
 
   testWidgets(
@@ -381,5 +391,53 @@ void main() {
 
     await tester.pump(AppToast.displayDuration);
     await tester.pump();
+  });
+
+  group('a new order', () {
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    // Exactly what OrderService sends; push notifications carry only strings.
+    final offer = <String, dynamic>{
+      'type': 'new_order',
+      'orderId': '42',
+      'trackingCode': 'FST-TEST',
+      'totalPrice': '20.00',
+      'grandTotal': '21.56',
+      'deliveryFee': '1.56',
+      'pickupAddress': 'Hamra',
+      'deliveryAddress': 'Downtown',
+    };
+
+    for (final appWasClosed in [true, false]) {
+      testWidgets(
+          'opened from a notification can be accepted '
+          '(${appWasClosed ? 'app was closed' : 'app was open'})',
+          (tester) async {
+        tester.view.physicalSize = const Size(1200, 2600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        if (appWasClosed) DriverOffers.instance.pending.value = offer;
+        await tester.pumpWidget(_buildApp());
+        await settle(tester);
+        if (!appWasClosed) {
+          DriverOffers.instance.pending.value = offer;
+          await settle(tester);
+        }
+
+        expect(find.text('Hamra'), findsOneWidget);
+        expect(find.text('\$21.56'), findsOneWidget);
+        await tester.tap(find.text('Accept Order'));
+        await settle(tester);
+        expect(routing.accepted, ['/api/orders/42/accept']);
+
+        await tester.pump(AppToast.displayDuration);
+        await tester.pump();
+      });
+    }
   });
 }

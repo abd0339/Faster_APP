@@ -1,18 +1,36 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:faster_app/core/constants/api_constants.dart';
+import 'package:faster_app/features/driver/screens/driver_dashboard_screen.dart';
 import 'package:faster_app/features/driver/screens/driver_verification_screen.dart';
 import 'package:faster_app/shared/widgets/app_toast.dart';
 
+import '../../../helpers/fake_http.dart';
+
 const _imagePickerChannel = MethodChannel('plugins.flutter.io/image_picker');
+const _secureStorageChannel =
+    MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
 
 void main() {
+  var verificationStatus = 'PENDING';
+
   setUpAll(() {
-    // Every API call fired by the screen must fail immediately rather than
-    // hang on a real network timeout — nothing here needs the backend up.
+    HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) async {
+      if (url.path != ApiConstants.driverStatus) {
+        throw const SocketException('Connection refused');
+      }
+      return FakeHttpClientRequest(FakeHttpClientResponse(
+          jsonEncode({'verificationStatus': verificationStatus})));
+    }));
   });
 
   setUp(() {
+    verificationStatus = 'PENDING';
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_secureStorageChannel, (call) async => null);
     // The camera is unavailable in tests, so the photo pick fails.
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_imagePickerChannel, (call) async {
@@ -37,6 +55,7 @@ void main() {
       const MaterialApp(home: DriverVerificationScreen()),
     );
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
     // Vehicle step -> plate step, enter a plate, -> documents step.
     await tester.tap(find.text('Continue'));
@@ -61,5 +80,21 @@ void main() {
 
     await tester.pump(AppToast.displayDuration);
     await tester.pump();
+  });
+
+  testWidgets('an approved driver goes straight to the dashboard',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    verificationStatus = 'APPROVED';
+
+    await tester
+        .pumpWidget(const MaterialApp(home: DriverVerificationScreen()));
+    expect(find.text('Continue'), findsNothing);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(DriverDashboardScreen), findsOneWidget);
   });
 }

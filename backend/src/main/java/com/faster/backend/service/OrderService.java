@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -101,6 +102,9 @@ public class OrderService {
         // so the search has to look past nearer drivers with another one.
         private static final int RIDE_CANDIDATE_LIMIT = 100;
         private static final int RIDE_OFFER_LIMIT = 10;
+
+        // An offer that arrives later than this is probably taken.
+        private static final Duration ORDER_OFFER_EXPIRY = Duration.ofMinutes(10);
 
         // ─────────────────────────────────────────────────
         // FIX (M2): ORDER STATUS STATE MACHINE
@@ -1407,6 +1411,24 @@ public class OrderService {
                                 "/topic/driver/" + driverId,
                                 buildOrderNotification(order)));
 
+                // Reaches drivers whose app is closed or phone is locked.
+                if (!nearbyDrivers.isEmpty()) {
+                        Map<String, String> data = new java.util.HashMap<>();
+                        buildOrderNotification(order).forEach(
+                                        (key, value) -> data.put(key, String.valueOf(value)));
+                        data.put("type", "new_order");
+                        pushNotificationService.sendUrgentToUsers(
+                                        nearbyDrivers,
+                                        orderType == Order.OrderType.MOBILITY
+                                                        ? "New ride request"
+                                                        : "New delivery order",
+                                        "Pickup: " + (data.get("pickupAddress").isBlank()
+                                                        ? "see order"
+                                                        : data.get("pickupAddress"))
+                                                        + ". Your fee: $" + order.getDeliveryFee(),
+                                        data, ORDER_OFFER_EXPIRY);
+                }
+
                 log.info("📡 Pinged {} drivers for {}",
                                 nearbyDrivers.size(), order.getTrackingCode());
         }
@@ -1471,6 +1493,7 @@ public class OrderService {
                                 "orderId", order.getId(),
                                 "trackingCode", order.getTrackingCode(),
                                 "totalPrice", order.getTotalPrice(),
+                                "grandTotal", order.getGrandTotal(),
                                 "deliveryFee", order.getDeliveryFee(),
                                 "commissionIfAccepted", order.getCommissionAmount(),
                                 "pickupAddress",

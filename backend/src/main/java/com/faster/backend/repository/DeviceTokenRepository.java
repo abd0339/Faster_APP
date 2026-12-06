@@ -13,6 +13,8 @@ public interface DeviceTokenRepository extends JpaRepository<DeviceToken, Long> 
     // All of a user's devices — pushes go to every one
     List<DeviceToken> findByUserId(Long userId);
 
+    List<DeviceToken> findByUserIdIn(List<Long> userIds);
+
     // Used for upsert-by-token (same physical device
     // re-registering shouldn't create a duplicate row)
     Optional<DeviceToken> findByFcmToken(String fcmToken);

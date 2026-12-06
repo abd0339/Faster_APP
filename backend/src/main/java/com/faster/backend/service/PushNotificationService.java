@@ -2,6 +2,7 @@ package com.faster.backend.service;
 
 import com.faster.backend.entity.DeviceToken;
 import com.faster.backend.repository.DeviceTokenRepository;
+import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.ApnsConfig;
 import com.google.firebase.messaging.Aps;
 import com.google.firebase.messaging.BatchResponse;
@@ -12,6 +13,7 @@ import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
+import com.google.firebase.messaging.WebpushConfig;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +22,8 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -81,8 +85,23 @@ public class PushNotificationService {
     @Async("pushNotificationExecutor")
     public void sendToUser(Long userId, String title, String body,
             Map<String, String> data) {
+        send(deviceTokenRepository.findByUserId(userId), title, body, data, null);
+    }
 
-        List<DeviceToken> devices = deviceTokenRepository.findByUserId(userId);
+    /**
+     * Same push to several users, for something only useful for a short
+     * time. Delivered urgently, so it wakes a sleeping phone, and dropped if
+     * a phone is unreachable for longer than {@code expiresAfter}.
+     */
+    @Async("pushNotificationExecutor")
+    public void sendUrgentToUsers(List<Long> userIds, String title, String body,
+            Map<String, String> data, Duration expiresAfter) {
+        send(deviceTokenRepository.findByUserIdIn(userIds), title, body, data, expiresAfter);
+    }
+
+    private void send(List<DeviceToken> devices, String title, String body,
+            Map<String, String> data, Duration expiresAfter) {
+
         if (devices.isEmpty()) {
             // Perfectly normal — user has no registered device
             // (never opened the app on a version with FCM, or
@@ -114,6 +133,23 @@ public class PushNotificationService {
 
             if (data != null) {
                 messageBuilder.putAllData(data);
+            }
+            if (expiresAfter != null) {
+                messageBuilder
+                        .setAndroidConfig(AndroidConfig.builder()
+                                .setPriority(AndroidConfig.Priority.HIGH)
+                                .setTtl(expiresAfter.toMillis())
+                                .build())
+                        .setApnsConfig(ApnsConfig.builder()
+                                .setAps(Aps.builder().setSound("default").build())
+                                .putHeader("apns-priority", "10")
+                                .putHeader("apns-expiration", String.valueOf(
+                                        Instant.now().plus(expiresAfter).getEpochSecond()))
+                                .build())
+                        .setWebpushConfig(WebpushConfig.builder()
+                                .putHeader("TTL", String.valueOf(expiresAfter.toSeconds()))
+                                .putHeader("Urgency", "high")
+                                .build());
             }
 
             BatchResponse response = FirebaseMessaging.getInstance()

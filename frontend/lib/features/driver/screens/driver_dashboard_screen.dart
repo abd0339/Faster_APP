@@ -8,6 +8,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_motion.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/driver_offers.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../../core/constants/api_constants.dart';
@@ -94,7 +95,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   StreamSubscription? _locationSub;
 
   // The GPS stream only emits when the driver moves, but the server drops
-  // a driver it has not heard from in 10 minutes. Re-sending the last
+  // a driver it has not heard from for a while. Re-sending the last
   // position keeps a parked driver available for orders.
   static const Duration _locationHeartbeat = Duration(minutes: 2);
   Timer? _heartbeatTimer;
@@ -118,6 +119,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    DriverOffers.instance.pending.addListener(_showPendingOffer);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showPendingOffer());
     // Single init — fetch driverId then load everything
     _initDriver();
   }
@@ -125,6 +128,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   @override
   void dispose() {
     _disposed = true;
+    DriverOffers.instance.pending.removeListener(_showPendingOffer);
     // Stop GPS stream first (prevents more API calls)
     _stopLocationStream();
     // Then disconnect WebSocket
@@ -218,11 +222,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
 
     final type = data['type'] as String?;
     if (type == 'NEW_ORDER') {
-      setState(() {
-        _incomingOrder = data['order'] as Map<String, dynamic>? ?? data;
-        _showIncomingOrder = true;
-      });
-      if (!kIsWeb) HapticFeedback.heavyImpact();
+      _showOffer(data);
     } else if (type == 'BLOCKED') {
       setState(() => _isOnline = false);
       _stopLocationStream();
@@ -247,6 +247,27 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
       _loadData();
     }
   }
+
+  // ─── NEW ORDER OFFERS ─────────────────────────────
+  // Come over the WebSocket while the app is open, or from a tapped
+  // notification, where every value is a string.
+  void _showOffer(Map<String, dynamic> offer) {
+    if (_offerOrderId(offer) == null) return;
+    setState(() {
+      _incomingOrder = offer;
+      _showIncomingOrder = true;
+    });
+    if (!kIsWeb) HapticFeedback.heavyImpact();
+  }
+
+  void _showPendingOffer() {
+    if (!mounted || _isLoggingOut) return;
+    if (DriverOffers.instance.pending.value == null) return;
+    _showOffer(DriverOffers.instance.take()!);
+  }
+
+  static int? _offerOrderId(Map<String, dynamic> offer) =>
+      int.tryParse('${offer['orderId']}');
 
   // ─── GPS STREAM ───────────────────────────────────
   void _startLocationStream() {
@@ -1012,7 +1033,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   // ═══════════════════════════════════════════════════
   Widget _buildIncomingOrderOverlay() {
     final order = _incomingOrder!;
-    final orderId = order['id'] as int? ?? 0;
+    final orderId = _offerOrderId(order)!;
     final total = order['grandTotal'] ?? order['totalPrice'] ?? 0;
     final fee = order['deliveryFee'] ?? 0;
     final address = order['deliveryAddress'] ??
