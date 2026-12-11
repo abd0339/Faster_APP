@@ -27,13 +27,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for iOS — '
-          'this project has not set up an iOS Firebase app yet. '
-          'Add one in the Firebase Console (Project settings → '
-          'General → Your apps → Add app → iOS) and add the '
-          'resulting config here before building for iOS.',
-        );
+        return ios;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macOS.',
@@ -69,5 +63,14 @@ class DefaultFirebaseOptions {
     messagingSenderId: '148309638140',
     projectId: 'fasterapp-ec0a5',
     storageBucket: 'fasterapp-ec0a5.firebasestorage.app',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyC3zHJ-s5G68Ry_fO-LDc9R_lox-C7Wq4s',
+    appId: '1:148309638140:ios:c47a41a88cbef7360cd079',
+    messagingSenderId: '148309638140',
+    projectId: 'fasterapp-ec0a5',
+    storageBucket: 'fasterapp-ec0a5.firebasestorage.app',
+    iosBundleId: 'com.faster.fasterApp',
   );
 }
