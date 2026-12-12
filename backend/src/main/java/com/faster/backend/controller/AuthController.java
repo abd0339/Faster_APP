@@ -73,9 +73,19 @@ public class AuthController {
     // ─── POST /api/auth/forgot-password ──────────────
     // Sends a reset code by SMS. Body: { "phone": "+96170000001" }
     // Answers the same whether or not the number has an account.
+    // Or by email: { "email": "name@example.com" }, to a verified address.
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(
             @Valid @RequestBody ForgotPasswordRequest request) {
+        if (hasText(request.getEmail())) {
+            authService.sendPasswordResetCodeByEmail(request.getEmail());
+            return ResponseEntity.ok(java.util.Map.of("message",
+                    "If this email is verified on an account, a code is on its way."));
+        }
+        if (!hasText(request.getPhone())) {
+            throw new com.faster.backend.exception.BusinessException(
+                    "Enter your phone number or email");
+        }
         authService.sendPasswordResetCode(request.getPhone());
         return ResponseEntity.ok(java.util.Map.of("message",
                 "If this number has an account, a code is on its way by SMS."));
@@ -86,8 +96,16 @@ public class AuthController {
     @PostMapping("/reset-password")
     public ResponseEntity<?> resetPassword(
             @Valid @RequestBody ResetPasswordRequest request) {
-        authService.resetPassword(
-                request.getPhone(), request.getCode(), request.getNewPassword());
+        if (hasText(request.getEmail())) {
+            authService.resetPasswordByEmail(
+                    request.getEmail(), request.getCode(), request.getNewPassword());
+        } else if (hasText(request.getPhone())) {
+            authService.resetPassword(
+                    request.getPhone(), request.getCode(), request.getNewPassword());
+        } else {
+            throw new com.faster.backend.exception.BusinessException(
+                    "Enter your phone number or email");
+        }
         return ResponseEntity.ok(java.util.Map.of("message",
                 "Password changed. You can sign in now."));
     }
@@ -128,17 +146,23 @@ public class AuthController {
     @Data
     public static class ForgotPasswordRequest {
 
-        @NotBlank(message = "Phone is required")
         @Pattern(regexp = "^\\+?[0-9]{7,15}$",
                  message = "Phone number must be valid")
         private String phone;
+
+        @jakarta.validation.constraints.Email(message = "Email must be valid")
+        @Size(max = 255)
+        private String email;
     }
 
     @Data
     public static class ResetPasswordRequest {
 
-        @NotBlank(message = "Phone is required")
         private String phone;
+
+        @jakarta.validation.constraints.Email(message = "Email must be valid")
+        @Size(max = 255)
+        private String email;
 
         @NotBlank(message = "Code is required")
         @Pattern(regexp = "^[0-9]{6}$",
@@ -162,5 +186,9 @@ public class AuthController {
 
         // Optional — "WHATSAPP" (default) or "SMS"
         private String channel;
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }

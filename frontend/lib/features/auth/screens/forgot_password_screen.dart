@@ -12,8 +12,8 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/phone_input_field.dart';
 
-/// Reset a forgotten password: phone number, then the SMS code together with
-/// the new password.
+/// Reset a forgotten password: phone number or verified email, then the code
+/// together with the new password.
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
 
@@ -30,6 +30,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _passwordCtrl = TextEditingController();
   final _repeatCtrl = TextEditingController();
 
+  final _emailCtrl = TextEditingController();
+
+  bool _byEmail = false;
   String _phone = '';
   bool _codeSent = false;
   bool _isBusy = false;
@@ -40,20 +43,31 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   void dispose() {
     _resendTimer?.cancel();
     _codeCtrl.dispose();
+    _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _repeatCtrl.dispose();
     super.dispose();
   }
 
+  String get _email => _emailCtrl.text.trim().toLowerCase();
+
+  // Where the code goes, in the request body.
+  Map<String, String> get _destination =>
+      _byEmail ? {'email': _email} : {'phone': _phone};
+
   Future<void> _sendCode() async {
-    if (_phone.isEmpty) {
+    if (_byEmail && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email)) {
+      AppToast.error(context, 'Enter a valid email');
+      return;
+    }
+    if (!_byEmail && _phone.isEmpty) {
       AppToast.error(context, 'Enter your phone number');
       return;
     }
     setState(() => _isBusy = true);
     try {
       final res = await ApiService.instance
-          .post(ApiConstants.forgotPassword, data: {'phone': _phone});
+          .post(ApiConstants.forgotPassword, data: _destination);
       if (!mounted) return;
       AppToast.success(context, res.data['message'] as String);
       setState(() => _codeSent = true);
@@ -80,7 +94,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     try {
       final res =
           await ApiService.instance.post(ApiConstants.resetPassword, data: {
-        'phone': _phone,
+        ..._destination,
         'code': _codeCtrl.text,
         'newPassword': _passwordCtrl.text,
       });
@@ -124,10 +138,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 _codeSent
-                    ? 'Enter the code we sent to $_phone and choose a new '
-                        'password.'
-                    : 'We will send a code by SMS to the phone number of '
-                        'your account.',
+                    ? 'Enter the code we sent to ${_byEmail ? _email : _phone} '
+                        'and choose a new password.'
+                    : _byEmail
+                        ? 'We will email a code to your account\'s address. '
+                            'This works once your email is verified.'
+                        : 'We will send a code by SMS to the phone number of '
+                            'your account.',
                 style: AppTextStyles.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.xl),
@@ -144,10 +161,29 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   Widget _buildPhoneForm() {
     return Column(children: [
-      PhoneInputField(
-        label: 'Phone Number',
-        onChanged: (e164) => _phone = e164,
+      Container(
+        decoration: BoxDecoration(
+          color: AppColors.glassDark,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(children: [
+          _modeTab('Phone', Icons.phone_outlined, false),
+          _modeTab('Email', Icons.email_outlined, true),
+        ]),
       ),
+      const SizedBox(height: AppSpacing.lg),
+      if (_byEmail)
+        AppInput(
+          controller: _emailCtrl,
+          hint: 'name@email.com',
+          prefixIcon: Icons.email_outlined,
+          keyboardType: TextInputType.emailAddress,
+        )
+      else
+        PhoneInputField(
+          label: 'Phone Number',
+          onChanged: (e164) => _phone = e164,
+        ),
       const SizedBox(height: AppSpacing.xl),
       AppButton(label: 'Send Code', isLoading: _isBusy, onPressed: _sendCode),
     ]);
@@ -202,6 +238,36 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ),
         ),
       ]),
+    );
+  }
+
+  Widget _modeTab(String label, IconData icon, bool email) {
+    final selected = _byEmail == email;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _byEmail = email),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon,
+                  size: 16,
+                  color: selected ? AppColors.background : AppColors.textHint),
+              const SizedBox(width: 6),
+              Text(label,
+                  style: AppTextStyles.labelMedium.copyWith(
+                      color:
+                          selected ? AppColors.background : AppColors.textHint)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

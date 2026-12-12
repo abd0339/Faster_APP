@@ -16,6 +16,7 @@ import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.OtpVerificationRepository;
 import com.faster.backend.repository.StoreScheduleRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -62,6 +63,7 @@ public class AccountService {
     private final MenuCacheService menuCacheService;
     private final FileStorageService fileStorageService;
     private final PasswordEncoder passwordEncoder;
+    private final EmailService emailService;
 
     @Transactional
     public void deleteAccount(Long userId, String password) {
@@ -75,6 +77,13 @@ public class AccountService {
             throw new BusinessException("Incorrect password. Please try again");
         }
         requireNothingPending(user);
+
+        // Taken now: a customer's address is erased below.
+        if (Boolean.TRUE.equals(user.getIsEmailVerified())) {
+            String to = user.getEmail();
+            String name = user.getFullName();
+            AfterCommit.run(() -> emailService.sendAccountDeleted(to, name));
+        }
 
         if (user.getRole() == User.Role.DRIVER) {
             driverService.removeFromDispatch(user);

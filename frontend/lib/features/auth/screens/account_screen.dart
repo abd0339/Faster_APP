@@ -93,6 +93,7 @@ class AccountScreen extends StatelessWidget {
                     const SizedBox(height: AppSpacing.xs),
                     Text(state.phone, style: AppTextStyles.bodyMedium),
                     Text(state.email, style: AppTextStyles.bodyMedium),
+                    const _EmailStatus(),
                   ],
                 ),
               ),
@@ -202,6 +203,98 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
               style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error)),
         ),
       ],
+    );
+  }
+}
+
+/// "Email verified", or a button that sends a new verification link.
+class _EmailStatus extends StatefulWidget {
+  const _EmailStatus();
+
+  @override
+  State<_EmailStatus> createState() => _EmailStatusState();
+}
+
+class _EmailStatusState extends State<_EmailStatus> {
+  bool? _isVerified;
+  bool _isSending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final res = await ApiService.instance.get(ApiConstants.currentUser);
+      if (mounted) {
+        setState(() => _isVerified = res.data['isEmailVerified'] == true);
+      }
+    } catch (_) {
+      // Not knowing is fine: the line just stays hidden.
+    }
+  }
+
+  Future<void> _send() async {
+    setState(() => _isSending = true);
+    try {
+      final res =
+          await ApiService.instance.post(ApiConstants.resendEmailVerification);
+      if (mounted) AppToast.success(context, res.data['message'] as String);
+    } catch (e) {
+      if (mounted) AppToast.error(context, ApiService.getErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final verified = _isVerified;
+    if (verified == null) return const SizedBox.shrink();
+    if (verified) {
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.xs),
+        child: Row(children: [
+          const Icon(Icons.verified_rounded,
+              size: 16, color: AppColors.accent),
+          const SizedBox(width: 6),
+          Text('Email verified',
+              style:
+                  AppTextStyles.caption.copyWith(color: AppColors.accent)),
+        ]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.error_outline_rounded,
+                size: 16, color: AppColors.warning),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Email not verified. Verify it so you can reset your '
+                'password by email.',
+                style: AppTextStyles.caption
+                    .copyWith(color: AppColors.warning),
+              ),
+            ),
+          ]),
+          TextButton(
+            onPressed: _isSending ? null : _send,
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            child: Text(
+              _isSending ? 'Sending…' : 'Send verification link',
+              style: AppTextStyles.bodyMedium
+                  .copyWith(color: AppColors.primary),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

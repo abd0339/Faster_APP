@@ -6,7 +6,7 @@ class Legal {
 
   /// Version shown at the top of both pages. Raise it together with them: it
   /// is stored with each registration as what the user agreed to.
-  static const String version = '1.1';
+  static const String version = '1.2';
 
   static Future<void> openTerms() => _open('https://faster-app.org/terms/');
   static Future<void> openPrivacy() => _open('https://faster-app.org/privacy/');

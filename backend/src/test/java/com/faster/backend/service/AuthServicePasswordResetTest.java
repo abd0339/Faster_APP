@@ -1,11 +1,13 @@
 package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
@@ -50,15 +52,22 @@ class AuthServicePasswordResetTest {
     private CommunicationService communicationService;
     @Mock
     private OtpRateLimitService otpRateLimitService;
+    @Mock
+    private EmailService emailService;
+    @Mock
+    private EmailVerificationService emailVerificationService;
 
     private AuthService authService;
+    private static final String EMAIL = "rana@example.test";
     private final User user = User.builder().id(1L).phone(PHONE).password("old")
+                .email(EMAIL).fullName("Rana").isEmailVerified(false)
             .role(User.Role.CUSTOMER).isActive(true).isPhoneVerified(false).build();
 
     @BeforeEach
     void setUp() {
         authService = new AuthService(userRepository, otpRepository, passwordEncoder,
-                jwtUtil, communicationService, otpRateLimitService);
+                jwtUtil, communicationService, otpRateLimitService,
+                emailService, emailVerificationService);
         lenient().when(userRepository.findByPhone(PHONE)).thenReturn(Optional.of(user));
         lenient().when(passwordEncoder.encode("New-Pass-1")).thenReturn("hashed");
     }
@@ -132,5 +141,61 @@ class AuthServicePasswordResetTest {
         assertThrows(NotFoundException.class,
                 () -> authService.resetPassword(PHONE, "123456", "New-Pass-1"));
         verify(otpRepository, never()).claimAttempt(anyLong(), eq(3));
+    }
+
+    @Test
+    void anUnverifiedEmailGetsNoCode() {
+        when(emailService.isEnabled()).thenReturn(true);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+        authService.sendPasswordResetCodeByEmail(" Rana@Example.test ");
+
+        verify(otpRateLimitService).checkAndRecord(eq("email:" + EMAIL), any());
+        verify(otpRepository, never()).save(any());
+        verify(emailService, never()).sendPasswordResetCode(any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void aVerifiedEmailGetsACodeByEmailNotBySms() {
+        user.setIsEmailVerified(true);
+        when(emailService.isEnabled()).thenReturn(true);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+        authService.sendPasswordResetCodeByEmail(EMAIL);
+
+        ArgumentCaptor<OtpVerification> saved = ArgumentCaptor.forClass(OtpVerification.class);
+        verify(otpRepository).save(saved.capture());
+        verify(emailService).sendPasswordResetCode(
+                eq(EMAIL), eq("Rana"), eq(saved.getValue().getCode()), eq(10));
+        verify(otpRateLimitService).checkAndRecord(eq(PHONE), any());
+        verifyNoInteractions(communicationService);
+    }
+
+    @Test
+    void withoutAMailboxResetByEmailSaysSo() {
+        assertThrows(BusinessException.class,
+                () -> authService.sendPasswordResetCodeByEmail(EMAIL));
+        verifyNoInteractions(otpRepository, otpRateLimitService);
+    }
+
+    @Test
+    void resettingByEmailWarnsTheOwnerByEmail() {
+        user.setIsEmailVerified(true);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        activeCode(1);
+
+        authService.resetPasswordByEmail(EMAIL, "123456", "New-Pass-1");
+
+        assertEquals("hashed", user.getPassword());
+        assertNotNull(user.getPasswordChangedAt());
+        assertFalse(user.getIsPhoneVerified(), "the code went to the email, not the phone");
+        verify(emailService).sendPasswordChanged(EMAIL, "Rana");
+    }
+
+    @Test
+    void noAlertGoesToAnUnverifiedEmail() {
+        activeCode(1);
+        authService.resetPassword(PHONE, "123456", "New-Pass-1");
+        verify(emailService, never()).sendPasswordChanged(any(), any());
     }
 }

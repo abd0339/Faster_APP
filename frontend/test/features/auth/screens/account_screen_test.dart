@@ -19,9 +19,15 @@ class _FakeAuthBloc extends AuthBloc {
 void main() {
   final requests = <String>[];
   var serverFails = false;
+  var emailVerified = true;
 
   setUpAll(() {
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) async {
+      // Opening the page asks whether the email is verified.
+      if (url.path == ApiConstants.currentUser) {
+        return FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode(
+            {'id': 7, 'role': 'CUSTOMER', 'isEmailVerified': emailVerified})));
+      }
       requests.add(url.path);
       if (serverFails) throw const SocketException('Connection refused');
       return FakeHttpClientRequest(
@@ -32,6 +38,7 @@ void main() {
   setUp(() {
     requests.clear();
     serverFails = false;
+    emailVerified = true;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
             const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
@@ -116,5 +123,26 @@ void main() {
     expect(find.text('Delete your account?'), findsOneWidget);
     expect(find.text('Delete forever'), findsOneWidget);
     expect(logouts, isEmpty);
+  });
+
+  testWidgets('an unverified email can ask for a new link', (tester) async {
+    emailVerified = false;
+    await open(tester);
+    await settle(tester);
+    expect(find.textContaining('Email not verified'), findsOneWidget);
+
+    await tester.tap(find.text('Send verification link'));
+    await settle(tester);
+    expect(requests, [ApiConstants.resendEmailVerification]);
+
+    AppToast.debugReset();
+    await tester.pump(AppToast.displayDuration);
+  });
+
+  testWidgets('a verified email says so', (tester) async {
+    await open(tester);
+    await settle(tester);
+    expect(find.text('Email verified'), findsOneWidget);
+    expect(find.text('Send verification link'), findsNothing);
   });
 }

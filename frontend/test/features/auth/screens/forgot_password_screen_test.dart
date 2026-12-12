@@ -88,4 +88,29 @@ void main() {
     AppToast.debugReset();
     await tester.pump(AppToast.displayDuration);
   });
+
+  testWidgets('a code can be sent by email instead', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(const MaterialApp(home: ForgotPasswordScreen()));
+    await tester.tap(find.text('Email'));
+    await tester.pump();
+    expect(find.textContaining('once your email is verified'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'not-an-email');
+    await tester.tap(find.text('Send Code'));
+    await settle(tester);
+    expect(requests, isEmpty);
+
+    await tester.enterText(find.byType(TextField).first, 'Rana@Example.test');
+    await tester.tap(find.text('Send Code'));
+    await settle(tester);
+    expect(requests, [ApiConstants.forgotPassword]);
+    expect(find.textContaining('rana@example.test'), findsOneWidget);
+
+    AppToast.debugReset();
+    await tester.pump(AppToast.displayDuration);
+  });
 }

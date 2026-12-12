@@ -77,6 +77,15 @@ public class User {
     @Builder.Default
     private Boolean isEmailVerified = false;
 
+    // SHA-256 of the token in the latest verification link.
+    @Column(name = "email_verify_token_hash", length = 64, unique = true)
+    @JsonIgnore
+    private String emailVerifyTokenHash;
+
+    @Column(name = "email_verify_sent_at")
+    @JsonIgnore
+    private LocalDateTime emailVerifySentAt;
+
     // Is phone verified?
     @Builder.Default
     private Boolean isPhoneVerified = false;

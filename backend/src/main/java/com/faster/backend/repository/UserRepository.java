@@ -39,6 +39,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // Find user by email (for future email login option)
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailVerifyTokenHash(String emailVerifyTokenHash);
+
     // ─── Find all active users by role ───────────────
     // Used by LedgerService daily merchant commission job
     List<User> findByRoleAndIsActiveTrue(User.Role role);

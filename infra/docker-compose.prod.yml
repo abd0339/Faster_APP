@@ -77,6 +77,12 @@ services:
       TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN}
       TWILIO_MESSAGING_SERVICE_SID: ${TWILIO_MESSAGING_SERVICE_SID}
       TWILIO_DEFAULT_CHANNEL: ${TWILIO_DEFAULT_CHANNEL}
+      # Email through Zoho Mail. Empty MAIL_USERNAME = no emails.
+      MAIL_HOST: ${MAIL_HOST:-smtp.zoho.com}
+      MAIL_PORT: ${MAIL_PORT:-465}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-Faster <no-reply@faster-app.org>}
       # H5: Places key moved out of the Flutter bundle to here
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY}
     volumes:

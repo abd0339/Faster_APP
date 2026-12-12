@@ -70,6 +70,8 @@ class AccountServiceTest {
     private FileStorageService fileStorageService;
     @Mock
     private PasswordEncoder passwordEncoder;
+    @Mock
+    private EmailService emailService;
 
     @InjectMocks
     private AccountService accountService;
@@ -169,6 +171,7 @@ class AccountServiceTest {
         assertEquals("random", customer.getPassword());
         assertFalse(customer.getIsActive());
         verify(orderRepository).eraseContactPhone("+96170000007");
+        verify(emailService, never()).sendAccountDeleted(any(), any());
         verify(messageLogRepository).deleteByRecipientPhone("+96170000007");
         verify(userRepository, never()).delete(any());
     }
@@ -187,5 +190,17 @@ class AccountServiceTest {
         verify(orderRepository, never()).eraseContactPhone(any());
         verify(driverService).removeFromDispatch(driver);
         verify(deviceTokenRepository).deleteByUserId(7L);
+    }
+
+    @Test
+    void aVerifiedEmailIsToldBeforeItIsErased() {
+        User customer = user(User.Role.CUSTOMER);
+        customer.setIsEmailVerified(true);
+        when(orderRepository.existsForUser(7L)).thenReturn(true);
+
+        accountService.deleteAccount(7L, "right");
+
+        verify(emailService).sendAccountDeleted("rana@example.test", "Rana");
+        assertEquals("Deleted user", customer.getFullName());
     }
 }

@@ -10,6 +10,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OtpVerificationRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.security.JwtUtil;
+import com.faster.backend.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,6 +42,8 @@ public class AuthService {
     private static final String NO_ACTIVE_CODE = "No active code found. Request a new one.";
     private static final SecureRandom RANDOM = new SecureRandom();
     private final OtpRateLimitService otpRateLimitService;
+    private final EmailService emailService;
+    private final EmailVerificationService emailVerificationService;
 
     // ─────────────────────────────────────────────────
     // REGISTER
@@ -79,6 +82,7 @@ public class AuthService {
         // same numbers, so registration goes back to auto-sending
         // via Twilio directly — no more separate Firebase step.
         sendOtp(user, resolveChannel(null));
+        emailVerificationService.sendWelcome(user);
 
         return AuthResponse.builder()
                 .role(user.getRole().name())
@@ -158,15 +162,64 @@ public class AuthService {
     public void resetPassword(String phone, String code, String newPassword) {
         User user = findResettable(phone)
                 .orElseThrow(() -> new NotFoundException(NO_ACTIVE_CODE));
-
-        consumeCode(user, code);
-
-        user.setPassword(passwordEncoder.encode(newPassword));
-        user.setPasswordChangedAt(LocalDateTime.now());
+        changePassword(user, code, newPassword);
         // The code proved that the phone is theirs.
         user.setIsPhoneVerified(true);
         userRepository.save(user);
+    }
+
+    // ─────────────────────────────────────────────────
+    // FORGOT PASSWORD BY EMAIL — only to a verified address
+    // An unverified address may have been mistyped and belong to someone
+    // else, who must not be able to take over the account with it.
+    // ─────────────────────────────────────────────────
+    @Transactional
+    public void sendPasswordResetCodeByEmail(String email) {
+        if (!emailService.isEnabled()) {
+            throw new BusinessException(
+                    "Reset by email is not available right now. Please use your phone number.");
+        }
+        String address = email.trim().toLowerCase();
+        Optional<User> found = findResettableByEmail(address);
+        if (found.isEmpty()) {
+            otpRateLimitService.checkAndRecord("email:" + address, resolveClientIp());
+            return;
+        }
+        User user = found.get();
+        otpRepository.deleteAllByUserId(user.getId());
+        String code = createCode(user);
+        String name = user.getFullName();
+        AfterCommit.run(() -> emailService.sendPasswordResetCode(
+                address, name, code, OTP_EXPIRY_MINUTES));
+        log.info("📧 Password reset code emailed for user {}", user.getId());
+    }
+
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void resetPasswordByEmail(String email, String code, String newPassword) {
+        User user = findResettableByEmail(email.trim().toLowerCase())
+                .orElseThrow(() -> new NotFoundException(NO_ACTIVE_CODE));
+        changePassword(user, code, newPassword);
+        userRepository.save(user);
+    }
+
+    // Also signs out every existing session (passwordChangedAt).
+    private void changePassword(User user, String code, String newPassword) {
+        consumeCode(user, code);
+        user.setPassword(passwordEncoder.encode(newPassword));
+        user.setPasswordChangedAt(LocalDateTime.now());
         log.info("🔑 Password reset for user {}", user.getId());
+        if (Boolean.TRUE.equals(user.getIsEmailVerified())) {
+            String to = user.getEmail();
+            String name = user.getFullName();
+            AfterCommit.run(() -> emailService.sendPasswordChanged(to, name));
+        }
+    }
+
+    private Optional<User> findResettableByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .filter(user -> Boolean.TRUE.equals(user.getIsEmailVerified()))
+                .filter(user -> user.getRole() != User.Role.ADMIN)
+                .filter(user -> !Boolean.FALSE.equals(user.getIsActive()));
     }
 
     private Optional<User> findResettable(String phone) {
@@ -325,6 +378,26 @@ public class AuthService {
     }
 
     private void sendOtp(User user, CommunicationService.Channel channel, String purpose) {
+        String code = createCode(user);
+
+        // COST FIX: GSM-7 only — no emoji, no em dash, no curly
+        // quotes. Any of those forces the whole SMS into UCS-2,
+        // dropping the limit from 160 chars/segment to 67 and
+        // tripling the Twilio cost (OTP: $0.36 -> $1.08). Keep this
+        // message plain ASCII and under 160 characters; verify with
+        // Twilio's Message Segment Calculator before changing it.
+        String message = "Faster App: " + purpose
+                + code + ". It expires in " + OTP_EXPIRY_MINUTES
+                + " minutes. If you did not request this, ignore this message.";
+
+        communicationService.sendOtpMessage(user.getPhone(), message, channel);
+
+        log.info("📲 OTP sent via {} to {} for user {}",
+                channel, maskPhone(user.getPhone()), user.getFullName());
+    }
+
+    // Saves a new code and counts it against the account's daily limit.
+    private String createCode(User user) {
         String code = String.format("%06d", RANDOM.nextInt(900000) + 100000);
 
         OtpVerification otp = OtpVerification.builder()
@@ -348,21 +421,7 @@ public class AuthService {
         // failure never touches Redis at all.
         otpRateLimitService.checkAndRecord(
                 user.getPhone(), resolveClientIp());
-
-        // COST FIX: GSM-7 only — no emoji, no em dash, no curly
-        // quotes. Any of those forces the whole SMS into UCS-2,
-        // dropping the limit from 160 chars/segment to 67 and
-        // tripling the Twilio cost (OTP: $0.36 -> $1.08). Keep this
-        // message plain ASCII and under 160 characters; verify with
-        // Twilio's Message Segment Calculator before changing it.
-        String message = "Faster App: " + purpose
-                + code + ". It expires in " + OTP_EXPIRY_MINUTES
-                + " minutes. If you did not request this, ignore this message.";
-
-        communicationService.sendOtpMessage(user.getPhone(), message, channel);
-
-        log.info("📲 OTP sent via {} to {} for user {}",
-                channel, maskPhone(user.getPhone()), user.getFullName());
+        return code;
     }
 
     // Accepts "SMS" / "WHATSAPP" (case-insensitive), defaults
