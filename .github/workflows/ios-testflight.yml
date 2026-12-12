@@ -1,7 +1,11 @@
-# Builds the iPhone app, signs it and sends it to TestFlight. Run it by hand
-# from the Actions tab. Signing is done by Apple's cloud signing, using an
-# App Store Connect API key stored in these repository secrets:
-#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the whole .p8 file)
+# Builds the iPhone app, signs it for the App Store and sends it to
+# TestFlight. Run it by hand from the Actions tab. No Mac or registered
+# iPhone is needed: the signing files come from Apple through the
+# App Store Connect API. Repository secrets:
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8   App Store Connect API key (Admin)
+#   IOS_CERTIFICATE_KEY                     private key of the distribution
+#                                           certificate, so the same one is
+#                                           reused instead of a new one each run
 name: iOS TestFlight
 
 on:
@@ -18,8 +22,10 @@ jobs:
       run:
         working-directory: frontend
     env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
+      CERTIFICATE_PRIVATE_KEY: ${{ secrets.IOS_CERTIFICATE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -30,57 +36,36 @@ jobs:
 
       - name: Check the secrets are set
         run: |
-          for name in ASC_KEY_ID ASC_ISSUER_ID; do
-            [ -n "${!name}" ] || { echo "Missing secret $name"; exit 1; }
+          for name in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_IDENTIFIER \
+                      APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
+            [ -n "${!name}" ] || { echo "Missing secret for $name"; exit 1; }
           done
 
-      - name: Install the API key
-        env:
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      - name: Install the signing tools
+        run: pipx install codemagic-cli-tools
+
+      - name: Get the App Store signing files
         run: |
-          [ -n "$ASC_KEY_P8" ] || { echo "Missing secret ASC_KEY_P8"; exit 1; }
-          mkdir -p ~/private_keys
-          printf '%s\n' "$ASC_KEY_P8" > ~/private_keys/AuthKey_$ASC_KEY_ID.p8
-          echo "KEY_PATH=$HOME/private_keys/AuthKey_$ASC_KEY_ID.p8" >> "$GITHUB_ENV"
+          keychain initialize
+          app-store-connect fetch-signing-files com.faster.fasterApp \
+            --platform IOS --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles --project ios/Runner.xcodeproj
 
-      - run: flutter pub get
-
-      # Every upload needs a new build number.
-      # Also installs the CocoaPods, whose CDN sometimes fails for a moment.
-      - name: Prepare the Xcode project
+      # Every upload needs a new build number. CocoaPods downloads from a CDN
+      # that sometimes fails for a moment, hence the retries.
+      - name: Build
         run: |
           for attempt in 1 2 3; do
-            flutter build ios --release --config-only --build-number=${{ github.run_number }} && exit 0
+            flutter build ipa --release --build-number=${{ github.run_number }} \
+              --export-options-plist="$HOME/export_options.plist" && exit 0
             echo "Attempt $attempt failed, retrying in 30 seconds"; sleep 30
           done
           exit 1
 
-      - name: Archive
-        run: |
-          xcodebuild archive \
-            -workspace ios/Runner.xcworkspace -scheme Runner -configuration Release \
-            -archivePath "$RUNNER_TEMP/Runner.xcarchive" -destination 'generic/platform=iOS' \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-
-      - name: Export
-        run: |
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
-            -exportOptionsPlist ios/ExportOptions.plist \
-            -exportPath "$RUNNER_TEMP/ipa" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
-
       - name: Upload to TestFlight
-        run: |
-          xcrun altool --upload-app -t ios -f "$RUNNER_TEMP"/ipa/*.ipa \
-            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+        run: app-store-connect publish --path "$(find build/ios/ipa -name '*.ipa' | head -1)"
 
-      - name: Remove the API key
+      - name: Remove the signing keychain
         if: always()
-        run: rm -rf ~/private_keys
+        run: keychain use-login || true
