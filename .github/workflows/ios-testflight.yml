@@ -46,8 +46,14 @@ jobs:
       - run: flutter pub get
 
       # Every upload needs a new build number.
+      # Also installs the CocoaPods, whose CDN sometimes fails for a moment.
       - name: Prepare the Xcode project
-        run: flutter build ios --release --config-only --build-number=${{ github.run_number }}
+        run: |
+          for attempt in 1 2 3; do
+            flutter build ios --release --config-only --build-number=${{ github.run_number }} && exit 0
+            echo "Attempt $attempt failed, retrying in 30 seconds"; sleep 30
+          done
+          exit 1
 
       - name: Archive
         run: |

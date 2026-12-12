@@ -29,4 +29,11 @@ jobs:
           channel: 'stable'
           cache: true
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      # CocoaPods downloads from a CDN that sometimes fails for a moment.
+      - name: Build
+        run: |
+          for attempt in 1 2 3; do
+            flutter build ios --release --no-codesign && exit 0
+            echo "Attempt $attempt failed, retrying in 30 seconds"; sleep 30
+          done
+          exit 1
