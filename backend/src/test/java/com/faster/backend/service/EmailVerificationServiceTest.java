@@ -68,7 +68,7 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void theLinkVerifiesOnce() {
+    void theLinkVerifiesAndStillSaysSoWhenOpenedAgain() {
         service.sendWelcome(user);
         String token = sentToken();
         when(userRepository.findByEmailVerifyTokenHash(EmailVerificationService.hash(token)))
@@ -76,7 +76,10 @@ class EmailVerificationServiceTest {
 
         assertEquals(EmailVerificationService.Result.VERIFIED, service.verify(token));
         assertTrue(user.getIsEmailVerified());
-        assertNull(user.getEmailVerifyTokenHash());
+
+        // A mail scanner opened it first, or the person clicks twice, even late.
+        user.setEmailVerifySentAt(LocalDateTime.now().minusDays(5));
+        assertEquals(EmailVerificationService.Result.VERIFIED, service.verify(token));
     }
 
     @Test

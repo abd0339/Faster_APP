@@ -63,6 +63,18 @@ public class OtpVerification {
     @Column(nullable = false, name = "is_used")
     private Boolean isUsed = false;
 
+    // Where the code was sent. Null on codes older than this column: those
+    // all went to the phone.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "channel", length = 10)
+    private Channel channel;
+
+    public enum Channel { PHONE, EMAIL }
+
+    public boolean wasSentTo(Channel expected) {
+        return (channel == null ? Channel.PHONE : channel) == expected;
+    }
+
     // ─── When was it created ──────────────────────────
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

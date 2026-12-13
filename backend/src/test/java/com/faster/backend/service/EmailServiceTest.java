@@ -77,4 +77,18 @@ class EmailServiceTest {
                 .sendPasswordChanged("rana@example.test", "Rana");
         verify(sender).createMimeMessage();
     }
+
+    @Test
+    void withoutAnAliasMailComesFromTheMailboxItself() throws Exception {
+        when(sender.createMimeMessage())
+                .thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        new EmailService(sender, "support@faster-app.org", "", "support@faster-app.org")
+                .sendPasswordChanged("rana@example.test", "Rana");
+
+        ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(sent.capture());
+        InternetAddress from = (InternetAddress) sent.getValue().getFrom()[0];
+        assertEquals("support@faster-app.org", from.getAddress());
+        assertEquals("Faster", from.getPersonal());
+    }
 }

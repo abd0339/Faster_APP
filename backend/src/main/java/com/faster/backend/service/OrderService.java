@@ -1535,15 +1535,16 @@ public class OrderService {
                                 ? " Reason: " + order.getCancelReason() : "";
 
                 if (order.getCustomer() != null) {
-                        pushNotificationService.sendToUser(
-                                        order.getCustomer().getId(),
-                                        byStore ? "The store cancelled your order"
-                                                        : "Your order was cancelled",
-                                        "Order " + order.getTrackingCode()
-                                                        + " will not be delivered." + reason,
-                                        Map.of("type", "order_status",
-                                                        "orderId", String.valueOf(order.getId()),
-                                                        "trackingCode", order.getTrackingCode()));
+                        Long customerId = order.getCustomer().getId();
+                        String title = byStore ? "The store cancelled your order"
+                                        : "Your order was cancelled";
+                        String body = "Order " + order.getTrackingCode()
+                                        + " will not be delivered." + reason;
+                        Map<String, String> data = Map.of("type", "order_status",
+                                        "orderId", String.valueOf(order.getId()),
+                                        "trackingCode", order.getTrackingCode());
+                        afterCommit(() -> pushNotificationService.sendToUser(
+                                        customerId, title, body, data));
                 }
                 if (order.getDriver() != null
                                 && !order.getDriver().getId().equals(cancelledBy)) {
@@ -1553,9 +1554,10 @@ public class OrderService {
                                         Map.of("type", "ORDER_CANCELLED",
                                                         "orderId", order.getId(),
                                                         "message", message));
-                        pushNotificationService.sendToUser(
-                                        order.getDriver().getId(), "Order cancelled", message,
-                                        Map.of("type", "driver_order_cancelled"));
+                        Long driverId = order.getDriver().getId();
+                        afterCommit(() -> pushNotificationService.sendToUser(
+                                        driverId, "Order cancelled", message,
+                                        Map.of("type", "driver_order_cancelled")));
                 }
         }
 

@@ -151,4 +151,26 @@ class OrderServiceUpdateStatusTest {
                 3L, List.of(), 33.9, 35.5, 33.9, 35.5));
         verifyNoInteractions(pricingService);
     }
+
+    @Test
+    void cancellationPushesWaitForTheSave() {
+        Order refused = order(OrderStatus.ACCEPTED);
+        refused.setCustomer(User.builder().id(2L).build());
+        when(orderRepository.findById(9L)).thenReturn(Optional.of(refused));
+        when(orderRepository.transitionStatus(eq(9L), any(), any(), any())).thenReturn(1);
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            orderService.updateStatus(9L, OrderStatus.CANCELLED, 3L, "Closing");
+            verifyNoInteractions(pushNotificationService);
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+            verify(pushNotificationService).sendToUser(eq(2L), any(), any(), any());
+            verify(pushNotificationService).sendToUser(eq(5L), any(), any(), any());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
 }

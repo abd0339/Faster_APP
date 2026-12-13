@@ -73,11 +73,15 @@ class AuthServicePasswordResetTest {
     }
 
     private void activeCode(int claimed) {
+        activeCode(claimed, OtpVerification.Channel.PHONE);
+    }
+
+    private void activeCode(int claimed, OtpVerification.Channel channel) {
         when(otpRepository.findTopByUserIdAndIsUsedFalseOrderByCreatedAtDesc(1L))
                 .thenReturn(Optional.of(OtpVerification.builder().id(9L).userId(1L)
-                        .code("123456").attempts(0)
+                        .code("123456").attempts(0).channel(channel)
                         .expiresAt(LocalDateTime.now().plusMinutes(5)).build()));
-        when(otpRepository.claimAttempt(9L, 3)).thenReturn(claimed);
+        lenient().when(otpRepository.claimAttempt(9L, 3)).thenReturn(claimed);
     }
 
     @Test
@@ -165,6 +169,7 @@ class AuthServicePasswordResetTest {
 
         ArgumentCaptor<OtpVerification> saved = ArgumentCaptor.forClass(OtpVerification.class);
         verify(otpRepository).save(saved.capture());
+        assertEquals(OtpVerification.Channel.EMAIL, saved.getValue().getChannel());
         verify(emailService).sendPasswordResetCode(
                 eq(EMAIL), eq("Rana"), eq(saved.getValue().getCode()), eq(10));
         verify(otpRateLimitService).checkAndRecord(eq(PHONE), any());
@@ -182,7 +187,7 @@ class AuthServicePasswordResetTest {
     void resettingByEmailWarnsTheOwnerByEmail() {
         user.setIsEmailVerified(true);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        activeCode(1);
+        activeCode(1, OtpVerification.Channel.EMAIL);
 
         authService.resetPasswordByEmail(EMAIL, "123456", "New-Pass-1");
 
@@ -197,5 +202,53 @@ class AuthServicePasswordResetTest {
         activeCode(1);
         authService.resetPassword(PHONE, "123456", "New-Pass-1");
         verify(emailService, never()).sendPasswordChanged(any(), any());
+    }
+
+    @Test
+    void anEmailedCodeNeverVerifiesThePhone() {
+        user.setIsEmailVerified(true);
+        activeCode(1, OtpVerification.Channel.EMAIL);
+
+        assertThrows(NotFoundException.class,
+                () -> authService.verifyOtp(PHONE, "123456"));
+        assertThrows(NotFoundException.class,
+                () -> authService.resetPassword(PHONE, "123456", "New-Pass-1"));
+
+        assertFalse(user.getIsPhoneVerified());
+        assertEquals("old", user.getPassword());
+        verify(otpRepository, never()).claimAttempt(anyLong(), eq(3));
+    }
+
+    @Test
+    void anSmsCodeCannotResetByEmail() {
+        user.setIsEmailVerified(true);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        activeCode(1, OtpVerification.Channel.PHONE);
+
+        assertThrows(NotFoundException.class,
+                () -> authService.resetPasswordByEmail(EMAIL, "123456", "New-Pass-1"));
+        assertEquals("old", user.getPassword());
+    }
+
+    @Test
+    void codesFromBeforeTheChannelWasStoredCountAsSms() {
+        activeCode(1, null);
+        authService.resetPassword(PHONE, "123456", "New-Pass-1");
+        assertEquals("hashed", user.getPassword());
+    }
+
+    @Test
+    void aDifferentlyCasedEmailIsAlreadyRegistered() {
+        when(userRepository.existsByPhone("+96170000009")).thenReturn(false);
+        when(userRepository.existsByEmail(EMAIL)).thenReturn(true);
+        com.faster.backend.dto.RegisterRequest request = new com.faster.backend.dto.RegisterRequest();
+        request.setFullName("Rana");
+        request.setPhone("+96170000009");
+        request.setEmail(" Rana@Example.TEST ");
+        request.setPassword("New-Pass-1");
+        request.setRole("CUSTOMER");
+
+        assertThrows(BusinessException.class, () -> authService.register(request));
+        verify(userRepository, never()).save(any());
     }
 }

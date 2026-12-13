@@ -26,11 +26,13 @@ public class EmailService {
 
     public EmailService(JavaMailSender mailSender,
             @Value("${spring.mail.username:}") String username,
-            @Value("${app.mail.from:Faster <no-reply@faster-app.org>}") String from,
+            @Value("${app.mail.from:}") String from,
             @Value("${app.mail.reply-to:support@faster-app.org}") String replyTo) {
         this.mailSender = mailSender;
         this.username = username;
-        this.from = from;
+        // A From address the mailbox does not own is refused by Zoho, and
+        // then every email would fail.
+        this.from = from == null || from.isBlank() ? "Faster <" + username + ">" : from;
         this.replyTo = replyTo;
     }
 

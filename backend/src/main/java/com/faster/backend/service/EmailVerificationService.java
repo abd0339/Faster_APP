@@ -85,12 +85,16 @@ public class EmailVerificationService {
         if (user == null) {
             return Result.INVALID;
         }
+        // Mail scanners often open links before the person does.
+        if (Boolean.TRUE.equals(user.getIsEmailVerified())) {
+            return Result.VERIFIED;
+        }
         if (user.getEmailVerifySentAt() == null || LocalDateTime.now()
                 .isAfter(user.getEmailVerifySentAt().plus(LINK_VALID))) {
             return Result.EXPIRED;
         }
+        // The hash stays, so opening the same link again still says verified.
         user.setIsEmailVerified(true);
-        user.setEmailVerifyTokenHash(null);
         userRepository.save(user);
         log.info("Email verified for user {}", user.getId());
         return Result.VERIFIED;

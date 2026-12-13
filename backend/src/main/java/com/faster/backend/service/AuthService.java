@@ -54,14 +54,16 @@ public class AuthService {
         if (userRepository.existsByPhone(request.getPhone())) {
             throw new BusinessException("Phone number is already registered");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
+        // Stored in lower case, so it must be compared in lower case.
+        String email = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmail(email)) {
             throw new BusinessException("Email address is already registered");
         }
 
         User user = User.builder()
                 .fullName(request.getFullName())
                 .phone(request.getPhone())
-                .email(request.getEmail().toLowerCase())
+                .email(email)
                 .password(passwordEncoder.encode(request.getPassword()))
                 .role(User.Role.valueOf(request.getRole().toUpperCase()))
                 .isPhoneVerified(false)
@@ -113,7 +115,7 @@ public class AuthService {
             throw new BusinessException("Phone number is already verified");
         }
 
-        consumeCode(user, code);
+        consumeCode(user, code, OtpVerification.Channel.PHONE);
 
         user.setIsPhoneVerified(true);
         userRepository.save(user);
@@ -162,7 +164,7 @@ public class AuthService {
     public void resetPassword(String phone, String code, String newPassword) {
         User user = findResettable(phone)
                 .orElseThrow(() -> new NotFoundException(NO_ACTIVE_CODE));
-        changePassword(user, code, newPassword);
+        changePassword(user, code, newPassword, OtpVerification.Channel.PHONE);
         // The code proved that the phone is theirs.
         user.setIsPhoneVerified(true);
         userRepository.save(user);
@@ -187,7 +189,7 @@ public class AuthService {
         }
         User user = found.get();
         otpRepository.deleteAllByUserId(user.getId());
-        String code = createCode(user);
+        String code = createCode(user, OtpVerification.Channel.EMAIL);
         String name = user.getFullName();
         AfterCommit.run(() -> emailService.sendPasswordResetCode(
                 address, name, code, OTP_EXPIRY_MINUTES));
@@ -198,13 +200,14 @@ public class AuthService {
     public void resetPasswordByEmail(String email, String code, String newPassword) {
         User user = findResettableByEmail(email.trim().toLowerCase())
                 .orElseThrow(() -> new NotFoundException(NO_ACTIVE_CODE));
-        changePassword(user, code, newPassword);
+        changePassword(user, code, newPassword, OtpVerification.Channel.EMAIL);
         userRepository.save(user);
     }
 
     // Also signs out every existing session (passwordChangedAt).
-    private void changePassword(User user, String code, String newPassword) {
-        consumeCode(user, code);
+    private void changePassword(User user, String code, String newPassword,
+            OtpVerification.Channel channel) {
+        consumeCode(user, code, channel);
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setPasswordChangedAt(LocalDateTime.now());
         log.info("🔑 Password reset for user {}", user.getId());
@@ -231,11 +234,14 @@ public class AuthService {
     // ─────────────────────────────────────────────────
     // Accepts a code once, or throws. Callers need
     // noRollbackFor = BusinessException so that wrong attempts count.
+    // A code only proves the channel it was sent to: an emailed code says
+    // nothing about who holds the phone.
     // ─────────────────────────────────────────────────
-    private void consumeCode(User user, String code) {
+    private void consumeCode(User user, String code, OtpVerification.Channel channel) {
 
         OtpVerification otp = otpRepository
                 .findTopByUserIdAndIsUsedFalseOrderByCreatedAtDesc(user.getId())
+                .filter(found -> found.wasSentTo(channel))
                 .orElseThrow(() -> new NotFoundException(NO_ACTIVE_CODE));
 
         if (LocalDateTime.now().isAfter(otp.getExpiresAt())) {
@@ -378,7 +384,7 @@ public class AuthService {
     }
 
     private void sendOtp(User user, CommunicationService.Channel channel, String purpose) {
-        String code = createCode(user);
+        String code = createCode(user, OtpVerification.Channel.PHONE);
 
         // COST FIX: GSM-7 only — no emoji, no em dash, no curly
         // quotes. Any of those forces the whole SMS into UCS-2,
@@ -397,12 +403,13 @@ public class AuthService {
     }
 
     // Saves a new code and counts it against the account's daily limit.
-    private String createCode(User user) {
+    private String createCode(User user, OtpVerification.Channel channel) {
         String code = String.format("%06d", RANDOM.nextInt(900000) + 100000);
 
         OtpVerification otp = OtpVerification.builder()
                 .userId(user.getId())
                 .phone(user.getPhone())
+                .channel(channel)
                 .code(code)
                 .expiresAt(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES))
                 .attempts(0)

@@ -21,11 +21,6 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    env:
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
-      APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
-      CERTIFICATE_PRIVATE_KEY: ${{ secrets.IOS_CERTIFICATE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -34,7 +29,14 @@ jobs:
           channel: 'stable'
           cache: true
 
+      # The keys are given only to the steps that use them, never to the
+      # third-party actions above.
       - name: Check the secrets are set
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
+          CERTIFICATE_PRIVATE_KEY: ${{ secrets.IOS_CERTIFICATE_KEY }}
         run: |
           for name in APP_STORE_CONNECT_ISSUER_ID APP_STORE_CONNECT_KEY_IDENTIFIER \
                       APP_STORE_CONNECT_PRIVATE_KEY CERTIFICATE_PRIVATE_KEY; do
@@ -42,9 +44,14 @@ jobs:
           done
 
       - name: Install the signing tools
-        run: pipx install codemagic-cli-tools
+        run: pipx install codemagic-cli-tools==0.73.2
 
       - name: Get the App Store signing files
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
+          CERTIFICATE_PRIVATE_KEY: ${{ secrets.IOS_CERTIFICATE_KEY }}
         run: |
           keychain initialize
           app-store-connect fetch-signing-files com.faster.fasterApp \
@@ -64,6 +71,10 @@ jobs:
           exit 1
 
       - name: Upload to TestFlight
+        env:
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APP_STORE_CONNECT_KEY_IDENTIFIER: ${{ secrets.ASC_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 }}
         run: app-store-connect publish --path "$(find build/ios/ipa -name '*.ipa' | head -1)"
 
       - name: Remove the signing keychain

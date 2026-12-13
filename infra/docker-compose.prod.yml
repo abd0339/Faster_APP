@@ -82,7 +82,8 @@ services:
       MAIL_PORT: ${MAIL_PORT:-465}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
-      MAIL_FROM: ${MAIL_FROM:-Faster <no-reply@faster-app.org>}
+      # Optional, e.g. "Faster <no-reply@faster-app.org>" once that alias exists.
+      MAIL_FROM: ${MAIL_FROM:-}
       # H5: Places key moved out of the Flutter bundle to here
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY}
     volumes:
