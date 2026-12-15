@@ -58,7 +58,7 @@ class LedgerServiceDebtSettlementTest {
     void setUp() {
         ledgerService = new LedgerService(
                 ledgerRepository, userRepository, messagingTemplate, pricingService,
-                orderRepository);
+                orderRepository, org.mockito.Mockito.mock(LocationService.class));
     }
 
     private User blockedDriverWithDebt(BigDecimal debt) {

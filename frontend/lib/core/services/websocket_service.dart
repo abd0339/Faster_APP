@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:stomp_dart_client/stomp_dart_client.dart';
 import '../constants/app_config.dart';
 import 'storage_service.dart';
@@ -104,6 +104,23 @@ class WebSocketService {
     _subscriptions.clear();
     _activeCallbacks.clear();
     print('❌ WebSocket disconnected — will reconnect in 5s');
+  }
+
+  /// Hands [data] to every subscriber of a destination starting with
+  /// [prefix], as if the server had sent it. Tests have no server.
+  @visibleForTesting
+  void debugDeliver(String prefix, Map<String, dynamic> data) {
+    final callbacks = [
+      ..._activeCallbacks.entries
+          .where((e) => e.key.startsWith(prefix))
+          .map((e) => e.value),
+      ..._pendingSubscriptions
+          .where((p) => p.destination.startsWith(prefix))
+          .map((p) => p.onUpdate),
+    ];
+    for (final callback in callbacks) {
+      callback(data);
+    }
   }
 
   // ─── Subscribe to order tracking ──────────────────

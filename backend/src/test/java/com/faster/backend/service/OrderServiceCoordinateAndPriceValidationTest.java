@@ -52,6 +52,9 @@ import com.faster.backend.repository.UserRepository;
 @ExtendWith(MockitoExtension.class)
 class OrderServiceCoordinateAndPriceValidationTest {
 
+    private final com.faster.backend.service.DispatchService dispatchService =
+            org.mockito.Mockito.mock(com.faster.backend.service.DispatchService.class);
+
     @Mock
     private OrderRepository orderRepository;
 
@@ -130,7 +133,7 @@ class OrderServiceCoordinateAndPriceValidationTest {
         orderService = new OrderService(
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
-                pricingService, pushNotificationService);
+                pricingService, pushNotificationService, dispatchService);
     }
 
     private Order existingOrder() {
@@ -284,11 +287,6 @@ class OrderServiceCoordinateAndPriceValidationTest {
     void createDirectDeliveryOrder_acceptsItemValueAtExactMax() {
         when(userRepository.findById(2L))
                 .thenReturn(Optional.of(com.faster.backend.entity.User.builder().id(2L).build()));
-        when(locationService.findNearestPackageDrivers(
-                org.mockito.ArgumentMatchers.anyDouble(),
-                org.mockito.ArgumentMatchers.anyDouble(),
-                org.mockito.ArgumentMatchers.anyDouble()))
-                .thenReturn(java.util.List.of());
         when(orderRepository.save(any(Order.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -348,11 +346,6 @@ class OrderServiceCoordinateAndPriceValidationTest {
     void createDirectDeliveryOrder_acceptsTypicalItemValue() {
         when(userRepository.findById(2L))
                 .thenReturn(Optional.of(com.faster.backend.entity.User.builder().id(2L).build()));
-        when(locationService.findNearestPackageDrivers(
-                org.mockito.ArgumentMatchers.anyDouble(),
-                org.mockito.ArgumentMatchers.anyDouble(),
-                org.mockito.ArgumentMatchers.anyDouble()))
-                .thenReturn(java.util.List.of());
         when(orderRepository.save(any(Order.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -400,11 +393,6 @@ class OrderServiceCoordinateAndPriceValidationTest {
     void createO2OOrder_acceptsTypicalPrice() {
         when(userRepository.findById(1L))
                 .thenReturn(Optional.of(com.faster.backend.entity.User.builder().id(1L).build()));
-        when(locationService.findNearestPackageDrivers(
-                org.mockito.ArgumentMatchers.anyDouble(),
-                org.mockito.ArgumentMatchers.anyDouble(),
-                org.mockito.ArgumentMatchers.anyDouble()))
-                .thenReturn(java.util.List.of());
         when(orderRepository.save(any(Order.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 

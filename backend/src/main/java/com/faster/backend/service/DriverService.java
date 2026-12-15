@@ -1,9 +1,8 @@
 package com.faster.backend.service;
 
+import com.faster.backend.util.AfterCommit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
@@ -61,7 +60,8 @@ public class DriverService {
 
         // Store GPS in Redis
         locationService.driverOnline(
-                driverId, lat, lng, mode);
+                driverId, lat, lng, mode,
+                driver.getVehicleType(), driver.getDebtAmount());
 
         return driver;
     }
@@ -89,17 +89,7 @@ public class DriverService {
         userRepository.save(driver);
 
         Long driverId = driver.getId();
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            locationService.driverOffline(driverId);
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        locationService.driverOffline(driverId);
-                    }
-                });
+        AfterCommit.run(() -> locationService.driverOffline(driverId));
     }
 
     // ─── Record a GPS update ──────────────────────────
@@ -124,7 +114,8 @@ public class DriverService {
         }
 
         locationService.driverOnline(
-                driverId, lat, lng, driver.getDriverMode().name());
+                driverId, lat, lng, driver.getDriverMode().name(),
+                driver.getVehicleType(), driver.getDebtAmount());
         return true;
     }
 
@@ -157,7 +148,8 @@ public class DriverService {
 
         // Re-add to new GeoSets
         locationService.driverOnline(
-                driverId, lat, lng, newMode);
+                driverId, lat, lng, newMode,
+                driver.getVehicleType(), driver.getDebtAmount());
 
         // Update DB
         driver.setDriverMode(driverMode);

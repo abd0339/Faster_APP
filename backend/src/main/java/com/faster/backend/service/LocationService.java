@@ -1,245 +1,278 @@
 package com.faster.backend.service;
 
-import org.springframework.beans.factory.annotation.Value;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.geo.Distance;
+import org.springframework.data.geo.GeoResult;
 import org.springframework.data.geo.GeoResults;
 import org.springframework.data.geo.Metrics;
 import org.springframework.data.geo.Point;
 import org.springframework.data.redis.connection.RedisGeoCommands;
-import org.springframework.data.redis.core.GeoOperations;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.RedisOperations;
+import org.springframework.data.redis.core.SessionCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.domain.geo.GeoReference;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
+import java.util.Map;
 
+/**
+ * Where online drivers are, kept only in Redis so that matching an order to
+ * drivers never touches the database.
+ *
+ * <ul>
+ * <li>{@code drivers:geo:PACKAGE} / {@code drivers:geo:PEOPLE}: geo sets of
+ * online drivers (a HYBRID driver is in both).
+ * <li>{@code driver:state:{id}}: hash with mode, vehicle, debt, lat, lng and
+ * updatedAt. It expires {@code dispatch.presence-seconds} after the last GPS
+ * update, which is what "online" means.
+ * <li>{@code driver:busy:{id}}: the order a driver is working on. Busy
+ * drivers get no new offers.
+ * </ul>
+ */
+@Slf4j
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class LocationService {
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    public enum Pool { PACKAGE, PEOPLE }
 
-    // How long a driver stays available after their last GPS update. Phones
-    // stop sending GPS soon after the screen locks, but the driver can still
-    // be reached by push notification at their last known position.
-    @Value("${app.driver.presence-minutes:60}")
-    private long presenceMinutes = 60;
-
-    // ─── Redis key patterns ───────────────────────────
-    private static final String GEO_KEY_PACKAGE = "geo:drivers:PACKAGE";
-    private static final String GEO_KEY_PEOPLE  = "geo:drivers:PEOPLE";
-    private static final String GEO_KEY_HYBRID  = "geo:drivers:HYBRID";
-    private static final String DRIVER_STATUS   = "driver:status:";
-    private static final String DRIVER_MODE     = "driver:mode:";
-
-    // ─── Typed GeoOperations helper ───────────────────
-    // RedisTemplate<String, Object> cannot directly call
-    // .search() — we cast opsForGeo() to the typed version
-    @SuppressWarnings("unchecked")
-    private GeoOperations<String, String> geoOps() {
-        return (GeoOperations<String, String>)
-            (GeoOperations<?, ?>) redisTemplate.opsForGeo();
+    /** A driver near a pickup, with what matching needs to know. */
+    public record Candidate(long driverId, double distanceKm, String vehicleType,
+            BigDecimal debt) {
     }
 
-    // ─── Driver goes ONLINE ───────────────────────────
-    // FIX: up to 5 sequential Redis round trips (3 geo adds for HYBRID
-    // + 2 status/mode sets) collapsed into 1 round trip via
-    // executePipelined -- calling the same typed opsFor*() inside the
-    // callback is the documented Spring Data Redis idiom for this: the
-    // callback's thread-bound connection is picked up automatically, so
-    // nothing about how each command is built changes, only that they
-    // batch onto the wire together.
-    public void driverOnline(Long driverId,
-                             double lat,
-                             double lng,
-                             String mode) {
+    static final String GEO_PREFIX = "drivers:geo:";
+    static final String STATE_PREFIX = "driver:state:";
+    static final String BUSY_PREFIX = "driver:busy:";
+    private static final Duration BUSY_TTL = Duration.ofHours(12);
 
-        String memberId = driverId.toString();
+    // Changes the debt only while the driver is online: a plain HSET on an
+    // expired hash would bring it back with no expiry, online forever.
+    private static final DefaultRedisScript<Long> SET_DEBT_IF_ONLINE =
+            new DefaultRedisScript<>(
+                    "if redis.call('EXISTS', KEYS[1]) == 1 then "
+                            + "redis.call('HSET', KEYS[1], 'debt', ARGV[1]) return 1 "
+                            + "end return 0",
+                    Long.class);
+
+    private final StringRedisTemplate redis;
+
+    // Long enough for a phone that just locked its screen (the app sends GPS
+    // at least once a minute while open), short enough that offers go to
+    // drivers who are really around.
+    @Value("${dispatch.presence-seconds:120}")
+    private long presenceSeconds = 120;
+
+    // ─── Driver goes online ───────────────────────────
+    public void driverOnline(Long driverId, double lat, double lng, String mode,
+            String vehicleType, BigDecimal debt) {
         String upperMode = mode.toUpperCase();
+        List<Pool> pools = poolsFor(upperMode);
+        String member = driverId.toString();
+        Map<String, String> state = new HashMap<>();
+        state.put("mode", upperMode);
+        state.put("vehicle", vehicleType == null ? "" : vehicleType.trim().toUpperCase());
+        state.put("debt", (debt == null ? BigDecimal.ZERO : debt).toPlainString());
+        putPosition(state, lat, lng);
 
-        redisTemplate.executePipelined((org.springframework.data.redis.core.RedisCallback<Object>) connection -> {
-            switch (upperMode) {
-                case "PACKAGE" -> geoOps()
-                    .add(GEO_KEY_PACKAGE,
-                         new Point(lng, lat), memberId);
-                case "PEOPLE" -> geoOps()
-                    .add(GEO_KEY_PEOPLE,
-                         new Point(lng, lat), memberId);
-                case "HYBRID" -> {
-                    geoOps().add(GEO_KEY_PACKAGE,
-                                 new Point(lng, lat), memberId);
-                    geoOps().add(GEO_KEY_PEOPLE,
-                                 new Point(lng, lat), memberId);
-                    geoOps().add(GEO_KEY_HYBRID,
-                                 new Point(lng, lat), memberId);
+        pipeline(ops -> {
+            for (Pool pool : Pool.values()) {
+                if (pools.contains(pool)) {
+                    ops.opsForGeo().add(GEO_PREFIX + pool, new Point(lng, lat), member);
+                } else {
+                    ops.opsForGeo().remove(GEO_PREFIX + pool, member);
                 }
             }
-
-            redisTemplate.opsForValue()
-                .set(DRIVER_STATUS + driverId,
-                     "ONLINE", presenceMinutes, TimeUnit.MINUTES);
-            redisTemplate.opsForValue()
-                .set(DRIVER_MODE + driverId,
-                     upperMode, presenceMinutes, TimeUnit.MINUTES);
-            return null;
+            ops.opsForHash().putAll(STATE_PREFIX + member, state);
+            ops.expire(STATE_PREFIX + member, Duration.ofSeconds(presenceSeconds));
         });
     }
 
-    // ─── Update driver GPS (called every 5 seconds) ───
-    // FIX: same pipelining as driverOnline above -- this runs once per
-    // online driver every 5 seconds, so its up to 4 sequential round
-    // trips (3 geo adds for HYBRID + 1 expire) were the highest-volume
-    // case of this pattern in the app.
-    //
-    // Returns false when the driver has no live presence in Redis, so the
-    // caller can decide whether to restore it (see DriverService).
-    public boolean updateLocation(Long driverId,
-                                  double lat,
-                                  double lng) {
+    // ─── GPS update ───────────────────────────────────
+    // False when the driver is not online (presence expired, Redis
+    // restarted): DriverService then restores them from the database.
+    public boolean updateLocation(Long driverId, double lat, double lng) {
+        String member = driverId.toString();
+        Object mode = redis.opsForHash().get(STATE_PREFIX + member, "mode");
+        if (mode == null) {
+            return false;
+        }
+        List<Pool> pools = poolsFor(mode.toString());
+        Map<String, String> position = new HashMap<>();
+        putPosition(position, lat, lng);
 
-        String mode = getDriverMode(driverId);
-        if (mode == null) return false;
-
-        String memberId = driverId.toString();
-
-        redisTemplate.executePipelined((org.springframework.data.redis.core.RedisCallback<Object>) connection -> {
-            switch (mode) {
-                case "PACKAGE" -> geoOps()
-                    .add(GEO_KEY_PACKAGE,
-                         new Point(lng, lat), memberId);
-                case "PEOPLE" -> geoOps()
-                    .add(GEO_KEY_PEOPLE,
-                         new Point(lng, lat), memberId);
-                case "HYBRID" -> {
-                    geoOps().add(GEO_KEY_PACKAGE,
-                                 new Point(lng, lat), memberId);
-                    geoOps().add(GEO_KEY_PEOPLE,
-                                 new Point(lng, lat), memberId);
-                    geoOps().add(GEO_KEY_HYBRID,
-                                 new Point(lng, lat), memberId);
-                }
+        pipeline(ops -> {
+            for (Pool pool : pools) {
+                ops.opsForGeo().add(GEO_PREFIX + pool, new Point(lng, lat), member);
             }
-
-            // Both keys must be renewed together: without the mode key
-            // every later update is ignored and the driver drops out of
-            // dispatch while their app still shows them online.
-            redisTemplate.expire(
-                DRIVER_STATUS + driverId, presenceMinutes, TimeUnit.MINUTES);
-            redisTemplate.expire(
-                DRIVER_MODE + driverId, presenceMinutes, TimeUnit.MINUTES);
-            return null;
+            ops.opsForHash().putAll(STATE_PREFIX + member, position);
+            ops.expire(STATE_PREFIX + member, Duration.ofSeconds(presenceSeconds));
         });
         return true;
     }
 
-    // ─── Driver goes OFFLINE ──────────────────────────
+    // ─── Driver goes offline ──────────────────────────
     public void driverOffline(Long driverId) {
-        String memberId = driverId.toString();
-
-        geoOps().remove(GEO_KEY_PACKAGE, memberId);
-        geoOps().remove(GEO_KEY_PEOPLE,  memberId);
-        geoOps().remove(GEO_KEY_HYBRID,  memberId);
-
-        redisTemplate.delete(DRIVER_STATUS + driverId);
-        redisTemplate.delete(DRIVER_MODE   + driverId);
-    }
-
-    // ─── Find nearest drivers for LOGISTICS order ─────
-    public List<Long> findNearestPackageDrivers(
-            double lat, double lng, double radiusKm) {
-        return searchNearby(
-            GEO_KEY_PACKAGE, lat, lng, radiusKm,
-            RAW_CANDIDATE_LIMIT, RESULT_LIMIT);
-    }
-
-    // ─── Find nearest drivers for MOBILITY order ──────
-    // The caller narrows these down by vehicle, so it sets the limit.
-    public List<Long> findNearestPeopleDrivers(
-            double lat, double lng, double radiusKm, int limit) {
-        return searchNearby(
-            GEO_KEY_PEOPLE, lat, lng, radiusKm, limit, limit);
-    }
-
-    // ─── Core GeoSearch logic (Spring Data Redis 3.x) ─
-    //
-    // FIX (review 2026-11-01): Redis GEO entries have no per-member
-    // TTL — only DRIVER_STATUS (set in driverOnline/updateLocation)
-    // expires after presenceMinutes of inactivity. A driver whose app
-    // crashes or loses network without calling driverOffline leaves
-    // a GPS entry that stays matchable here FOREVER, even though
-    // isDriverOnline() correctly reports them offline. Dispatch would
-    // keep assigning new orders to a driver who will never see them.
-    // Fetching a wider raw candidate set (30, not just the final 10)
-    // before filtering keeps real dispatch quality up even when
-    // several of the nearest candidates turn out to be stale.
-    private static final int RAW_CANDIDATE_LIMIT = 30;
-    private static final int RESULT_LIMIT = 10;
-
-    private List<Long> searchNearby(
-            String geoKey,
-            double lat, double lng,
-            double radiusKm,
-            int rawLimit, int resultLimit) {
-
-        List<Long> driverIds = new ArrayList<>();
-
-        try {
-            GeoResults<RedisGeoCommands.GeoLocation<String>> results =
-                geoOps().search(
-                    geoKey,
-                    GeoReference.fromCoordinate(
-                        new Point(lng, lat)),
-                    new Distance(radiusKm, Metrics.KILOMETERS),
-                    RedisGeoCommands.GeoSearchCommandArgs
-                        .newGeoSearchArgs()
-                        .includeDistance()
-                        .sortAscending()
-                        .limit(rawLimit)
-                );
-
-            if (results != null) {
-                for (var result : results.getContent()) {
-                    if (driverIds.size() >= resultLimit) break;
-
-                    RedisGeoCommands.GeoLocation<String> location =
-                        result.getContent();
-                    if (location.getName() == null) continue;
-
-                    Long driverId = Long.parseLong(location.getName());
-
-                    // Stale geoset entry — the driver's status key
-                    // expired (crash/disconnect without a clean
-                    // goOffline), so this coordinate can't be trusted.
-                    // Skip rather than dispatch to a driver who will
-                    // never receive the order.
-                    if (!isDriverOnline(driverId)) continue;
-
-                    driverIds.add(driverId);
-                }
+        String member = driverId.toString();
+        pipeline(ops -> {
+            for (Pool pool : Pool.values()) {
+                ops.opsForGeo().remove(GEO_PREFIX + pool, member);
             }
+            ops.delete(STATE_PREFIX + member);
+        });
+    }
 
-        } catch (Exception e) {
-            log.error("GeoSearch error: {}", e.getMessage());
+    public boolean isDriverOnline(Long driverId) {
+        return Boolean.TRUE.equals(redis.hasKey(STATE_PREFIX + driverId));
+    }
+
+    public String getDriverMode(Long driverId) {
+        Object mode = redis.opsForHash().get(STATE_PREFIX + driverId, "mode");
+        return mode != null ? mode.toString() : null;
+    }
+
+    /** Keeps the debt used for matching in step with the ledger. */
+    public void updateDebt(Long driverId, BigDecimal debt) {
+        redis.execute(SET_DEBT_IF_ONLINE, List.of(STATE_PREFIX + driverId),
+                (debt == null ? BigDecimal.ZERO : debt).toPlainString());
+    }
+
+    public void markBusy(Long driverId, Long orderId) {
+        redis.opsForValue().set(BUSY_PREFIX + driverId, orderId.toString(), BUSY_TTL);
+    }
+
+    public void clearBusy(Long driverId) {
+        redis.delete(BUSY_PREFIX + driverId);
+    }
+
+    // ─── Nearby drivers ───────────────────────────────
+    // One GEOSEARCH, O(log N + M) for N drivers in the set and M inside the
+    // radius, then one pipelined round trip for the M state hashes and busy
+    // flags: two network round trips in total, whatever M is. Drivers whose
+    // state hash has expired are removed from the geo sets on the way.
+    public List<Candidate> findCandidates(Pool pool, double lat, double lng,
+            double radiusKm, int limit) {
+        List<GeoResult<RedisGeoCommands.GeoLocation<String>>> found;
+        try {
+            GeoResults<RedisGeoCommands.GeoLocation<String>> results = redis.opsForGeo().search(
+                    GEO_PREFIX + pool,
+                    GeoReference.fromCoordinate(new Point(lng, lat)),
+                    new Distance(radiusKm, Metrics.KILOMETERS),
+                    RedisGeoCommands.GeoSearchCommandArgs.newGeoSearchArgs()
+                            .includeDistance()
+                            .sortAscending()
+                            .limit(limit));
+            found = results == null ? List.of() : results.getContent();
+        } catch (DataAccessException e) {
+            log.error("Driver search failed: {}", e.getMessage());
+            return List.of();
+        }
+        if (found.isEmpty()) {
+            return List.of();
         }
 
-        return driverIds;
+        List<String> members = new ArrayList<>();
+        List<Double> distances = new ArrayList<>();
+        for (GeoResult<RedisGeoCommands.GeoLocation<String>> result : found) {
+            members.add(result.getContent().getName());
+            distances.add(result.getDistance() == null ? 0 : result.getDistance().getValue());
+        }
+
+        List<Object> lookups = redis.executePipelined(new SessionCallback<Object>() {
+            @Override
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            public Object execute(RedisOperations operations) throws DataAccessException {
+                RedisOperations<String, String> ops = operations;
+                for (String member : members) {
+                    ops.opsForHash().multiGet(STATE_PREFIX + member, List.of("vehicle", "debt"));
+                    ops.hasKey(BUSY_PREFIX + member);
+                }
+                return null;
+            }
+        });
+
+        List<Candidate> candidates = new ArrayList<>();
+        List<String> stale = new ArrayList<>();
+        for (int i = 0; i < members.size(); i++) {
+            String member = members.get(i);
+            List<?> state = (List<?>) lookups.get(2 * i);
+            boolean busy = Boolean.TRUE.equals(lookups.get(2 * i + 1));
+            Long driverId = parseId(member);
+            if (driverId == null || state == null || state.get(0) == null) {
+                stale.add(member);
+                continue;
+            }
+            if (busy) {
+                continue;
+            }
+            candidates.add(new Candidate(driverId, distances.get(i),
+                    state.get(0).toString(), parseDebt(state.get(1))));
+        }
+        if (!stale.isEmpty()) {
+            pipeline(ops -> {
+                for (Pool each : Pool.values()) {
+                    ops.opsForGeo().remove(GEO_PREFIX + each, stale.toArray(new String[0]));
+                }
+            });
+        }
+        return candidates;
     }
 
-    // ─── Check if driver is online ────────────────────
-    public boolean isDriverOnline(Long driverId) {
-        return Boolean.TRUE.equals(
-            redisTemplate.hasKey(DRIVER_STATUS + driverId));
+    // ─── Helpers ──────────────────────────────────────
+    private static List<Pool> poolsFor(String mode) {
+        return switch (mode.toUpperCase()) {
+            case "PACKAGE" -> List.of(Pool.PACKAGE);
+            case "PEOPLE" -> List.of(Pool.PEOPLE);
+            case "HYBRID" -> List.of(Pool.PACKAGE, Pool.PEOPLE);
+            default -> List.of();
+        };
     }
 
-    // ─── Get driver current mode ──────────────────────
-    public String getDriverMode(Long driverId) {
-        Object mode = redisTemplate.opsForValue()
-            .get(DRIVER_MODE + driverId);
-        return mode != null ? mode.toString() : null;
+    private static void putPosition(Map<String, String> state, double lat, double lng) {
+        state.put("lat", Double.toString(lat));
+        state.put("lng", Double.toString(lng));
+        state.put("updatedAt", Long.toString(Instant.now().getEpochSecond()));
+    }
+
+    private static Long parseId(String member) {
+        try {
+            return member == null ? null : Long.parseLong(member);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static BigDecimal parseDebt(Object value) {
+        try {
+            return value == null ? BigDecimal.ZERO : new BigDecimal(value.toString());
+        } catch (NumberFormatException e) {
+            return BigDecimal.ZERO;
+        }
+    }
+
+    private interface Commands {
+        void run(RedisOperations<String, String> ops);
+    }
+
+    // Sends all the commands in one round trip.
+    private void pipeline(Commands commands) {
+        redis.executePipelined(new SessionCallback<Object>() {
+            @Override
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            public Object execute(RedisOperations operations) throws DataAccessException {
+                commands.run(operations);
+                return null;
+            }
+        });
     }
 }

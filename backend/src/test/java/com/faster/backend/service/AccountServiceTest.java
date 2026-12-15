@@ -72,6 +72,8 @@ class AccountServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private EmailService emailService;
+    @Mock
+    private com.faster.backend.security.LiveSessions liveSessions;
 
     @InjectMocks
     private AccountService accountService;
@@ -166,6 +168,7 @@ class AccountServiceTest {
         accountService.deleteAccount(7L, "right");
 
         assertEquals("Deleted user", customer.getFullName());
+        verify(liveSessions).closeAll("rana@example.test");
         assertFalse(customer.getPhone().contains("70000007"));
         assertFalse(customer.getEmail().contains("rana"));
         assertEquals("random", customer.getPassword());

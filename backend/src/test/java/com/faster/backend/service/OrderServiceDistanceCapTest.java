@@ -43,6 +43,9 @@ import com.faster.backend.repository.UserRepository;
 @ExtendWith(MockitoExtension.class)
 class OrderServiceDistanceCapTest {
 
+    private final com.faster.backend.service.DispatchService dispatchService =
+            org.mockito.Mockito.mock(com.faster.backend.service.DispatchService.class);
+
     @Mock
     private OrderRepository orderRepository;
 
@@ -74,7 +77,7 @@ class OrderServiceDistanceCapTest {
         orderService = new OrderService(
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
-                pricingService, pushNotificationService);
+                pricingService, pushNotificationService, dispatchService);
     }
 
     private User userWithNoStoreLocation(Long id) {
@@ -162,8 +165,6 @@ class OrderServiceDistanceCapTest {
         // without delivery coords, so this returns false, not true.
         when(pricingService.exceedsMaxDeliveryDistance(any(), any(), any(), any()))
                 .thenReturn(false);
-        when(locationService.findNearestPackageDrivers(anyDouble(), anyDouble(), anyDouble()))
-                .thenReturn(List.of());
         when(orderRepository.save(any(Order.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 

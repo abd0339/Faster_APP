@@ -233,7 +233,10 @@ public class DriverController {
                 .orElseThrow(() -> new NotFoundException("Driver not found"));
 
         if (req.getVehicleType() != null) {
-            driver.setVehicleType(req.getVehicleType());
+            if (!User.isKnownVehicle(req.getVehicleType())) {
+                throw new BusinessException("Vehicle type must be MOTO, CAR, TOKTOK or VAN");
+            }
+            driver.setVehicleType(req.getVehicleType().trim().toUpperCase());
         }
         if (req.getVehiclePlate() != null) {
             driver.setVehiclePlate(req.getVehiclePlate()

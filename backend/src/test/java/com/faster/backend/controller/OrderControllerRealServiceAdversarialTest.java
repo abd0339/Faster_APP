@@ -56,6 +56,9 @@ import com.faster.backend.service.PushNotificationService;
 @ExtendWith(MockitoExtension.class)
 class OrderControllerRealServiceAdversarialTest {
 
+    private final com.faster.backend.service.DispatchService dispatchService =
+            org.mockito.Mockito.mock(com.faster.backend.service.DispatchService.class);
+
     @Mock private OrderRepository orderRepository;
     @Mock private UserRepository userRepository;
     @Mock private LocationService locationService;
@@ -98,7 +101,7 @@ class OrderControllerRealServiceAdversarialTest {
         OrderService orderService = new OrderService(
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
-                pricingService, pushNotificationService);
+                pricingService, pushNotificationService, dispatchService);
 
         OrderController controller =
                 new OrderController(orderService, orderRepository, authResolver);

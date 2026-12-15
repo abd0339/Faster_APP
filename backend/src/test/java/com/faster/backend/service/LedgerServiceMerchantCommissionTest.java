@@ -60,7 +60,7 @@ class LedgerServiceMerchantCommissionTest {
         PricingService pricing = new PricingService(null, null, null, null, null, null);
         ReflectionTestUtils.setField(pricing, "merchantCommissionRate", new BigDecimal("0.10"));
         ledgerService = new LedgerService(ledgerRepository, userRepository,
-                messagingTemplate, pricing, orderRepository);
+                messagingTemplate, pricing, orderRepository, org.mockito.Mockito.mock(LocationService.class));
         lenient().when(userRepository.findByIdForUpdate(7L)).thenReturn(Optional.of(merchant));
         lenient().when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(driver));
         lenient().when(ledgerRepository.save(any(LedgerEntry.class)))
@@ -125,5 +125,21 @@ class LedgerServiceMerchantCommissionTest {
 
         ledgerService.refundCommissions(order("50.00"));
         verify(ledgerRepository, never()).save(any());
+    }
+
+    @Test
+    void aRefundGivesBackExactlyWhatTheOrderWasCharged() {
+        List<Order> orders = List.of(order("3.35"), order("3.35"), order("3.35"));
+        when(orderRepository.findUnbilledDeliveries(7L, BusinessDay.endOf(DAY))).thenReturn(orders);
+
+        LedgerEntry charged = ledgerService.recordMerchantDailyCommission(merchant, DAY);
+
+        // Rounded per order (0.335 -> 0.34), not once for the day's $10.05.
+        assertEquals(new BigDecimal("1.02"), charged.getAmount());
+        when(ledgerRepository.getLatestBalance(7L)).thenReturn(charged.getAmount());
+        ledgerService.refundCommissions(orders.get(0));
+        ArgumentCaptor<LedgerEntry> refund = ArgumentCaptor.forClass(LedgerEntry.class);
+        verify(ledgerRepository, times(2)).save(refund.capture());
+        assertEquals(new BigDecimal("0.34"), refund.getValue().getAmount());
     }
 }

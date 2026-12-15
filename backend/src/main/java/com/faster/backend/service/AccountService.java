@@ -16,14 +16,13 @@ import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.OtpVerificationRepository;
 import com.faster.backend.repository.StoreScheduleRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.security.LiveSessions;
 import com.faster.backend.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -64,6 +63,7 @@ public class AccountService {
     private final FileStorageService fileStorageService;
     private final PasswordEncoder passwordEncoder;
     private final EmailService emailService;
+    private final LiveSessions liveSessions;
 
     @Transactional
     public void deleteAccount(Long userId, String password) {
@@ -77,6 +77,10 @@ public class AccountService {
             throw new BusinessException("Incorrect password. Please try again");
         }
         requireNothingPending(user);
+
+        // Taken now: a customer's address is erased below.
+        String signedIn = user.getEmail();
+        afterCommit(() -> liveSessions.closeAll(signedIn));
 
         // Taken now: a customer's address is erased below.
         if (Boolean.TRUE.equals(user.getIsEmailVerified())) {
@@ -177,17 +181,7 @@ public class AccountService {
     }
 
     // Files cannot be rolled back, so they go last.
-    private void afterCommit(Runnable action) {
-        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            action.run();
-            return;
-        }
-        TransactionSynchronizationManager.registerSynchronization(
-                new TransactionSynchronization() {
-                    @Override
-                    public void afterCommit() {
-                        action.run();
-                    }
-                });
+    private static void afterCommit(Runnable action) {
+        AfterCommit.run(action);
     }
 }

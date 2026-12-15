@@ -22,6 +22,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.AfterCommit;
 import com.faster.backend.util.BusinessDay;
 
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ public class LedgerService {
     private final SimpMessagingTemplate messagingTemplate;
     private final PricingService pricingService;
     private final OrderRepository orderRepository;
+    private final LocationService locationService;
 
     // Self-injected proxy reference. recordDailyMerchantCommissions()
     // below calls recordMerchantDailyCommission() in a loop — calling
@@ -144,6 +146,7 @@ public class LedgerService {
         // ─── Update driver debt in users table ────────
         driver.setDebtAmount(newDebt);
         userRepository.save(driver);
+        syncDebt(driver.getId(), newDebt);
 
         // ─── Notify driver of commission recorded ─────
         // No blocking — just informational notification
@@ -250,6 +253,7 @@ public class LedgerService {
             driver.setIsBlocked(false);
         }
         userRepository.save(driver);
+        syncDebt(driverId, newBalance);
 
         // ─── Notify driver of the payment ─────────────
         messagingTemplate.convertAndSend(
@@ -386,9 +390,11 @@ public class LedgerService {
             return null; // Nothing to charge
         }
 
-        // Commission — rate now lives on PricingService (see
-        // recordDriverCommission's identical comment above).
-        BigDecimal commission = pricingService.calculateMerchantCommission(dailySales);
+        // Rounded per order, the same way a refund of one order is, so a
+        // refund always gives back exactly what was charged for it.
+        BigDecimal commission = orders.stream()
+                .map(order -> pricingService.calculateMerchantCommission(order.getTotalPrice()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         String ratePercent = formatRatePercent(pricingService.getMerchantCommissionRate());
 
         // Get current merchant ledger balance
@@ -464,13 +470,15 @@ public class LedgerService {
         saveRefund(driver, order, amount, newDebt);
         driver.setDebtAmount(newDebt);
         userRepository.save(driver);
+        syncDebt(driver.getId(), newDebt);
 
-        messagingTemplate.convertAndSend(
-                "/topic/driver/" + driver.getId(),
+        Long driverId = driver.getId();
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(
+                "/topic/driver/" + driverId,
                 Map.of("type", "COMMISSION_RECORDED",
                         "message", "Commission $" + amount
                                 + " refunded for order " + order.getTrackingCode(),
-                        "totalDebt", newDebt));
+                        "totalDebt", newDebt)));
     }
 
     private void refundMerchant(Order order) {
@@ -645,5 +653,10 @@ public class LedgerService {
         return rate.multiply(new BigDecimal("100"))
                 .stripTrailingZeros()
                 .toPlainString() + "%";
+    }
+
+    // Matching filters drivers by debt from Redis, without the database.
+    private void syncDebt(Long driverId, BigDecimal debt) {
+        AfterCommit.run(() -> locationService.updateDebt(driverId, debt));
     }
 }

@@ -46,6 +46,9 @@ import com.faster.backend.repository.UserRepository;
 @ExtendWith(MockitoExtension.class)
 class OrderServiceLocationFlagTest {
 
+    private final com.faster.backend.service.DispatchService dispatchService =
+            org.mockito.Mockito.mock(com.faster.backend.service.DispatchService.class);
+
     @Mock
     private OrderRepository orderRepository;
 
@@ -96,7 +99,7 @@ class OrderServiceLocationFlagTest {
         orderService = new OrderService(
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
-                pricingService, pushNotificationService);
+                pricingService, pushNotificationService, dispatchService);
     }
 
     private Order existingOrder() {

@@ -33,11 +33,17 @@ alert() {
     user=$(grep -E '^MAIL_USERNAME=' "$ENV_FILE" | cut -d= -f2- | tr -d '"\r')
     pass=$(grep -E '^MAIL_PASSWORD=' "$ENV_FILE" | cut -d= -f2- | tr -d '"\r')
     [ -n "$user" ] && [ -n "$pass" ] || { log "No mailbox configured, alert not sent"; return; }
+    # The password goes in a private file, not on the command line, where
+    # any process on the server could read it.
+    local netrc
+    netrc=$(umask 077; mktemp)
+    printf 'machine smtp.zoho.com login %s password %s\n' "$user" "$pass" > "$netrc"
     printf 'From: Faster server <%s>\r\nTo: %s\r\nSubject: Faster backup FAILED\r\n\r\nThe off-site backup failed on %s:\r\n\r\n%s\r\n\r\nSee /opt/faster-app/backups/offsite.log on the server.\r\n' \
         "$user" "$ALERT_TO" "$(date '+%Y-%m-%d %H:%M')" "$1" |
         curl -s --max-time 30 --ssl-reqd "smtps://smtp.zoho.com:465" \
-            --user "$user:$pass" --mail-from "$user" --mail-rcpt "$ALERT_TO" -T - \
+            --netrc-file "$netrc" --mail-from "$user" --mail-rcpt "$ALERT_TO" -T - \
         && log "Alert emailed to $ALERT_TO" || log "Could not email the alert"
+    rm -f "$netrc"
 }
 
 fail() {

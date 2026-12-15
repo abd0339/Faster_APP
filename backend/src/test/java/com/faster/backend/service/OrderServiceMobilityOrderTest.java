@@ -39,6 +39,9 @@ import com.faster.backend.repository.UserRepository;
 @ExtendWith(MockitoExtension.class)
 class OrderServiceMobilityOrderTest {
 
+    private final com.faster.backend.service.DispatchService dispatchService =
+            org.mockito.Mockito.mock(com.faster.backend.service.DispatchService.class);
+
     @Mock
     private OrderRepository orderRepository;
 
@@ -73,7 +76,7 @@ class OrderServiceMobilityOrderTest {
         orderService = new OrderService(
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
-                pricingService, pushNotificationService);
+                pricingService, pushNotificationService, dispatchService);
 
         when(userRepository.findById(CUSTOMER_ID))
                 .thenReturn(Optional.of(User.builder().id(CUSTOMER_ID).build()));
@@ -109,30 +112,19 @@ class OrderServiceMobilityOrderTest {
     }
 
     @Test
-    void createMobilityOrder_offersTheRideOnlyToMatchingVehicles() {
-        when(locationService.findNearestPeopleDrivers(
-                anyDouble(), anyDouble(), anyDouble(), anyInt()))
-                .thenReturn(List.of(11L, 12L, 13L, 14L));
-        when(userRepository.findAllById(List.of(11L, 12L, 13L, 14L))).thenReturn(List.of(
-                User.builder().id(14L).vehicleType("VAN").build(),
-                User.builder().id(13L).build(),
-                User.builder().id(12L).vehicleType("CAR").build(),
-                User.builder().id(11L).vehicleType("MOTO").build()));
-
+    void createMobilityOrder_isOfferedToDriversWithTheRightVehicle() {
         Order saved = orderService.createMobilityOrder(
                 CUSTOMER_ID, RideVehicle.CAR, 33.5, 36.3, "pickup",
                 33.6, 36.4, "dropoff", null, "notes");
 
         assertEquals(RideVehicle.CAR, saved.getRideVehicle());
-        ArgumentCaptor<Map<String, String>> data = ArgumentCaptor.captor();
-        verify(pushNotificationService).sendUrgentToUsers(
-                eq(List.of(12L, 14L)), eq("New ride request"), any(), data.capture(), any());
-        assertEquals("new_order", data.getValue().get("type"));
-        assertEquals("1", data.getValue().get("orderId"));
-        assertEquals("5.00", data.getValue().get("grandTotal"));
-        verify(messagingTemplate).convertAndSend(eq("/topic/driver/12"), any(Object.class));
-        verify(messagingTemplate).convertAndSend(eq("/topic/driver/14"), any(Object.class));
-        verify(messagingTemplate, never()).convertAndSend(eq("/topic/driver/11"), any(Object.class));
-        verify(messagingTemplate, never()).convertAndSend(eq("/topic/driver/13"), any(Object.class));
+        ArgumentCaptor<com.faster.backend.service.DispatchService.Offer> offer =
+                ArgumentCaptor.captor();
+        verify(dispatchService).start(offer.capture());
+        assertEquals(RideVehicle.CAR, offer.getValue().vehicle());
+        assertEquals(LocationService.Pool.PEOPLE, offer.getValue().pool());
+        assertEquals("New ride request", offer.getValue().pushTitle());
+        assertEquals("NEW_ORDER", offer.getValue().message().get("type"));
+        assertEquals(33.5, offer.getValue().lat());
     }
 }

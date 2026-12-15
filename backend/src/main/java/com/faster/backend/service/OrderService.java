@@ -10,13 +10,12 @@ import com.faster.backend.exception.ForbiddenException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -44,6 +43,7 @@ public class OrderService {
         private final CommunicationService communicationService;
         private final PricingService pricingService;
         private final PushNotificationService pushNotificationService;
+        private final DispatchService dispatchService;
 
         // This exact call was copy-pasted at all 4 order-creation call
         // sites plus both delivery-fee-recalculation call sites (6
@@ -98,15 +98,6 @@ public class OrderService {
         // customer can cancel (and only while no driver has accepted —
         // see cancelOrderByCustomer below for why that rule never flips).
         private static final int CANCEL_WINDOW_MINUTES = 10;
-        private static final double SEARCH_RADIUS_KM = 5.0;
-
-        // Rides are offered to the nearest drivers with the right vehicle,
-        // so the search has to look past nearer drivers with another one.
-        private static final int RIDE_CANDIDATE_LIMIT = 100;
-        private static final int RIDE_OFFER_LIMIT = 10;
-
-        // An offer that arrives later than this is probably taken.
-        private static final Duration ORDER_OFFER_EXPIRY = Duration.ofMinutes(10);
         private static final Duration STORE_ALERT_EXPIRY = Duration.ofHours(1);
 
         // ─────────────────────────────────────────────────
@@ -445,6 +436,7 @@ public class OrderService {
                 Order saved = order;
 
                 releaseReservations(saved);
+                afterCommit(() -> dispatchService.stop(orderId));
 
                 broadcast(
                                 "/topic/order/" + saved.getId(),
@@ -804,6 +796,8 @@ public class OrderService {
                 Order saved = orderRepository.findById(orderId)
                                 .orElseThrow(() -> new NotFoundException("Order not found"));
 
+                afterCommit(() -> dispatchService.taken(orderId, driverId));
+
                 if (saved.getMerchant() != null) {
                         broadcast(
                                         "/topic/merchant/" +
@@ -906,9 +900,14 @@ public class OrderService {
                 order.setStatus(newStatus);
                 Order saved = orderRepository.save(order);
 
+                if (newStatus == Order.OrderStatus.DELIVERED
+                                || newStatus == Order.OrderStatus.CANCELLED) {
+                        releaseDriver(saved);
+                }
                 if (newStatus == Order.OrderStatus.DELIVERED) {
                         ledgerService.recordDriverCommission(saved);
                 } else if (newStatus == Order.OrderStatus.CANCELLED) {
+                        afterCommit(() -> dispatchService.stop(orderId));
                         // A merchant/driver-initiated cancellation through this
                         // endpoint decremented stock at creation the same as a
                         // customer-initiated one (cancelOrderByCustomer) — give
@@ -1024,6 +1023,7 @@ public class OrderService {
                 order.setDisputeReason(reason);
                 order.setUpdatedAt(now);
                 Order saved = order;
+                releaseDriver(saved);
 
                 // FIX: this used to only reach the merchant (if any) and the
                 // admin dispute queue — for a MOBILITY order (no merchant at
@@ -1132,24 +1132,18 @@ public class OrderService {
 
                 String pushBody = "Order " + saved.getTrackingCode()
                                 + " — the dispute has been resolved as " + resolution + ".";
+                Map<String, String> pushData = Map.of("type", "order_status",
+                                "orderId", String.valueOf(orderId),
+                                "trackingCode", saved.getTrackingCode());
+                List<Long> told = new java.util.ArrayList<>();
                 if (saved.getCustomer() != null) {
-                        pushNotificationService.sendToUser(
-                                        saved.getCustomer().getId(),
-                                        "Dispute Resolved",
-                                        pushBody,
-                                        Map.of("type", "order_status",
-                                                        "orderId", String.valueOf(orderId),
-                                                        "trackingCode", saved.getTrackingCode()));
+                        told.add(saved.getCustomer().getId());
                 }
                 if (saved.getDriver() != null) {
-                        pushNotificationService.sendToUser(
-                                        saved.getDriver().getId(),
-                                        "Dispute Resolved",
-                                        pushBody,
-                                        Map.of("type", "order_status",
-                                                        "orderId", String.valueOf(orderId),
-                                                        "trackingCode", saved.getTrackingCode()));
+                        told.add(saved.getDriver().getId());
                 }
+                afterCommit(() -> told.forEach(userId -> pushNotificationService.sendToUser(
+                                userId, "Dispute Resolved", pushBody, pushData)));
 
                 log.info("⚖️ Dispute resolved for order {} -> {}",
                                 saved.getTrackingCode(), resolution);
@@ -1404,69 +1398,28 @@ public class OrderService {
         // ─────────────────────────────────────────────────
         // PRIVATE HELPERS
         // ─────────────────────────────────────────────────
+        // Offered in waves by DispatchService once the order is saved.
         private void notifyNearestDrivers(
                         Order order,
                         Double pickupLat,
                         Double pickupLng,
                         Order.OrderType orderType) {
 
-                if (pickupLat == null || pickupLng == null)
+                if (pickupLat == null || pickupLng == null || order.getId() == null)
                         return;
 
-                List<Long> nearbyDrivers;
-
-                if (orderType == Order.OrderType.MOBILITY) {
-                        nearbyDrivers = findRideDrivers(
-                                        order.getRideVehicle(), pickupLat, pickupLng);
-                } else {
-                        nearbyDrivers = locationService
-                                        .findNearestPackageDrivers(
-                                                        pickupLat, pickupLng,
-                                                        SEARCH_RADIUS_KM);
-                }
-
-                nearbyDrivers.forEach(driverId -> broadcast(
-                                "/topic/driver/" + driverId,
-                                buildOrderNotification(order)));
-
-                // Reaches drivers whose app is closed or phone is locked.
-                if (!nearbyDrivers.isEmpty()) {
-                        Map<String, String> data = new java.util.HashMap<>();
-                        buildOrderNotification(order).forEach(
-                                        (key, value) -> data.put(key, String.valueOf(value)));
-                        data.put("type", "new_order");
-                        List<Long> offeredTo = nearbyDrivers;
-                        afterCommit(() -> pushNotificationService.sendUrgentToUsers(
-                                        offeredTo,
-                                        orderType == Order.OrderType.MOBILITY
-                                                        ? "New ride request"
-                                                        : "New delivery order",
-                                        "Pickup: " + (data.get("pickupAddress").isBlank()
-                                                        ? "see order"
-                                                        : data.get("pickupAddress"))
-                                                        + ". Your fee: $" + order.getDeliveryFee(),
-                                        data, ORDER_OFFER_EXPIRY));
-                }
-
-                log.info("📡 Pinged {} drivers for {}",
-                                nearbyDrivers.size(), order.getTrackingCode());
-        }
-
-        private List<Long> findRideDrivers(
-                        RideVehicle vehicle, Double pickupLat, Double pickupLng) {
-
-                List<Long> nearest = locationService.findNearestPeopleDrivers(
-                                pickupLat, pickupLng, SEARCH_RADIUS_KM,
-                                RIDE_CANDIDATE_LIMIT);
-
-                if (vehicle != null && !nearest.isEmpty()) {
-                        Set<Long> matching = userRepository.findAllById(nearest).stream()
-                                        .filter(d -> vehicle.isServedBy(d.getVehicleType()))
-                                        .map(User::getId)
-                                        .collect(Collectors.toSet());
-                        nearest = nearest.stream().filter(matching::contains).toList();
-                }
-                return nearest.stream().limit(RIDE_OFFER_LIMIT).toList();
+                boolean ride = orderType == Order.OrderType.MOBILITY;
+                Map<String, Object> message = buildOrderNotification(order);
+                String pickup = message.get("pickupAddress").toString();
+                DispatchService.Offer offer = new DispatchService.Offer(
+                                order.getId(),
+                                ride ? LocationService.Pool.PEOPLE : LocationService.Pool.PACKAGE,
+                                ride ? order.getRideVehicle() : null,
+                                pickupLat, pickupLng, message,
+                                ride ? "New ride request" : "New delivery order",
+                                "Pickup: " + (pickup.isBlank() ? "see order" : pickup)
+                                                + ". Your fee: $" + order.getDeliveryFee());
+                afterCommit(() -> dispatchService.start(offer));
         }
 
         // The code is all that protects the public tracking page, which shows
@@ -1508,23 +1461,24 @@ public class OrderService {
                 return update;
         }
 
+        // Every new order goes through here, so a missing value must not
+        // stop it (Map.of refuses nulls): it is sent as empty instead.
         private Map<String, Object> buildOrderNotification(Order order) {
-                return Map.of(
-                                "type", "NEW_ORDER",
-                                "orderId", order.getId(),
-                                "trackingCode", order.getTrackingCode(),
-                                "totalPrice", order.getTotalPrice(),
-                                "grandTotal", order.getGrandTotal(),
-                                "deliveryFee", order.getDeliveryFee(),
-                                "commissionIfAccepted", order.getCommissionAmount(),
-                                "pickupAddress",
-                                order.getPickupAddress() != null
-                                                ? order.getPickupAddress()
-                                                : "",
-                                "deliveryAddress",
-                                order.getDeliveryAddress() != null
-                                                ? order.getDeliveryAddress()
-                                                : "");
+                Map<String, Object> message = new java.util.LinkedHashMap<>();
+                message.put("type", "NEW_ORDER");
+                message.put("orderId", orEmpty(order.getId()));
+                message.put("trackingCode", orEmpty(order.getTrackingCode()));
+                message.put("totalPrice", orEmpty(order.getTotalPrice()));
+                message.put("grandTotal", orEmpty(order.getGrandTotal()));
+                message.put("deliveryFee", orEmpty(order.getDeliveryFee()));
+                message.put("commissionIfAccepted", orEmpty(order.getCommissionAmount()));
+                message.put("pickupAddress", orEmpty(order.getPickupAddress()));
+                message.put("deliveryAddress", orEmpty(order.getDeliveryAddress()));
+                return message;
+        }
+
+        private static Object orEmpty(Object value) {
+                return value != null ? value : "";
         }
 
         // The customer is waiting and a driver may be on the way, so neither
@@ -1591,24 +1545,16 @@ public class OrderService {
                 afterCommit(() -> messagingTemplate.convertAndSend(destination, payload));
         }
 
-        private void afterCommit(Runnable action) {
-                if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-                        action.run();
-                        return;
+        private static void afterCommit(Runnable action) {
+                AfterCommit.run(action);
+        }
+
+        // The driver can take new orders again.
+        private void releaseDriver(Order order) {
+                if (order.getDriver() != null) {
+                        Long driverId = order.getDriver().getId();
+                        afterCommit(() -> locationService.clearBusy(driverId));
                 }
-                TransactionSynchronizationManager.registerSynchronization(
-                                new TransactionSynchronization() {
-                                        @Override
-                                        public void afterCommit() {
-                                                try {
-                                                        action.run();
-                                                } catch (RuntimeException e) {
-                                                        // The change itself is saved.
-                                                        log.error("Could not send a live update: {}",
-                                                                        e.getMessage());
-                                                }
-                                        }
-                                });
         }
 
         // Gives back what a cancelled order was holding.

@@ -56,6 +56,8 @@ class AuthServicePasswordResetTest {
     private EmailService emailService;
     @Mock
     private EmailVerificationService emailVerificationService;
+    @Mock
+    private com.faster.backend.security.LiveSessions liveSessions;
 
     private AuthService authService;
     private static final String EMAIL = "rana@example.test";
@@ -67,7 +69,7 @@ class AuthServicePasswordResetTest {
     void setUp() {
         authService = new AuthService(userRepository, otpRepository, passwordEncoder,
                 jwtUtil, communicationService, otpRateLimitService,
-                emailService, emailVerificationService);
+                emailService, emailVerificationService, liveSessions);
         lenient().when(userRepository.findByPhone(PHONE)).thenReturn(Optional.of(user));
         lenient().when(passwordEncoder.encode("New-Pass-1")).thenReturn("hashed");
     }
@@ -250,5 +252,12 @@ class AuthServicePasswordResetTest {
 
         assertThrows(BusinessException.class, () -> authService.register(request));
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void aNewPasswordEndsOpenLiveConnections() {
+        activeCode(1);
+        authService.resetPassword(PHONE, "123456", "New-Pass-1");
+        verify(liveSessions).closeAll(EMAIL);
     }
 }

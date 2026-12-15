@@ -10,6 +10,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OtpVerificationRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.security.JwtUtil;
+import com.faster.backend.security.LiveSessions;
 import com.faster.backend.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,6 +45,7 @@ public class AuthService {
     private final OtpRateLimitService otpRateLimitService;
     private final EmailService emailService;
     private final EmailVerificationService emailVerificationService;
+    private final LiveSessions liveSessions;
 
     // ─────────────────────────────────────────────────
     // REGISTER
@@ -210,6 +212,8 @@ public class AuthService {
         consumeCode(user, code, channel);
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setPasswordChangedAt(LocalDateTime.now());
+        String signedIn = user.getEmail();
+        AfterCommit.run(() -> liveSessions.closeAll(signedIn));
         log.info("🔑 Password reset for user {}", user.getId());
         if (Boolean.TRUE.equals(user.getIsEmailVerified())) {
             String to = user.getEmail();

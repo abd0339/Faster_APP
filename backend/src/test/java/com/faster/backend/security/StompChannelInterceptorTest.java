@@ -50,6 +50,8 @@ import com.faster.backend.repository.UserRepository;
 @ExtendWith(MockitoExtension.class)
 class StompChannelInterceptorTest {
 
+    private final LiveSessions liveSessions = org.mockito.Mockito.mock(LiveSessions.class);
+
     @Mock
     private JwtAuthenticationSupport jwtAuthenticationSupport;
 
@@ -75,7 +77,7 @@ class StompChannelInterceptorTest {
         // up, since authorizeSubscribe now resolves through it instead
         // of calling userRepository directly.
         interceptor = new StompChannelInterceptor(
-                jwtAuthenticationSupport,
+                jwtAuthenticationSupport, liveSessions,
                 new AuthenticatedUserResolver(userRepository),
                 orderRepository);
     }
@@ -286,5 +288,42 @@ class StompChannelInterceptorTest {
     void unauthenticatedClientCannotSendAnything() {
         assertThrows(IllegalArgumentException.class,
                 () -> send("/app/driver.location", null));
+    }
+
+    @Test
+    void aConnectionWhosePasswordChangedIsClosedOnItsNextStep() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/topic/exchange-rate");
+        accessor.setSessionId("s1");
+        accessor.setUser(principal(CUSTOMER_EMAIL));
+        java.util.Map<String, Object> attributes = new java.util.HashMap<>();
+        attributes.put("faster.token", "old-token");
+        attributes.put("faster.checkedAt", 0L);
+        accessor.setSessionAttributes(attributes);
+        accessor.setLeaveMutable(true);
+        org.mockito.Mockito.when(jwtAuthenticationSupport.authenticate("old-token"))
+                .thenThrow(new JwtAuthenticationSupport.AuthRejected("Password changed", false));
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> interceptor.preSend(MessageBuilder.createMessage(new byte[0],
+                        accessor.getMessageHeaders()), mock(MessageChannel.class)));
+        org.mockito.Mockito.verify(liveSessions).close("s1");
+    }
+
+    @Test
+    void aRecentlyCheckedConnectionIsNotCheckedAgain() {
+        stubUser(CUSTOMER_EMAIL, User.Role.CUSTOMER, 1L);
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/topic/exchange-rate");
+        accessor.setUser(principal(CUSTOMER_EMAIL));
+        java.util.Map<String, Object> attributes = new java.util.HashMap<>();
+        attributes.put("faster.token", "token");
+        attributes.put("faster.checkedAt", System.currentTimeMillis());
+        accessor.setSessionAttributes(attributes);
+        accessor.setLeaveMutable(true);
+
+        assertDoesNotThrow(() -> interceptor.preSend(MessageBuilder.createMessage(new byte[0],
+                accessor.getMessageHeaders()), mock(MessageChannel.class)));
+        org.mockito.Mockito.verifyNoInteractions(jwtAuthenticationSupport);
     }
 }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -58,7 +59,7 @@ class DriverServiceLocationTest {
         when(userRepository.findById(5L)).thenReturn(Optional.of(onlineDriver().build()));
 
         assertTrue(driverService.recordLocation(5L, 33.9, 35.5));
-        verify(locationService).driverOnline(5L, 33.9, 35.5, "HYBRID");
+        verify(locationService).driverOnline(eq(5L), eq(33.9), eq(35.5), eq("HYBRID"), any(), any());
     }
 
     @Test
@@ -72,7 +73,7 @@ class DriverServiceLocationTest {
             assertFalse(driverService.recordLocation(5L, 33.9, 35.5));
         }
         verify(locationService, never())
-                .driverOnline(anyLong(), anyDouble(), anyDouble(), any());
+                .driverOnline(anyLong(), anyDouble(), anyDouble(), any(), any(), any());
     }
 
     @Test

@@ -160,6 +160,13 @@ class _CustomerOrderTrackingScreenState
       widget.orderId,
       (data) {
         if (!mounted) return;
+        if (data['type'] == 'NO_DRIVERS_AVAILABLE') {
+          AppToast.info(
+              context,
+              data['message'] as String? ??
+                  'No driver has accepted yet. Your order stays open.');
+          return;
+        }
         final status = data['status'] as String?;
         if (status != null) {
           setState(() => _currentStatus = status);

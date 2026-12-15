@@ -118,7 +118,12 @@ class PushNotificationService {
       // Last, because on iOS it can take a while: Firebase has no token
       // until Apple has issued one, and asking earlier throws.
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-        await waitForApnsToken(messaging.getAPNSToken);
+        if (!await waitForApnsToken(messaging.getAPNSToken)) {
+          // Apple is slow (weak network): try again later instead of
+          // leaving this phone without notifications until the next login.
+          _retryRegistration(messaging, session);
+          return;
+        }
       }
       final token = await messaging.getToken();
       // Signed out, or signed in as someone else, while waiting.
@@ -157,6 +162,34 @@ class PushNotificationService {
     } catch (e) {
       debugPrint('⚠️ onForegroundMessage callback failed: $e');
     }
+  }
+
+  /// Later attempts for a phone whose Apple token was late.
+  static const List<Duration> retryDelays = [
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+    Duration(minutes: 10),
+  ];
+
+  void _retryRegistration(FirebaseMessaging messaging, int session,
+      [int attempt = 0]) {
+    if (attempt >= retryDelays.length) return;
+    Future<void>.delayed(retryDelays[attempt], () async {
+      if (session != _session) return; // Signed out meanwhile.
+      try {
+        if (await messaging.getAPNSToken() == null) {
+          _retryRegistration(messaging, session, attempt + 1);
+          return;
+        }
+        final token = await messaging.getToken();
+        if (token != null && session == _session) {
+          await _registerToken(token);
+        }
+      } catch (e) {
+        debugPrint('⚠️ Push registration retry failed: $e');
+        _retryRegistration(messaging, session, attempt + 1);
+      }
+    });
   }
 
   Future<void> _registerToken(String token) async {

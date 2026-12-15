@@ -174,4 +174,10 @@ public class User {
     APPROVED,    // Admin approved → can go online
     REJECTED     // Admin rejected → needs to resubmit
     }
+
+    /** The vehicles drivers can register: rides are matched by these. */
+    public static boolean isKnownVehicle(String vehicleType) {
+        return vehicleType != null && java.util.Set.of("MOTO", "CAR", "TOKTOK", "VAN")
+                .contains(vehicleType.trim().toUpperCase());
+    }
 }

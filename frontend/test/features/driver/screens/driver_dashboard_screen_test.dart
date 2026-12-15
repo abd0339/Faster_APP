@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
 import 'package:faster_app/core/services/driver_offers.dart';
+import 'package:faster_app/core/services/websocket_service.dart';
 import 'package:faster_app/features/driver/screens/driver_dashboard_screen.dart';
 import 'package:faster_app/shared/widgets/app_empty_state.dart';
 import 'package:faster_app/shared/widgets/app_error_state.dart';
@@ -33,8 +34,15 @@ class _OrdersRouting {
   int locationUpdates = 0;
   int onlineRequests = 0;
   final List<String> accepted = [];
+  // What GET driver status answers; '{}' leaves the screen without an id.
+  String statusBody = '{}';
 
   Future<HttpClientRequest> route(Uri url) {
+    if (url.path == ApiConstants.driverStatus) {
+      return Future.value(
+        FakeHttpClientRequest(FakeHttpClientResponse(statusBody)),
+      );
+    }
     if (url.path == ApiConstants.driverOrders) {
       if (ordersResponder != null) return ordersResponder!(url);
       return Future.value(
@@ -411,6 +419,40 @@ void main() {
       'pickupAddress': 'Hamra',
       'deliveryAddress': 'Downtown',
     };
+
+    testWidgets('disappears when another driver takes it', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      // A known driver, so the screen listens to its live messages.
+      routing.statusBody = '{"driverId": 3, "isOnline": true, "mode": "PACKAGE"}';
+      addTearDown(() => routing.statusBody = '{}');
+
+      await tester.pumpWidget(_buildApp());
+      await settle(tester);
+      DriverOffers.instance.pending.value = offer;
+      await settle(tester);
+      expect(find.text('Accept Order'), findsOneWidget);
+
+      // Another order's news changes nothing.
+      WebSocketService.instance.debugDeliver('/topic/driver/',
+          {'type': 'ORDER_TAKEN', 'orderId': 7, 'message': 'Taken'});
+      await settle(tester);
+      expect(find.text('Accept Order'), findsOneWidget);
+
+      WebSocketService.instance.debugDeliver('/topic/driver/', {
+        'type': 'ORDER_TAKEN',
+        'orderId': 42,
+        'message': 'Another driver took this order.'
+      });
+      await settle(tester);
+      expect(find.text('Accept Order'), findsNothing);
+      expect(find.text('Another driver took this order.'), findsOneWidget);
+      expect(routing.accepted, isEmpty);
+
+      AppToast.debugReset();
+      await tester.pump(AppToast.displayDuration);
+    });
 
     for (final appWasClosed in [true, false]) {
       testWidgets(

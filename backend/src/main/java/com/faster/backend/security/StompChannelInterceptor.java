@@ -15,6 +15,8 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
+import java.util.Map;
+
 /**
  * STOMP channel interceptor — authenticates the session on connect and
  * authorizes every subscription by destination.
@@ -48,6 +50,7 @@ public class StompChannelInterceptor implements ChannelInterceptor {
     // for why this used to be two independently-drifting copies of the
     // same blacklist/validity/blocked checks.
     private final JwtAuthenticationSupport jwtAuthenticationSupport;
+    private final LiveSessions liveSessions;
     private final AuthenticatedUserResolver authenticatedUserResolver;
     private final OrderRepository orderRepository;
 
@@ -83,6 +86,7 @@ public class StompChannelInterceptor implements ChannelInterceptor {
     // subscriber, so without this anyone could forge order or account
     // messages. Clients may only call @MessageMapping handlers (/app).
     private void authorizeSend(StompHeaderAccessor accessor) {
+        recheck(accessor);
         String destination = accessor.getDestination();
         if (accessor.getUser() == null
                 || destination == null
@@ -112,6 +116,12 @@ public class StompChannelInterceptor implements ChannelInterceptor {
                 throw new IllegalArgumentException("Invalid or missing WS token");
             }
             accessor.setUser(auth);
+            Map<String, Object> attributes = accessor.getSessionAttributes();
+            if (attributes != null) {
+                attributes.put(TOKEN, token);
+                attributes.put(CHECKED_AT, System.currentTimeMillis());
+            }
+            liveSessions.bind(accessor.getSessionId(), auth.getName());
         } catch (JwtAuthenticationSupport.AuthRejected e) {
             throw new IllegalArgumentException(e.getMessage());
         }
@@ -123,6 +133,7 @@ public class StompChannelInterceptor implements ChannelInterceptor {
     // the caller's current id/role (subscriptions are low-frequency —
     // once per topic per connection — so this costs nothing meaningful).
     private void authorizeSubscribe(StompHeaderAccessor accessor) {
+        recheck(accessor);
         String destination = accessor.getDestination();
         var principal = accessor.getUser();
 
@@ -230,5 +241,36 @@ public class StompChannelInterceptor implements ChannelInterceptor {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    private static final String TOKEN = "faster.token";
+    private static final String CHECKED_AT = "faster.checkedAt";
+    private static final long RECHECK_MILLIS = 30_000;
+
+    // A connection signs in once, but the password can change or the
+    // account be closed while it stays open. The same checks as a new
+    // sign-in are repeated at most every 30 s, on what the connection does
+    // (subscribing, sending GPS); a connection that fails them is closed.
+    private void recheck(StompHeaderAccessor accessor) {
+        Map<String, Object> attributes = accessor.getSessionAttributes();
+        if (attributes == null || !(attributes.get(TOKEN) instanceof String token)) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (attributes.get(CHECKED_AT) instanceof Long checked
+                && now - checked < RECHECK_MILLIS) {
+            return;
+        }
+        boolean valid;
+        try {
+            valid = jwtAuthenticationSupport.authenticate(token) != null;
+        } catch (JwtAuthenticationSupport.AuthRejected e) {
+            valid = false;
+        }
+        if (!valid) {
+            liveSessions.close(accessor.getSessionId());
+            throw new IllegalArgumentException("This session has ended. Please sign in again.");
+        }
+        attributes.put(CHECKED_AT, now);
     }
 }

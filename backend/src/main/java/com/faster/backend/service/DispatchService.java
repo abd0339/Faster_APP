@@ -1,0 +1,184 @@
+package com.faster.backend.service;
+
+import com.faster.backend.config.DispatchProperties;
+import com.faster.backend.entity.RideVehicle;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Offers a new order to nearby drivers in timed waves (by default 3 km to 5
+ * drivers, then 8 km to 5 more, then 15 km to 8 more), then tells the
+ * customer if nobody has taken it.
+ *
+ * <p>Matching reads Redis only (see {@link LocationService#findCandidates}):
+ * no database query between the order being saved and the offers going out.
+ * Waves are scheduled on a TaskScheduler, never by sleeping a thread.
+ *
+ * <p>Who wins is still decided by the database: OrderRepository.assignDriver
+ * moves the order out of PENDING with a conditional UPDATE, so of several
+ * drivers accepting at the same moment exactly one succeeds. This service
+ * then tells the others the order is taken.
+ *
+ * <p>Thread safety: waves for different orders run in parallel on the
+ * scheduler. Per order, state lives in Redis (atomic commands), so a wave and
+ * an accept racing each other at worst send one extra offer, which the
+ * database then refuses.
+ */
+@Slf4j
+@Service
+public class DispatchService {
+
+    static final String ACTIVE_PREFIX = "dispatch:active:";
+    static final String NOTIFIED_PREFIX = "dispatch:notified:";
+    private static final Duration STATE_TTL = Duration.ofHours(2);
+
+    /** One order to place, with everything the waves need already worked out. */
+    public record Offer(
+            long orderId,
+            LocationService.Pool pool,
+            RideVehicle vehicle,
+            double lat,
+            double lng,
+            Map<String, Object> message,
+            String pushTitle,
+            String pushBody) {
+    }
+
+    private final LocationService locationService;
+    private final StringRedisTemplate redis;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final PushNotificationService pushNotificationService;
+    private final TaskScheduler scheduler;
+    private final DispatchProperties properties;
+
+    public DispatchService(LocationService locationService, StringRedisTemplate redis,
+            SimpMessagingTemplate messagingTemplate,
+            PushNotificationService pushNotificationService,
+            @Qualifier("dispatchScheduler") TaskScheduler scheduler,
+            DispatchProperties properties) {
+        this.locationService = locationService;
+        this.redis = redis;
+        this.messagingTemplate = messagingTemplate;
+        this.pushNotificationService = pushNotificationService;
+        this.scheduler = scheduler;
+        this.properties = properties;
+    }
+
+    /** Starts the waves. Call after the order has been committed. */
+    public void start(Offer offer) {
+        redis.opsForValue().set(ACTIVE_PREFIX + offer.orderId(), "1", STATE_TTL);
+        Instant started = Instant.now();
+        List<DispatchProperties.Wave> waves = properties.getWaves();
+        for (int i = 0; i < waves.size(); i++) {
+            DispatchProperties.Wave wave = waves.get(i);
+            scheduler.schedule(() -> runWave(offer, wave),
+                    started.plusSeconds(wave.getAtSeconds()));
+        }
+        scheduler.schedule(() -> giveUp(offer),
+                started.plusSeconds(properties.getGiveUpAfterSeconds()));
+    }
+
+    /** A driver won the order: the others are told it is gone. */
+    public void taken(long orderId, long driverId) {
+        locationService.markBusy(driverId, orderId);
+        withdraw(orderId, driverId, "ORDER_TAKEN", "Another driver took this order.");
+    }
+
+    /** The order was cancelled before anyone took it. */
+    public void stop(long orderId) {
+        withdraw(orderId, null, "OFFER_WITHDRAWN", "This order is no longer available.");
+    }
+
+    // ─── One wave ─────────────────────────────────────
+    void runWave(Offer offer, DispatchProperties.Wave wave) {
+        try {
+            if (!isActive(offer.orderId())) {
+                return;
+            }
+            Set<String> alreadyOffered = redis.opsForSet()
+                    .members(NOTIFIED_PREFIX + offer.orderId());
+            List<Long> chosen = locationService
+                    .findCandidates(offer.pool(), offer.lat(), offer.lng(),
+                            wave.getRadiusKm(), properties.getCandidateLimit())
+                    .stream()
+                    .filter(c -> alreadyOffered == null
+                            || !alreadyOffered.contains(Long.toString(c.driverId())))
+                    .filter(c -> c.debt().compareTo(properties.getMaxDriverDebt()) <= 0)
+                    .filter(c -> offer.vehicle() == null
+                            || offer.vehicle().isServedBy(c.vehicleType()))
+                    .limit(wave.getDrivers())
+                    .map(LocationService.Candidate::driverId)
+                    .toList();
+            if (chosen.isEmpty()) {
+                return;
+            }
+
+            String notifiedKey = NOTIFIED_PREFIX + offer.orderId();
+            redis.opsForSet().add(notifiedKey,
+                    chosen.stream().map(String::valueOf).toArray(String[]::new));
+            redis.expire(notifiedKey, STATE_TTL);
+
+            chosen.forEach(driverId -> messagingTemplate.convertAndSend(
+                    "/topic/driver/" + driverId, offer.message()));
+            Map<String, String> data = new HashMap<>();
+            offer.message().forEach((key, value) -> data.put(key, String.valueOf(value)));
+            data.put("type", "new_order");
+            pushNotificationService.sendUrgentToUsers(chosen, offer.pushTitle(),
+                    offer.pushBody(), data,
+                    Duration.ofSeconds(properties.getOfferExpirySeconds()));
+            log.info("📡 Order {}: offered to {} driver(s) within {} km",
+                    offer.orderId(), chosen.size(), wave.getRadiusKm());
+        } catch (RuntimeException e) {
+            log.error("Dispatch wave failed for order {}: {}", offer.orderId(), e.getMessage());
+        }
+    }
+
+    // ─── Nobody took it in time ───────────────────────
+    // The order stays open: drivers who come online can still see and take
+    // it, and the customer can cancel it.
+    void giveUp(Offer offer) {
+        try {
+            if (Boolean.TRUE.equals(redis.delete(ACTIVE_PREFIX + offer.orderId()))) {
+                messagingTemplate.convertAndSend("/topic/order/" + offer.orderId(), Map.of(
+                        "type", "NO_DRIVERS_AVAILABLE",
+                        "orderId", offer.orderId(),
+                        "message", "No driver has accepted yet. Your order stays open"
+                                + " and drivers nearby can still take it."));
+                log.info("⌛ Order {}: no driver accepted in time", offer.orderId());
+            }
+        } catch (RuntimeException e) {
+            log.error("Dispatch give-up failed for order {}: {}", offer.orderId(), e.getMessage());
+        }
+    }
+
+    private void withdraw(long orderId, Long except, String type, String message) {
+        redis.delete(ACTIVE_PREFIX + orderId);
+        Set<String> offered = redis.opsForSet().members(NOTIFIED_PREFIX + orderId);
+        redis.delete(NOTIFIED_PREFIX + orderId);
+        if (offered == null) {
+            return;
+        }
+        for (String driverId : offered) {
+            if (except != null && driverId.equals(except.toString())) {
+                continue;
+            }
+            messagingTemplate.convertAndSend("/topic/driver/" + driverId,
+                    Map.of("type", type, "orderId", orderId, "message", message));
+        }
+    }
+
+    private boolean isActive(long orderId) {
+        return Boolean.TRUE.equals(redis.hasKey(ACTIVE_PREFIX + orderId));
+    }
+}

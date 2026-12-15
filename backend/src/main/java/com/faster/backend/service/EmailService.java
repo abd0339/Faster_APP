@@ -41,7 +41,7 @@ public class EmailService {
         return username != null && !username.isBlank();
     }
 
-    @Async("communicationExecutor")
+    @Async("emailExecutor")
     public void sendWelcome(String to, String name, String verifyUrl) {
         deliver(to, "Welcome to Faster - please verify your email",
                 "Welcome to Faster, " + name,
@@ -52,7 +52,7 @@ public class EmailService {
                 "If you did not create a Faster account, you can ignore this email.");
     }
 
-    @Async("communicationExecutor")
+    @Async("emailExecutor")
     public void sendVerifyLink(String to, String name, String verifyUrl) {
         deliver(to, "Verify your email for Faster",
                 "Hi " + name,
@@ -62,7 +62,7 @@ public class EmailService {
                 "If you did not ask for this, you can ignore this email.");
     }
 
-    @Async("communicationExecutor")
+    @Async("emailExecutor")
     public void sendPasswordResetCode(String to, String name, String code, int minutes) {
         deliver(to, "Your Faster password reset code: " + code,
                 "Hi " + name,
@@ -74,7 +74,7 @@ public class EmailService {
                         + "Your password stays the same.");
     }
 
-    @Async("communicationExecutor")
+    @Async("emailExecutor")
     public void sendPasswordChanged(String to, String name) {
         deliver(to, "Your Faster password was changed",
                 "Hi " + name,
@@ -84,7 +84,7 @@ public class EmailService {
                 "If this was not you, contact support@faster-app.org right away.");
     }
 
-    @Async("communicationExecutor")
+    @Async("emailExecutor")
     public void sendAccountDeleted(String to, String name) {
         deliver(to, "Your Faster account was deleted",
                 "Goodbye, " + name,

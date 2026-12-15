@@ -1,5 +1,6 @@
 package com.faster.backend.config;
 
+import com.faster.backend.security.LiveSessions;
 import com.faster.backend.security.StompChannelInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
@@ -34,6 +35,7 @@ import org.springframework.web.socket.config.annotation.*;
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final StompChannelInterceptor stompChannelInterceptor;
+    private final LiveSessions liveSessions;
 
     @org.springframework.beans.factory.annotation.Value(
             "${app.cors.allowed-origins:http://localhost:*}")
@@ -58,5 +60,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
         registration.interceptors(stompChannelInterceptor);
+    }
+
+    // Lets LiveSessions end a user's connections.
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(liveSessions::decorate);
     }
 }

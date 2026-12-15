@@ -99,7 +99,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   // The GPS stream only emits when the driver moves, but the server drops
   // a driver it has not heard from for a while. Re-sending the last
   // position keeps a parked driver available for orders.
-  static const Duration _locationHeartbeat = Duration(minutes: 2);
+  static const Duration _locationHeartbeat = Duration(seconds: 60);
   Timer? _heartbeatTimer;
   ({double lat, double lng})? _lastLocation;
   int? _driverId;
@@ -246,8 +246,14 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
       // unblocked (only ACCOUNT_REACTIVATED means that).
       _loadData();
     } else if (type == 'ORDER_CANCELLED') {
+      // Normal news, not an app failure.
       _loadData();
-      _showError(data['message'] as String? ?? 'Your order was cancelled.');
+      if (mounted) {
+        AppToast.warning(
+            context, data['message'] as String? ?? 'Your order was cancelled.');
+      }
+    } else if (type == 'ORDER_TAKEN' || type == 'OFFER_WITHDRAWN') {
+      _withdrawOffer(data);
     } else if (type == 'ORDER_UPDATE') {
       _loadData();
     }
@@ -273,6 +279,22 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
 
   static int? _offerOrderId(Map<String, dynamic> offer) =>
       int.tryParse('${offer['orderId']}');
+
+  // Another driver was faster, or the order was cancelled: the offer on
+  // screen for it disappears instead of failing when tapped.
+  void _withdrawOffer(Map<String, dynamic> data) {
+    final orderId = _offerOrderId(data);
+    final shown = _incomingOrder;
+    if (orderId == null || shown == null || _offerOrderId(shown) != orderId) {
+      return;
+    }
+    setState(() {
+      _showIncomingOrder = false;
+      _incomingOrder = null;
+    });
+    AppToast.info(
+        context, data['message'] as String? ?? 'This order is no longer available.');
+  }
 
   // ─── GPS STREAM ───────────────────────────────────
   void _startLocationStream() {

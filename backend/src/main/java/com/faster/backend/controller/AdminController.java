@@ -313,6 +313,13 @@ public class AdminController {
                         @PathVariable Long id) {
                 User driver = userRepository.findById(id)
                                 .orElseThrow(() -> new NotFoundException("Driver not found"));
+                // Rides are matched by vehicle: without one the driver would
+                // be approved but never offered a ride.
+                if (!User.isKnownVehicle(driver.getVehicleType())) {
+                        throw new BusinessException(
+                                        "This driver has not chosen a vehicle type yet. "
+                                                        + "Ask them to complete their profile first.");
+                }
                 driver.setVerificationStatus(
                                 User.DriverVerificationStatus.APPROVED);
                 userRepository.save(driver);
