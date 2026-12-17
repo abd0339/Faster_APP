@@ -190,6 +190,17 @@ public class Order {
         @Column(name = "cancel_reason")
         private String cancelReason;
 
+        // Taken off the customer's or the store's own list. The order stays.
+        @Builder.Default
+        @Column(name = "hidden_by_customer", nullable = false)
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        private Boolean hiddenByCustomer = false;
+
+        @Builder.Default
+        @Column(name = "hidden_by_merchant", nullable = false)
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        private Boolean hiddenByMerchant = false;
+
         // ─── Timestamps ──────────────────────────────────
         @Column(updatable = false)
         @JsonSerialize(using = UtcTimestampSerializer.class)

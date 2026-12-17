@@ -74,6 +74,7 @@ public interface OrderRepository
     // ─── All orders for a merchant ────────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.merchant.id = :merchantId " +
+           "AND o.hiddenByMerchant = false " +
            "ORDER BY o.createdAt DESC")
     List<Order> findByMerchantIdOrderByCreatedAtDesc(
             @Param("merchantId") Long merchantId);
@@ -105,6 +106,7 @@ public interface OrderRepository
     // ─── All orders for a customer ────────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.customer.id = :customerId " +
+           "AND o.hiddenByCustomer = false " +
            "ORDER BY o.createdAt DESC")
     List<Order> findByCustomerIdOrderByCreatedAtDesc(
             @Param("customerId") Long customerId);
@@ -149,6 +151,29 @@ public interface OrderRepository
            "ORDER BY o.createdAt ASC")
     List<Order> findPendingOrdersByMerchant(
             @Param("merchantId") Long merchantId);
+
+    // ─── Does this driver already have a job? ─────────
+    // Called while the driver's row is locked, so two accepts by the same
+    // driver cannot both see "no job".
+    @Query("SELECT COUNT(o) > 0 FROM Order o " +
+           "WHERE o.driver.id = :driverId " +
+           "AND o.status NOT IN ('DELIVERED', 'CANCELLED', 'DISPUTED')")
+    boolean driverHasActiveOrder(@Param("driverId") Long driverId);
+
+    // ─── Take a cancelled order off someone's list ────
+    @Modifying
+    @Query("UPDATE Order o SET o.hiddenByCustomer = true " +
+           "WHERE o.id = :orderId AND o.customer.id = :userId " +
+           "AND o.status = 'CANCELLED'")
+    int hideForCustomer(@Param("orderId") Long orderId,
+                        @Param("userId") Long userId);
+
+    @Modifying
+    @Query("UPDATE Order o SET o.hiddenByMerchant = true " +
+           "WHERE o.id = :orderId AND o.merchant.id = :userId " +
+           "AND o.status = 'CANCELLED'")
+    int hideForMerchant(@Param("orderId") Long orderId,
+                        @Param("userId") Long userId);
 
     // ─── Move an order to its next status (atomic) ────
     // Only succeeds if the order is still in the status the caller

@@ -29,6 +29,7 @@ import '../../../shared/widgets/phone_input_field.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/map_picker_screen.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
@@ -379,13 +380,18 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                             )
                           : _buildEmptyState(Icons.receipt_long_rounded,
                               'No orders yet', 'Orders will appear here'))
-                      : ListView.separated(
-                          itemCount: _activeOrders.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 12),
-                          itemBuilder: (_, i) =>
-                              _buildOrderCard(_activeOrders[i]),
-                        ),
+                      : Builder(builder: (context) {
+                          final entries = orderSections(_activeOrders);
+                          return ListView.separated(
+                            itemCount: entries.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (_, i) => entries[i] is String
+                                ? OrderSectionHeading(entries[i] as String)
+                                : _buildOrderCard(
+                                    entries[i] as Map<String, dynamic>),
+                          );
+                        }),
             ),
           ],
         ),
@@ -482,6 +488,15 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 child: Text("Can't make it",
                     style: AppTextStyles.bodyMedium
                         .copyWith(color: AppColors.error)),
+              ),
+            ),
+          if (order['status'] == 'CANCELLED')
+            Align(
+              alignment: Alignment.centerRight,
+              child: RemoveOrderButton(
+                order: order,
+                onRemoved: () => setState(() => _activeOrders
+                    .removeWhere((o) => (o as Map)['id'] == order['id'])),
               ),
             ),
           if (isO2O) ...[

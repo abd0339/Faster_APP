@@ -83,6 +83,8 @@ class ApiConstants {
   // enforced server-side, the UI just hides the button when it can't
   // apply.
   static String cancelOrder(int orderId) => '/api/orders/$orderId/cancel';
+  // Takes a cancelled order off the caller's own list.
+  static String hideOrder(int orderId) => '/api/orders/$orderId/hide';
   static const String driverRating = '/api/driver/rating';
 
   static const String merchantOrders = '/api/orders/merchant';

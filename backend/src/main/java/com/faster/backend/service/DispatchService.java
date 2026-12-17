@@ -131,6 +131,15 @@ public class DispatchService {
 
             chosen.forEach(driverId -> messagingTemplate.convertAndSend(
                     "/topic/driver/" + driverId, offer.message()));
+            // Taken or cancelled while this wave was being sent: the
+            // withdrawal may have missed these drivers, so tell them here.
+            if (!isActive(offer.orderId())) {
+                chosen.forEach(driverId -> messagingTemplate.convertAndSend(
+                        "/topic/driver/" + driverId,
+                        Map.of("type", "OFFER_WITHDRAWN", "orderId", offer.orderId(),
+                                "message", "This order is no longer available.")));
+                return;
+            }
             Map<String, String> data = new HashMap<>();
             offer.message().forEach((key, value) -> data.put(key, String.valueOf(value)));
             data.put("type", "new_order");

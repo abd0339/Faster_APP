@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -84,7 +85,7 @@ class OrderServiceAcceptOrderTest {
 
     @Test
     void acceptOrder_rejectsRejectedDriverEvenIfNotBlocked() {
-        when(userRepository.findById(DRIVER_ID))
+        when(userRepository.findByIdForUpdate(DRIVER_ID))
                 .thenReturn(Optional.of(
                         driverWith(User.DriverVerificationStatus.REJECTED, false)));
 
@@ -94,7 +95,7 @@ class OrderServiceAcceptOrderTest {
 
     @Test
     void acceptOrder_rejectsPendingVerificationDriver() {
-        when(userRepository.findById(DRIVER_ID))
+        when(userRepository.findByIdForUpdate(DRIVER_ID))
                 .thenReturn(Optional.of(
                         driverWith(User.DriverVerificationStatus.PENDING, false)));
 
@@ -107,7 +108,7 @@ class OrderServiceAcceptOrderTest {
         User driver = driverWith(User.DriverVerificationStatus.APPROVED, false);
         Order order = Order.builder().id(ORDER_ID).build();
 
-        when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver));
+        when(userRepository.findByIdForUpdate(DRIVER_ID)).thenReturn(Optional.of(driver));
         when(orderRepository.assignDriver(anyLong(), anyLong(), any())).thenReturn(1);
         lenient().when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
@@ -118,7 +119,7 @@ class OrderServiceAcceptOrderTest {
     void acceptOrder_onlyTheVehicleTheRideWasPricedForMayTakeIt() {
         User motoDriver = driverWith(User.DriverVerificationStatus.APPROVED, false);
         motoDriver.setVehicleType("MOTO");
-        when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(motoDriver));
+        when(userRepository.findByIdForUpdate(DRIVER_ID)).thenReturn(Optional.of(motoDriver));
         when(orderRepository.findRideVehicleById(ORDER_ID))
                 .thenReturn(Optional.of(com.faster.backend.entity.RideVehicle.CAR));
 
@@ -126,5 +127,64 @@ class OrderServiceAcceptOrderTest {
                 () -> orderService.acceptOrder(DRIVER_ID, ORDER_ID));
         org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never())
                 .assignDriver(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void acceptOrder_aDriverWithAJobCannotTakeASecondOne() {
+        User driver = driverWith(User.DriverVerificationStatus.APPROVED, false);
+        when(userRepository.findByIdForUpdate(DRIVER_ID)).thenReturn(Optional.of(driver));
+        when(orderRepository.driverHasActiveOrder(DRIVER_ID)).thenReturn(true);
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> orderService.acceptOrder(DRIVER_ID, ORDER_ID));
+        assertEquals("Finish your current order before taking a new one.", e.getMessage());
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never())
+                .assignDriver(anyLong(), anyLong(), any());
+    }
+
+    // ─── Remove a cancelled order from my list ────────
+    private Order orderOf(Long customerId, Long merchantId) {
+        return Order.builder().id(ORDER_ID)
+                .customer(customerId == null ? null : User.builder().id(customerId).build())
+                .merchant(merchantId == null ? null : User.builder().id(merchantId).build())
+                .build();
+    }
+
+    @Test
+    void hide_theCustomerHidesOnlyTheirOwnCopy() {
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderOf(5L, 7L)));
+        when(orderRepository.hideForCustomer(ORDER_ID, 5L)).thenReturn(1);
+
+        assertDoesNotThrow(() -> orderService.hideCancelledOrder(ORDER_ID, 5L));
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never())
+                .hideForMerchant(anyLong(), anyLong());
+    }
+
+    @Test
+    void hide_theStoreHidesItsCopy() {
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderOf(null, 7L)));
+        when(orderRepository.hideForMerchant(ORDER_ID, 7L)).thenReturn(1);
+
+        assertDoesNotThrow(() -> orderService.hideCancelledOrder(ORDER_ID, 7L));
+    }
+
+    @Test
+    void hide_anOrderThatIsNotCancelledStays() {
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderOf(5L, 7L)));
+        when(orderRepository.hideForCustomer(ORDER_ID, 5L)).thenReturn(0);
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> orderService.hideCancelledOrder(ORDER_ID, 5L));
+        assertEquals("Only cancelled orders can be removed from your list.", e.getMessage());
+    }
+
+    @Test
+    void hide_someoneElsesOrderIsRefused() {
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(orderOf(5L, 7L)));
+
+        assertThrows(com.faster.backend.exception.ForbiddenException.class,
+                () -> orderService.hideCancelledOrder(ORDER_ID, 99L));
+        org.mockito.Mockito.verify(orderRepository, org.mockito.Mockito.never())
+                .hideForCustomer(anyLong(), anyLong());
     }
 }

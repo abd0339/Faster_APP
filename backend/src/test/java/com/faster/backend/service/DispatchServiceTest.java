@@ -155,6 +155,22 @@ class DispatchServiceTest {
     }
 
     @Test
+    void driversReachedJustAsTheOrderWasTakenAreToldItIsGone() {
+        nearby(3, driver(1, 0.2, "CAR", "0"));
+        dispatch.start(ride(RideVehicle.CAR));
+        // The order is taken while this wave is sending its offers.
+        org.mockito.Mockito.doAnswer(inv -> { active = false; return null; })
+                .when(messaging).convertAndSend(eq("/topic/driver/1"), eq((Object) ride(RideVehicle.CAR).message()));
+
+        scheduled.get(0).run();
+
+        verify(messaging).convertAndSend(eq("/topic/driver/1"),
+                eq((Object) Map.of("type", "OFFER_WITHDRAWN", "orderId", 9L,
+                        "message", "This order is no longer available.")));
+        verify(push, never()).sendUrgentToUsers(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void theCustomerIsToldWhenNobodyTookIt() {
         nearby(3);
         dispatch.start(ride(RideVehicle.CAR));

@@ -498,6 +498,18 @@ public class OrderController {
                                 "status", order.getStatus()));
         }
 
+        // PATCH /api/orders/{orderId}/hide
+        // Takes a cancelled order off the caller's own list.
+        @PatchMapping("/api/orders/{orderId}/hide")
+        public ResponseEntity<?> hideOrder(
+                        @PathVariable Long orderId,
+                        Authentication auth) {
+
+                User user = authResolver.resolve(auth);
+                orderService.hideCancelledOrder(orderId, user.getId());
+                return ResponseEntity.ok(Map.of("message", "Order removed from your list"));
+        }
+
         // PATCH /api/orders/{orderId}/confirm-my-location
         // Optional: the recipient shares their exact location to
         // refine the fee and drop point. See the service method

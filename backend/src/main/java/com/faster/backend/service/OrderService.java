@@ -738,6 +738,31 @@ public class OrderService {
         }
 
         // ─────────────────────────────────────────────────
+        // REMOVE A CANCELLED ORDER FROM MY LIST
+        // Only hides it for the person asking: the order stays for the
+        // other side, the admin and the accounts.
+        // ─────────────────────────────────────────────────
+        @Transactional
+        public void hideCancelledOrder(Long orderId, Long userId) {
+                Order order = orderRepository.findById(orderId)
+                                .orElseThrow(() -> new NotFoundException("Order not found"));
+                boolean isCustomer = order.getCustomer() != null
+                                && order.getCustomer().getId().equals(userId);
+                boolean isMerchant = order.getMerchant() != null
+                                && order.getMerchant().getId().equals(userId);
+                if (!isCustomer && !isMerchant) {
+                        throw new ForbiddenException("This is not your order");
+                }
+                int updated = isCustomer
+                                ? orderRepository.hideForCustomer(orderId, userId)
+                                : orderRepository.hideForMerchant(orderId, userId);
+                if (updated == 0) {
+                        throw new BusinessException(
+                                        "Only cancelled orders can be removed from your list.");
+                }
+        }
+
+        // ─────────────────────────────────────────────────
         // GET CUSTOMER ORDERS
         // ─────────────────────────────────────────────────
         public List<Order> getCustomerOrders(Long customerId) {
@@ -753,7 +778,11 @@ public class OrderService {
         @Transactional
         public Order acceptOrder(Long driverId, Long orderId) {
 
-                User driver = getUser(driverId);
+                // Locked until commit: two taps by the same driver on two
+                // offers run one after the other, so the second one sees the
+                // first job below.
+                User driver = userRepository.findByIdForUpdate(driverId)
+                                .orElseThrow(() -> new NotFoundException("User not found"));
 
                 if (Boolean.TRUE.equals(driver.getIsBlocked())) {
                         throw new BusinessException(
@@ -773,6 +802,11 @@ public class OrderService {
                                         "Your account is pending verification. " +
                                                         "Please complete your profile and wait " +
                                                         "for admin approval.");
+                }
+
+                if (orderRepository.driverHasActiveOrder(driverId)) {
+                        throw new BusinessException(
+                                        "Finish your current order before taking a new one.");
                 }
 
                 orderRepository.findRideVehicleById(orderId)

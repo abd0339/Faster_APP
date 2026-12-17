@@ -24,6 +24,7 @@ import '../../../shared/widgets/app_skeleton_card.dart';
 import '../../../shared/widgets/phone_input_field.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -1067,14 +1068,20 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                       : RefreshIndicator(
                           onRefresh: _loadOrders,
                           color: AppColors.primary,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                            itemCount: _myOrders.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, i) =>
-                                _buildOrderListItem(context, i),
-                          ),
+                          child: Builder(builder: (context) {
+                            final entries = orderSections(_myOrders);
+                            return ListView.separated(
+                              padding:
+                                  const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                              itemCount: entries.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, i) => entries[i] is String
+                                  ? OrderSectionHeading(entries[i] as String)
+                                  : _buildOrderListItem(context, i,
+                                      entries[i] as Map<String, dynamic>),
+                            );
+                          }),
                         ),
         ),
       ]),
@@ -1194,8 +1201,9 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
 
   // Wraps the first few order cards in a staggered fade/slide entrance,
   // skipped entirely under the platform's reduced-motion setting.
-  Widget _buildOrderListItem(BuildContext context, int index) {
-    final card = _orderCard(_myOrders[index] as Map<String, dynamic>);
+  Widget _buildOrderListItem(
+      BuildContext context, int index, Map<String, dynamic> order) {
+    final card = _orderCard(order);
     if (index >= _maxAnimatedOrderCards || AppMotion.reduceMotion(context)) {
       return card;
     }
@@ -1262,6 +1270,15 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
           ),
           Text('\$$total', style: AppTextStyles.priceSmall),
         ]),
+        if (status == 'CANCELLED')
+          Align(
+            alignment: Alignment.centerRight,
+            child: RemoveOrderButton(
+              order: order,
+              onRemoved: () => setState(() =>
+                  _myOrders.removeWhere((o) => (o as Map)['id'] == orderId)),
+            ),
+          ),
         if (isActive) ...[
           const SizedBox(height: 8),
           Row(children: [
