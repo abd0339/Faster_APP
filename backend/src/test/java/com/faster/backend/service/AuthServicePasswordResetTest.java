@@ -58,6 +58,8 @@ class AuthServicePasswordResetTest {
     private EmailVerificationService emailVerificationService;
     @Mock
     private com.faster.backend.security.LiveSessions liveSessions;
+    @Mock
+    private LoginThrottleService loginThrottle;
 
     private AuthService authService;
     private static final String EMAIL = "rana@example.test";
@@ -69,7 +71,7 @@ class AuthServicePasswordResetTest {
     void setUp() {
         authService = new AuthService(userRepository, otpRepository, passwordEncoder,
                 jwtUtil, communicationService, otpRateLimitService,
-                emailService, emailVerificationService, liveSessions);
+                emailService, emailVerificationService, liveSessions, loginThrottle);
         lenient().when(userRepository.findByPhone(PHONE)).thenReturn(Optional.of(user));
         lenient().when(passwordEncoder.encode("New-Pass-1")).thenReturn("hashed");
     }
@@ -125,6 +127,8 @@ class AuthServicePasswordResetTest {
         assertNotNull(user.getPasswordChangedAt());
         assertTrue(user.getIsPhoneVerified());
         verify(otpRepository).deleteAllByUserId(1L);
+        // A reset also unlocks an account locked by wrong passwords.
+        verify(loginThrottle).clear(1L);
     }
 
     @Test
@@ -139,6 +143,7 @@ class AuthServicePasswordResetTest {
 
         assertEquals("old", user.getPassword());
         assertNull(user.getPasswordChangedAt());
+        verify(loginThrottle, never()).clear(anyLong());
     }
 
     @Test

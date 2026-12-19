@@ -46,6 +46,7 @@ public class AuthService {
     private final EmailService emailService;
     private final EmailVerificationService emailVerificationService;
     private final LiveSessions liveSessions;
+    private final LoginThrottleService loginThrottle;
 
     // ─────────────────────────────────────────────────
     // REGISTER
@@ -212,6 +213,8 @@ public class AuthService {
         consumeCode(user, code, channel);
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setPasswordChangedAt(LocalDateTime.now());
+        Long userId = user.getId();
+        AfterCommit.run(() -> loginThrottle.clear(userId));
         String signedIn = user.getEmail();
         AfterCommit.run(() -> liveSessions.closeAll(signedIn));
         log.info("🔑 Password reset for user {}", user.getId());
@@ -333,9 +336,14 @@ public class AuthService {
                             "No account found with this phone number"));
         }
 
+        loginThrottle.checkNotLocked(user.getId());
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            if (loginThrottle.recordFailure(user.getId())) {
+                throw new BusinessException(loginThrottle.lockedMessage());
+            }
             throw new BusinessException("Incorrect password. Please try again");
         }
+        loginThrottle.clear(user.getId());
 
         if (Boolean.FALSE.equals(user.getIsActive())) {
             throw new BusinessException("This account has been deactivated. Contact support");
