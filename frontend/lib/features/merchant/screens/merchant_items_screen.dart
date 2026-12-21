@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
+import '../../../core/utils/money.dart';
 
 class MerchantItemsScreen extends StatefulWidget {
   final Map<String, dynamic> category;
@@ -330,7 +331,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                         ),
                       ),
                     ),
-                    Text('\$$price', style: AppTextStyles.price),
+                    Text(money(price), style: AppTextStyles.price),
                   ],
                 ),
 

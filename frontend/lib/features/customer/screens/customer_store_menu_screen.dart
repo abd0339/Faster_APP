@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../models/cart_item.dart';
 import '../services/cart_service.dart';
 import 'customer_cart_screen.dart';
+import '../../../core/utils/money.dart';
 
 class CustomerStoreMenuScreen extends StatefulWidget {
   final int merchantId;
@@ -191,7 +192,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
               foregroundColor: AppColors.background,
               icon: const Icon(Icons.shopping_cart_rounded),
               label: Text(
-                '$cartCount items — \$${CartService.instance.subtotal.toStringAsFixed(2)}',
+                '$cartCount items — ${money(CartService.instance.subtotal)}',
                 style: AppTextStyles.labelLarge
                     .copyWith(color: AppColors.background),
               ),
@@ -412,7 +413,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.sm),
-                  Text('\$$price', style: AppTextStyles.priceSmall),
+                  Text(money(price), style: AppTextStyles.priceSmall),
                 ],
               ),
             ),

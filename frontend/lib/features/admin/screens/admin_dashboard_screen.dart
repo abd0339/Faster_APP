@@ -16,6 +16,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
+import '../../../core/utils/money.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -726,12 +727,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                             style: AppTextStyles.bodyMedium),
                         const SizedBox(height: 4),
                         Text(
-                          '\$${_stats!['totalPlatformRevenue'] ?? 0}',
+                          money(_stats!['totalPlatformRevenue'] ?? 0),
                           style: AppTextStyles.price.copyWith(fontSize: 28),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          "Today: \$${_stats!['todayRevenue'] ?? 0}",
+                          "Today: ${money(_stats!['todayRevenue'] ?? 0)}",
                           style: AppTextStyles.bodyMedium.copyWith(
                             color: AppColors.accent,
                           ),
@@ -1003,7 +1004,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               const Icon(Icons.account_balance_wallet_outlined,
                   size: 13, color: AppColors.warning),
               const SizedBox(width: 4),
-              Text('Debt: \$$debt',
+              Text('Debt: ${money(debt)}',
                   style: AppTextStyles.caption.copyWith(
                     color:
                         double.tryParse(debt) != null && double.parse(debt) > 0
@@ -1336,7 +1337,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   const Icon(Icons.account_balance_wallet_outlined,
                       color: AppColors.warning, size: 14),
                   const SizedBox(width: 6),
-                  Text('Commission owed: \$$debt',
+                  Text('Commission owed: ${money(debt)}',
                       style: AppTextStyles.caption.copyWith(
                           color: AppColors.warning,
                           fontWeight: FontWeight.w700)),
@@ -1473,7 +1474,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
               ),
-              Text('\$$total', style: AppTextStyles.priceSmall),
+              Text(money(total), style: AppTextStyles.priceSmall),
             ]),
             if (order['disputeReason'] != null) ...[
               const SizedBox(height: 8),
@@ -1629,7 +1630,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             ),
           ),
           Text(
-            '${isDebit ? '+' : '-'}\$$amount',
+            '${isDebit ? '+' : '-'}${money(amount)}',
             style: AppTextStyles.priceSmall.copyWith(
               color: isDebit ? AppColors.error : AppColors.accent,
             ),

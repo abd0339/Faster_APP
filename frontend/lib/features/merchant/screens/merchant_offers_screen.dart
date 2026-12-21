@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
+import '../../../core/utils/money.dart';
 
 class MerchantOffersScreen extends StatefulWidget {
   const MerchantOffersScreen({super.key});
@@ -1013,7 +1014,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                           ),
                                         ),
                                         Text(
-                                          '\$${itemMap['price']}',
+                                          money(itemMap['price']),
                                           style: AppTextStyles.caption.copyWith(
                                               color: AppColors.primary),
                                         ),

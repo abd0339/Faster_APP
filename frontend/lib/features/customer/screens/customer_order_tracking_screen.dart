@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../widgets/order_feedback_sheet.dart';
+import '../../../core/utils/money.dart';
 
 class CustomerOrderTrackingScreen extends StatefulWidget {
   final int orderId;
@@ -511,7 +512,7 @@ class _CustomerOrderTrackingScreenState
                                     AppColors.primary),
                                 _detailRow(
                                     'Total',
-                                    '\$${_order!['grandTotal'] ?? 0}',
+                                    money(_order!['grandTotal'] ?? 0),
                                     AppColors.accent),
                                 if (_order!['deliveryAddress'] != null)
                                   _detailRow(

@@ -35,6 +35,7 @@ import 'customer_stores_screen.dart';
 import 'customer_order_tracking_screen.dart';
 import 'customer_ride_screen.dart';
 import 'package:dio/dio.dart' as dio;
+import '../../../core/utils/money.dart';
 
 class CustomerDashboardScreen extends StatefulWidget {
   const CustomerDashboardScreen({super.key});
@@ -754,7 +755,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                                   else
                                     Text(
                                       quotedFee != null
-                                          ? '\$${quotedFee!.toStringAsFixed(2)}'
+                                          ? money(quotedFee!)
                                           : 'Set both locations',
                                       style: quotedFee != null
                                           ? AppTextStyles.headlineSmall
@@ -1268,7 +1269,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis),
           ),
-          Text('\$$total', style: AppTextStyles.priceSmall),
+          Text(money(total), style: AppTextStyles.priceSmall),
         ]),
         if (status == 'CANCELLED')
           Align(

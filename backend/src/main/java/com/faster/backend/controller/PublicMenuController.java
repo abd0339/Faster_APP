@@ -1,7 +1,6 @@
 package com.faster.backend.controller;
 
 import com.faster.backend.dto.PublicMenuDTO;
-import com.faster.backend.entity.Category;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.UserRepository;
@@ -75,60 +74,11 @@ public class PublicMenuController {
                                 .orElseThrow(() -> new NotFoundException(
                                                 "Store not found"));
 
-                List<Category> rawCategories = menuCacheService
+                List<PublicMenuDTO.CategoryDTO> menu = menuCacheService
                                 .getFullMenu(merchantId);
 
                 boolean isOpen = scheduleService
                                 .isStoreOpenNow(merchantId);
-
-                // ─── Map to safe public DTO (includes items) ──
-                List<PublicMenuDTO.CategoryDTO> menu = rawCategories
-                                .stream()
-                                .filter(cat -> Boolean.TRUE.equals(
-                                                cat.getIsActive()))
-                                .map(cat -> {
-                                        List<PublicMenuDTO.ItemDTO> itemDTOs = cat.getItems() == null
-                                                        ? java.util.List.of()
-                                                        : cat.getItems().stream()
-                                                                        .filter(item -> Boolean.TRUE.equals(
-                                                                                        item.getIsAvailable())
-                                                                                        && !Boolean.TRUE.equals(
-                                                                                                        item.getIsSnoozed()))
-                                                                        .sorted(java.util.Comparator
-                                                                                        .comparingInt(item -> item
-                                                                                                        .getDisplayOrder() != null
-                                                                                                                        ? item.getDisplayOrder()
-                                                                                                                        : 0))
-                                                                        .map(item -> PublicMenuDTO.ItemDTO.builder()
-                                                                                        .id(item.getId())
-                                                                                        .name(item.getName())
-                                                                                        .description(
-                                                                                                        item.getDescription())
-                                                                                        .price(item.getPrice())
-                                                                                        .imageUrl(
-                                                                                                        item.getImageUrl())
-                                                                                        .isAvailable(
-                                                                                                        item.getIsAvailable())
-                                                                                        .isSnoozed(
-                                                                                                        item.getIsSnoozed())
-                                                                                        .prepTimeMinutes(
-                                                                                                        item.getPrepTimeMinutes())
-                                                                                        .stockQuantity(
-                                                                                                        item.getStockQuantity())
-                                                                                        .displayOrder(
-                                                                                                        item.getDisplayOrder())
-                                                                                        .build())
-                                                                        .toList();
-
-                                        return PublicMenuDTO.CategoryDTO.builder()
-                                                        .id(cat.getId())
-                                                        .name(cat.getName())
-                                                        .icon(cat.getIcon())
-                                                        .displayOrder(cat.getDisplayOrder())
-                                                        .items(itemDTOs)
-                                                        .build();
-                                })
-                                .toList();
 
                 return ResponseEntity.ok(Map.of(
                                 "isOpen", isOpen,

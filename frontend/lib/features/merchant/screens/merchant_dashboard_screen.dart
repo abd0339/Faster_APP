@@ -40,6 +40,7 @@ import '../widgets/refuse_order_sheet.dart';
 import 'merchant_categories_screen.dart';
 import 'merchant_offers_screen.dart';
 import 'merchant_schedule_screen.dart';
+import '../../../core/utils/money.dart';
 
 class MerchantDashboardScreen extends StatefulWidget {
   const MerchantDashboardScreen({super.key});
@@ -476,7 +477,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            Text('\$${order['grandTotal'] ?? 0}',
+            Text(money(order['grandTotal'] ?? 0),
                 style: AppTextStyles.priceSmall),
           ]),
           OrderContents(order: order),
@@ -1627,7 +1628,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                   else
                                     Text(
                                       quotedFee != null
-                                          ? '\$${quotedFee!.toStringAsFixed(2)}'
+                                          ? money(quotedFee!)
                                           : 'Set both locations',
                                       style: quotedFee != null
                                           ? AppTextStyles.headlineSmall

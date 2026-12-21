@@ -364,10 +364,11 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
             const Icon(Icons.info_outline_rounded,
                 size: 12, color: AppColors.textHint),
             const SizedBox(width: 4),
-            Text(
-              'Type to search or tap 🗺 to pick on map'
-              'Type your address or tap 🗺 to pick on map',
-              style: AppTextStyles.caption.copyWith(color: AppColors.textHint),
+            Expanded(
+              child: Text(
+                'Type to search, or tap the map button to pick a spot',
+                style: AppTextStyles.caption.copyWith(color: AppColors.textHint),
+              ),
             ),
           ]),
         ),

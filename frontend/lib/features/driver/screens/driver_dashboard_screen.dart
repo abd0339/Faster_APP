@@ -25,6 +25,7 @@ import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
 import '../../auth/bloc/auth_state.dart';
+import '../../../core/utils/money.dart';
 
 class _StatusStage {
   final String next;
@@ -614,7 +615,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                               style: AppTextStyles.headlineSmall
                                   .copyWith(color: AppColors.error)),
                           Text(
-                              'Pay \$$debt via OMT or WishMoney then contact admin.',
+                              'Pay ${money(debt)} via OMT or WishMoney then contact admin.',
                               style: AppTextStyles.bodyMedium),
                         ],
                       ),
@@ -796,7 +797,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                         children: [
                           Text('Commission Due',
                               style: AppTextStyles.bodyMedium),
-                          Text('\$$debt', style: AppTextStyles.price),
+                          Text(money(debt), style: AppTextStyles.price),
                         ]),
                     SizedBox(
                       width: 44,
@@ -897,7 +898,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
             isRide: order['orderType'] == 'MOBILITY',
           ),
           const SizedBox(height: 4),
-          Text('\$${order['grandTotal'] ?? 0}',
+          Text(money(order['grandTotal'] ?? 0),
               style: AppTextStyles.priceSmall),
         ]),
       ]),
@@ -955,15 +956,15 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
           if (payStore > 0)
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Pay store', style: AppTextStyles.caption),
-              Text('\$$payStore', style: AppTextStyles.price),
+              Text(money(payStore), style: AppTextStyles.price),
             ]),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Collect', style: AppTextStyles.caption),
-            Text('\$$total', style: AppTextStyles.price),
+            Text(money(total), style: AppTextStyles.price),
           ]),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Your fee', style: AppTextStyles.caption),
-            Text('\$$fee',
+            Text(money(fee),
                 style: AppTextStyles.price.copyWith(color: AppColors.primary)),
           ]),
         ]),
@@ -1029,7 +1030,11 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                   style: AppTextStyles.caption.copyWith(
                       color: done ? AppColors.accent : AppColors.textHint,
                       fontSize: 8),
-                  textAlign: TextAlign.center),
+                  textAlign: TextAlign.center,
+                  // One line: a narrow screen split "Accepted" in two.
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.visible),
             ])),
             if (i < steps.length - 1)
               Expanded(
@@ -1112,13 +1117,13 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                               children: [
                                 Text('Collect from customer',
                                     style: AppTextStyles.caption),
-                                Text('\$$total', style: AppTextStyles.price),
+                                Text(money(total), style: AppTextStyles.price),
                               ]),
                           Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text('Your fee', style: AppTextStyles.caption),
-                                Text('\$$fee',
+                                Text(money(fee),
                                     style: AppTextStyles.price
                                         .copyWith(color: AppColors.primary)),
                               ]),
@@ -1256,10 +1261,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                                       MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                        'Collect: \$${order['grandTotal'] ?? 0}',
+                                        'Collect: ${money(order['grandTotal'] ?? 0)}',
                                         style: AppTextStyles.price),
                                     Text(
-                                        'Fee: \$${order['commissionAmount'] ?? 0}',
+                                        'Fee: ${money(order['commissionAmount'] ?? 0)}',
                                         style: AppTextStyles.bodyMedium
                                             .copyWith(color: AppColors.error)),
                                   ]),
@@ -1320,7 +1325,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                       const Icon(Icons.attach_money_rounded,
                           color: AppColors.primary, size: 22),
                       const SizedBox(height: 8),
-                      Text('\$$totalEarned',
+                      Text(money(totalEarned),
                           style: AppTextStyles.headlineLarge
                               .copyWith(color: AppColors.primary)),
                       Text('Fees Collected', style: AppTextStyles.bodyMedium),
@@ -1334,7 +1339,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
             child: Column(children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                 Text('Commission Due', style: AppTextStyles.headlineSmall),
-                Text('\$$debt',
+                Text(money(debt),
                     style: AppTextStyles.price.copyWith(
                         color: debt > 15 ? AppColors.error : AppColors.accent)),
               ]),
@@ -1349,7 +1354,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              Text('\$$debt accumulated', style: AppTextStyles.bodyMedium),
+              Text('${money(debt)} accumulated', style: AppTextStyles.bodyMedium),
               if (debt > 0) ...[
                 const SizedBox(height: 12),
                 const Divider(color: AppColors.glassBorder),

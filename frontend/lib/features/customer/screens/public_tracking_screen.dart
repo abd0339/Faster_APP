@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_skeleton_card.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../core/utils/money.dart';
 
 /// PublicTrackingScreen
 /// ────────────────────────────────────────────────────
@@ -422,10 +423,10 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
                   const SizedBox(height: 10),
                 ],
                 _detailRow(Icons.delivery_dining_outlined,
-                    'Delivery fee', '\$$deliveryFee'),
+                    'Delivery fee', money(deliveryFee)),
                 const SizedBox(height: 10),
                 _detailRow(Icons.payments_outlined, 'Total to pay',
-                    '\$$grandTotal', highlight: true),
+                    money(grandTotal), highlight: true),
               ],
             ),
           ),
@@ -440,7 +441,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  'Pay \$$grandTotal cash to the driver upon arrival.',
+                  'Pay ${money(grandTotal)} cash to the driver upon arrival.',
                   style: AppTextStyles.caption
                       .copyWith(color: AppColors.warning),
                 ),
