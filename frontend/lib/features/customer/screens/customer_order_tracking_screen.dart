@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../widgets/order_feedback_sheet.dart';
 import '../../../core/utils/money.dart';
@@ -498,6 +499,12 @@ class _CustomerOrderTrackingScreenState
                           const SizedBox(height: 20),
                         ],
 
+                        // ─── Driver (once assigned) ──
+                        if (_order?['driver'] is Map) ...[
+                          _driverCard(_order!['driver'] as Map),
+                          const SizedBox(height: 20),
+                        ],
+
                         // ─── Order details ────────
                         if (_order != null)
                           GlassCard(
@@ -562,6 +569,37 @@ class _CustomerOrderTrackingScreenState
 
   // Wraps a status-timeline step in a staggered fade/slide entrance,
   // skipped entirely under the platform's reduced-motion setting.
+  Widget _driverCard(Map driver) {
+    final plate = driver['vehiclePlate'] as String?;
+    final vehicle = driver['vehicleType'] as String?;
+    final details = [vehicle, plate]
+        .where((v) => v != null && v.isNotEmpty)
+        .join(' • ');
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Row(children: [
+        ProfileAvatar(
+          photoUrl: driver['photoUrl'] as String?,
+          icon: Icons.delivery_dining_rounded,
+          color: AppColors.driverColor,
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Your driver', style: AppTextStyles.caption),
+              Text(driver['fullName'] as String? ?? 'Driver',
+                  style: AppTextStyles.headlineSmall),
+              if (details.isNotEmpty)
+                Text(details, style: AppTextStyles.bodyMedium),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+
   Widget _buildAnimatedStep(int index, int currentIndex) {
     final step = _buildStep(index, currentIndex);
     if (AppMotion.reduceMotion(context)) return step;

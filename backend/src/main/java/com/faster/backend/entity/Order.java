@@ -52,7 +52,12 @@ public class Order {
         @ManyToOne(fetch = FetchType.LAZY)
         @JoinColumn(name = "driver_id")
         @JsonIgnoreProperties({ "password", "debtAmount",
-                        "isBlocked",
+                        "isBlocked", "email", "isEmailVerified", "isPhoneVerified",
+                        "verificationStatus", "driverMode", "isOnline", "isActive",
+                        "driverPhotoUrl", "nationalIdUrl", "vehiclePaperUrl",
+                        "driverLicenseFrontUrl", "driverLicenseBackUrl",
+                        "storeLatitude", "storeLongitude", "storeAddress",
+                        "createdAt", "updatedAt",
                         "hibernateLazyInitializer" })
         private User driver;
 

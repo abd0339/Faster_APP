@@ -53,6 +53,7 @@ public class PublicMenuController {
                                         data.put("id", m.getId());
                                         data.put("fullName", m.getFullName());
                                         data.put("phone", m.getPhone());
+                                        data.put("photoUrl", m.getPhotoUrl());
                                         data.put("isOpen",
                                                         openStatus.getOrDefault(
                                                                         m.getId(), false));

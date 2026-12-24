@@ -4,6 +4,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/app_toast.dart';
 import 'customer_store_menu_screen.dart';
 
@@ -125,17 +126,10 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
         ),
       ),
       child: Row(children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: const Center(
-            child:
-                Icon(Icons.store_rounded, color: AppColors.primary, size: 28),
-          ),
+        ProfileAvatar(
+          photoUrl: merchant['photoUrl'] as String?,
+          icon: Icons.store_rounded,
+          size: 56,
         ),
         const SizedBox(width: 14),
         Expanded(

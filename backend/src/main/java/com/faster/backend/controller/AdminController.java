@@ -15,6 +15,7 @@ import com.faster.backend.service.AdminService;
 import com.faster.backend.service.FileStorageService;
 import com.faster.backend.service.LedgerService;
 import com.faster.backend.service.NameService;
+import com.faster.backend.service.ProfilePhotoService;
 import com.faster.backend.controller.CurrentUserController.NameRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class AdminController {
         private final AuthenticatedUserResolver authResolver;
         private final DriverLookupSupport driverLookupSupport;
         private final NameService nameService;
+        private final ProfilePhotoService photoService;
 
         // ─────────────────────────────────────────────────
         // DASHBOARD STATS
@@ -123,6 +125,13 @@ public class AdminController {
                 return ResponseEntity.ok(Map.of(
                                 "message", "Name updated",
                                 "fullName", user.getFullName()));
+        }
+
+        // DELETE /api/admin/users/{id}/photo — take down an unsuitable picture
+        @DeleteMapping("/users/{id}/photo")
+        public ResponseEntity<?> removeUserPhoto(@PathVariable Long id) {
+                photoService.remove(id);
+                return ResponseEntity.ok(Map.of("message", "Picture removed"));
         }
 
         // PATCH /api/admin/users/{id}/unblock

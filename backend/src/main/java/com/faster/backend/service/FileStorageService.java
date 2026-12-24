@@ -52,7 +52,7 @@ public class FileStorageService {
             Set.of("jpg", "jpeg", "png", "gif", "webp");
 
     private static final Set<String> ALLOWED_SUBFOLDERS =
-            Set.of("items", "offers");
+            Set.of("items", "offers", "profiles");
 
     // Only "drivers" exists today. Kept as an explicit
     // allow-list (not a free-form path) so a future caller

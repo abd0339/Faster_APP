@@ -14,6 +14,7 @@ import '../../../shared/widgets/legal_links.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import '../widgets/profile_photo_editor.dart';
 
 /// Opens [AccountScreen]; sits in the header of every dashboard.
 class AccountButton extends StatelessWidget {
@@ -103,6 +104,11 @@ class AccountScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.xl),
           children: [
+            if (state is AuthSuccess &&
+                (state.role == 'MERCHANT' || state.role == 'DRIVER')) ...[
+              ProfilePhotoEditor(isStore: state.role == 'MERCHANT'),
+              const SizedBox(height: AppSpacing.lg),
+            ],
             if (state is AuthSuccess)
               GlassCard(
                 padding: const EdgeInsets.all(AppSpacing.lg),

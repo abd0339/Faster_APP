@@ -443,6 +443,7 @@ public class OrderController {
 
                 if (order.getDriver() != null) {
                         response.put("driverName", order.getDriver().getFullName());
+                        response.put("driverPhoto", order.getDriver().getPhotoUrl());
                         response.put("driverVehicleType",
                                         order.getDriver().getVehicleType() != null
                                                         ? order.getDriver().getVehicleType()

@@ -9,6 +9,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/location_service.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../core/utils/money.dart';
@@ -305,15 +306,11 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
             GlassCard(
               padding: const EdgeInsets.all(16),
               child: Row(children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: AppColors.driverColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(Icons.delivery_dining_rounded,
-                      color: AppColors.driverColor),
+                ProfileAvatar(
+                  photoUrl: order['driverPhoto'] as String?,
+                  icon: Icons.delivery_dining_rounded,
+                  size: 44,
+                  color: AppColors.driverColor,
                 ),
                 const SizedBox(width: 12),
                 Expanded(

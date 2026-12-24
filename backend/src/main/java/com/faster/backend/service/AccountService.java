@@ -104,6 +104,11 @@ public class AccountService {
         if (!hasHistory) {
             deleteEverything(user);
         } else {
+            String photo = user.getPhotoUrl();
+            if (photo != null) {
+                user.setPhotoUrl(null);
+                afterCommit(() -> fileStorageService.deleteImage(photo));
+            }
             if (user.getRole() == User.Role.CUSTOMER) {
                 user.setFullName("Deleted user");
                 user.setPhone("deleted-" + userId);
@@ -148,6 +153,7 @@ public class AccountService {
     private void deleteEverything(User user) {
         Long userId = user.getId();
         List<String> publicImages = new ArrayList<>();
+        publicImages.add(user.getPhotoUrl());
 
         List<Offer> offers = offerRepository.findByMerchantIdOrderByCreatedAtDesc(userId);
         offers.forEach(offer -> publicImages.add(offer.getImageUrl()));

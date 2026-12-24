@@ -29,6 +29,7 @@ public class AdminUserResponse {
     private String verificationStatus;
     private String vehicleType;
     private String vehiclePlate;
+    private String photoUrl;
 
     // NEW — booleans only, never raw file paths. Admin UI
     // uses these to decide which "view document" buttons to
@@ -61,6 +62,7 @@ public class AdminUserResponse {
                     : "PENDING")
                 .vehicleType(user.getVehicleType())
                 .vehiclePlate(user.getVehiclePlate())
+                .photoUrl(user.getPhotoUrl())
                 .hasProfilePhoto(user.getDriverPhotoUrl() != null)
                 .hasNationalId(user.getNationalIdUrl() != null)
                 .hasLicenseFront(user.getDriverLicenseFrontUrl() != null)

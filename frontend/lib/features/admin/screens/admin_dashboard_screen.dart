@@ -10,6 +10,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/exchange_rate_service.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
@@ -1087,6 +1088,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 if (double.tryParse(debt) != null && double.parse(debt) > 0)
                   const SizedBox(width: 10),
                 _renameButton(id, name),
+                ..._removePictureButton(id, driver['photoUrl'] as String?),
                 const SizedBox(width: 10),
                 Expanded(
                   child: AppButton(
@@ -1106,6 +1108,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ),
       ),
     );
+  }
+
+  // Only when there is a picture, so an unsuitable one can be taken down.
+  List<Widget> _removePictureButton(int id, String? photoUrl) {
+    if (photoUrl == null || photoUrl.isEmpty) return const [];
+    return [
+      const SizedBox(width: 10),
+      SizedBox(
+        height: 44,
+        width: 44,
+        child: IconButton.outlined(
+          tooltip: 'Remove picture',
+          onPressed: () async {
+            try {
+              await ApiService.instance.delete(ApiConstants.adminUserPhoto(id));
+              await _refreshCurrentTab();
+              if (mounted) _showSuccess('Picture removed.');
+            } catch (e) {
+              if (mounted) _showError(ApiService.getErrorMessage(e));
+            }
+          },
+          icon: ProfileAvatar(
+              photoUrl: photoUrl, icon: Icons.no_photography, size: 24),
+        ),
+      ),
+    ];
   }
 
   Widget _renameButton(int id, String name) {
@@ -1394,6 +1422,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 const SizedBox(width: 10),
               ],
               _renameButton(id, name),
+              ..._removePictureButton(id, merchant['photoUrl'] as String?),
               const SizedBox(width: 10),
               Expanded(
                 child: AppButton(

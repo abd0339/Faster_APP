@@ -137,6 +137,9 @@ public class User {
     private String driverLicenseFrontUrl;
     private String driverLicenseBackUrl;
 
+    // ─── Public profile picture (stores and drivers) ─
+    private String photoUrl;
+
     // ─── Timestamps ──────────────────────────────────
     @Column(updatable = false)
     private LocalDateTime createdAt;
