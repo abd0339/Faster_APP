@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/storage_service.dart';
+import '../../../core/services/websocket_service.dart';
 import '../../../core/services/push_notification_service.dart';
 import '../../../core/services/notification_log_service.dart';
 import '../../../core/constants/api_constants.dart';
@@ -182,6 +183,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     LogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
+    // Close the live connection: it carries this account's session.
+    WebSocketService.instance.disconnect();
+
     // NEW (Phase 4) — stop pushes from reaching this device
     // once signed out. Wrapped internally so any failure
     // here never blocks the actual logout below.

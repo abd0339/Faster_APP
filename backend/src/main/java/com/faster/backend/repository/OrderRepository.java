@@ -304,4 +304,8 @@ public interface OrderRepository
     List<Order> findUnbilledDeliveries(
             @Param("merchantId") Long merchantId,
             @Param("before") LocalDateTime before);
+
+        /** Orders still waiting for a driver, newer than the given time. */
+        List<Order> findByStatusAndDriverIsNullAndCreatedAtAfterOrderByCreatedAtAsc(
+                        Order.OrderStatus status, java.time.LocalDateTime createdAfter);
 }

@@ -191,4 +191,34 @@ class DispatchServiceTest {
 
         assertEquals(List.of(1L, 2L), offeredInWave());
     }
+
+    @Test
+    void aDriverWhoComesOnlineLaterIsOfferedTheWaitingOrder() {
+        nearby(15, driver(7, 2.0, "CAR", "0"));
+
+        dispatch.reoffer(ride(RideVehicle.CAR));
+
+        assertEquals(List.of(7L), offeredInWave());
+        verify(messaging).convertAndSend(eq("/topic/driver/7"), eq((Object) ride(RideVehicle.CAR).message()));
+        org.junit.jupiter.api.Assertions.assertFalse(active, "the re-offer must not leave the order marked active");
+    }
+
+    @Test
+    void aDriverWhoAlreadyHadTheOfferIsNotOfferedItAgain() {
+        offered.add("7");
+        nearby(15, driver(7, 2.0, "CAR", "0"));
+
+        dispatch.reoffer(ride(RideVehicle.CAR));
+
+        verify(push, never()).sendUrgentToUsers(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void aWaitingOrderIsNotReofferedWhileItsWavesAreRunning() {
+        active = true;
+
+        dispatch.reoffer(ride(RideVehicle.CAR));
+
+        verify(locations, never()).findCandidates(any(), anyDouble(), anyDouble(), anyDouble(), anyInt());
+    }
 }

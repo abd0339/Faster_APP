@@ -33,6 +33,9 @@ public class DispatchProperties {
     /** Offers to one wave's drivers expire after this, if undelivered. */
     private long offerExpirySeconds = 600;
 
+    /** Waiting orders younger than this are still offered to drivers who come online. */
+    private long reofferMaxAgeMinutes = 30;
+
     private List<Wave> waves = new ArrayList<>(List.of(
             new Wave(3, 5, 0),
             new Wave(8, 5, 10),

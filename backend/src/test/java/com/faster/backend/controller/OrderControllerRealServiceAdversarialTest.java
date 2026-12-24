@@ -101,7 +101,8 @@ class OrderControllerRealServiceAdversarialTest {
         OrderService orderService = new OrderService(
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
-                pricingService, pushNotificationService, dispatchService);
+                pricingService, pushNotificationService, dispatchService,
+                new com.faster.backend.config.DispatchProperties());
 
         OrderController controller =
                 new OrderController(orderService, orderRepository, authResolver);

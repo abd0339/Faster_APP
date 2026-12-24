@@ -89,6 +89,24 @@ public class DispatchService {
                 started.plusSeconds(properties.getGiveUpAfterSeconds()));
     }
 
+    /**
+     * Offers a still-waiting order again, to nearby drivers who have not had
+     * it yet (they came online after the waves ran). Does nothing while the
+     * waves are running.
+     */
+    public void reoffer(Offer offer) {
+        if (isActive(offer.orderId())) {
+            return;
+        }
+        List<DispatchProperties.Wave> waves = properties.getWaves();
+        redis.opsForValue().set(ACTIVE_PREFIX + offer.orderId(), "1", STATE_TTL);
+        try {
+            runWave(offer, waves.get(waves.size() - 1));
+        } finally {
+            redis.delete(ACTIVE_PREFIX + offer.orderId());
+        }
+    }
+
     /** A driver won the order: the others are told it is gone. */
     public void taken(long orderId, long driverId) {
         locationService.markBusy(driverId, orderId);

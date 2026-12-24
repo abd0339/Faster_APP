@@ -14,6 +14,7 @@ import com.faster.backend.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +45,7 @@ public class OrderService {
         private final PricingService pricingService;
         private final PushNotificationService pushNotificationService;
         private final DispatchService dispatchService;
+        private final com.faster.backend.config.DispatchProperties dispatchProperties;
 
         // This exact call was copy-pasted at all 4 order-creation call
         // sites plus both delivery-fee-recalculation call sites (6
@@ -1442,10 +1444,41 @@ public class OrderService {
                 if (pickupLat == null || pickupLng == null || order.getId() == null)
                         return;
 
+                DispatchService.Offer offer = buildOffer(order, pickupLat, pickupLng, orderType);
+                afterCommit(() -> dispatchService.start(offer));
+        }
+
+        // A driver who comes online after the first waves would otherwise
+        // never hear about an order that is still waiting.
+        @Scheduled(fixedDelayString = "${dispatch.reoffer-every-ms:30000}")
+        @Transactional(readOnly = true)
+        public void reofferWaitingOrders() {
+                LocalDateTime oldest = LocalDateTime.now()
+                                .minusMinutes(dispatchProperties.getReofferMaxAgeMinutes());
+                for (Order order : orderRepository
+                                .findByStatusAndDriverIsNullAndCreatedAtAfterOrderByCreatedAtAsc(
+                                                Order.OrderStatus.PENDING, oldest)) {
+                        if (order.getPickupLat() == null || order.getPickupLng() == null)
+                                continue;
+                        try {
+                                dispatchService.reoffer(buildOffer(order, order.getPickupLat(),
+                                                order.getPickupLng(), order.getOrderType()));
+                        } catch (RuntimeException e) {
+                                log.error("Re-offering order {} failed: {}", order.getId(), e.getMessage());
+                        }
+                }
+        }
+
+        private DispatchService.Offer buildOffer(
+                        Order order,
+                        Double pickupLat,
+                        Double pickupLng,
+                        Order.OrderType orderType) {
+
                 boolean ride = orderType == Order.OrderType.MOBILITY;
                 Map<String, Object> message = buildOrderNotification(order);
                 String pickup = message.get("pickupAddress").toString();
-                DispatchService.Offer offer = new DispatchService.Offer(
+                return new DispatchService.Offer(
                                 order.getId(),
                                 ride ? LocationService.Pool.PEOPLE : LocationService.Pool.PACKAGE,
                                 ride ? order.getRideVehicle() : null,
@@ -1453,7 +1486,6 @@ public class OrderService {
                                 ride ? "New ride request" : "New delivery order",
                                 "Pickup: " + (pickup.isBlank() ? "see order" : pickup)
                                                 + ". Your fee: $" + order.getDeliveryFee());
-                afterCommit(() -> dispatchService.start(offer));
         }
 
         // The code is all that protects the public tracking page, which shows
