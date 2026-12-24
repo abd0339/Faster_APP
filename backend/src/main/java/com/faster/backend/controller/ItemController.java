@@ -71,7 +71,7 @@ public class ItemController {
     @PutMapping("/{id}")
     public ResponseEntity<?> updateItem(
             @PathVariable Long id,
-            @RequestBody ItemRequest request,
+            @jakarta.validation.Valid @RequestBody ItemRequest request,
             Authentication auth) {
 
         Long merchantId = authResolver.resolveId(auth);

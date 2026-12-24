@@ -67,6 +67,9 @@ class StorageService {
     ]);
   }
 
+  // ─── Save a changed name ──────────────────────────
+  Future<void> saveFullName(String fullName) => _write(_fullNameKey, fullName);
+
   // ─── Save user ID separately ──────────────────────
   Future<void> saveUserId(String id) async {
     await _write(_userIdKey, id);

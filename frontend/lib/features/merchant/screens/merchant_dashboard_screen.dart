@@ -1301,6 +1301,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
 
                           AppInput(
                             controller: landmarkCtrl,
+                            maxLength: 255,
                             hint: 'Area, street, building, landmark...',
                             label: 'Delivery Location',
                             prefixIcon: Icons.location_on_outlined,
@@ -1491,6 +1492,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                   const SizedBox(height: 10),
                                   AppInput(
                                     controller: notesCtrl,
+                                    maxLength: 500,
                                     hint:
                                         'Detailed location description for driver...',
                                     label: 'Location Notes for Driver',
@@ -1664,6 +1666,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                           const SizedBox(height: 12),
                           AppInput(
                             controller: notesCtrl,
+                            maxLength: 500,
                             hint: 'Any special instructions? (optional)',
                             label: 'Notes',
                             prefixIcon: Icons.note_outlined,

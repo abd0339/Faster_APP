@@ -9,12 +9,15 @@ public class LoginRequest {
 
     // ─── Can login with email OR phone ───────────────
     // Just send one of them, the other can be null
+    @Size(max = 254, message = "Email is too long")
     private String email;
 
+    @Size(max = 20, message = "Phone number is too long")
     private String phone;
 
     // ─── Password ────────────────────────────────────
     @NotBlank(message = "Password is required")
     @Size(min = 8, message = "Password must be at least 8 characters")
+    @Size(max = 72, message = "Password must be at most 72 characters")
     private String password;
 }

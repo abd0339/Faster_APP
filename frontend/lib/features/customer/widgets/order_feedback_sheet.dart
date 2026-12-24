@@ -167,6 +167,7 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
               const SizedBox(height: 14),
               AppInput(
                 controller: _noteCtrl,
+                maxLength: 1000,
                 hint: 'What went wrong?',
                 label: 'Tell us more',
                 maxLines: 3,

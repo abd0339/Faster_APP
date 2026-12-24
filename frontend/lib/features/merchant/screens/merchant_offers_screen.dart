@@ -669,6 +669,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                         // ─── Title ──────────────────
                         AppInput(
                           controller: titleCtrl,
+                          maxLength: 100,
                           hint: 'e.g. Weekend Special',
                           label: 'Title',
                           prefixIcon: Icons.local_offer_outlined,

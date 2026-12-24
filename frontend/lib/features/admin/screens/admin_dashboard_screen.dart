@@ -13,6 +13,7 @@ import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/edit_name_dialog.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
@@ -417,6 +418,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     }
+  }
+
+  // Also for drivers, whose own name is locked once their ID is sent.
+  Future<void> _editUserName(int id, String currentName) async {
+    final saved = await showEditNameDialog(
+      context,
+      title: 'Change name',
+      currentName: currentName,
+      save: (name) async {
+        final res = await ApiService.instance.patch(ApiConstants.adminUserName(id),
+            data: {'fullName': name});
+        return (res.data as Map)['fullName'] as String? ?? name;
+      },
+    );
+    if (saved == null || !mounted) return;
+    await _refreshCurrentTab();
+    if (mounted) _showSuccess('Name updated.');
   }
 
   Future<void> _unblockUser(int id) async {
@@ -1068,6 +1086,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   ),
                 if (double.tryParse(debt) != null && double.parse(debt) > 0)
                   const SizedBox(width: 10),
+                _renameButton(id, name),
+                const SizedBox(width: 10),
                 Expanded(
                   child: AppButton(
                     label: isBlocked ? 'Unblock' : 'Block',
@@ -1084,6 +1104,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ]),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _renameButton(int id, String name) {
+    return SizedBox(
+      height: 44,
+      width: 44,
+      child: IconButton.outlined(
+        tooltip: 'Change name',
+        onPressed: () => _editUserName(id, name),
+        icon: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 20),
       ),
     );
   }
@@ -1361,6 +1393,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ),
                 const SizedBox(width: 10),
               ],
+              _renameButton(id, name),
+              const SizedBox(width: 10),
               Expanded(
                 child: AppButton(
                   label: isBlocked ? 'Unblock' : 'Block',

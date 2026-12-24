@@ -89,19 +89,67 @@ public class GlobalExceptionHandler {
                         "timestamp", LocalDateTime.now()));
     }
 
-    // ─── Generic RuntimeException fallback ───────────
-    // For any RuntimeException not caught above.
-    // Returns 400 BAD REQUEST with the exception message.
-    // This covers legacy code that throws RuntimeException directly.
-    @ExceptionHandler(RuntimeException.class)
-    public ResponseEntity<Map<String, Object>> handleRuntimeException(
-            RuntimeException ex) {
+    // ─── Bad input that never reached a DTO ──────────
+    // Unreadable JSON, a wrong type ("abc" for a number), an unknown enum
+    // value, or a missing parameter: the caller's mistake, so 400 with a
+    // plain message, never the parser's internal text.
+    @ExceptionHandler({
+            org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.web.bind.MissingPathVariableException.class,
+            org.springframework.web.multipart.MultipartException.class })
+    public ResponseEntity<Map<String, Object>> handleUnreadableRequest(Exception ex) {
+        log.debug("Rejected request: {}", ex.getMessage());
+        return error(HttpStatus.BAD_REQUEST, "Some of the information sent is not valid.");
+    }
 
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleTooLarge(Exception ex) {
+        return error(HttpStatus.PAYLOAD_TOO_LARGE, "The file is too large.");
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> handleWrongMethod(Exception ex) {
+        return error(HttpStatus.METHOD_NOT_ALLOWED, "This action is not supported.");
+    }
+
+    @ExceptionHandler(org.springframework.web.servlet.resource.NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleNoResource(Exception ex) {
+        return error(HttpStatus.NOT_FOUND, "Not found.");
+    }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> handleResponseStatus(
+            org.springframework.web.server.ResponseStatusException ex) {
+        return error(HttpStatus.valueOf(ex.getStatusCode().value()),
+                ex.getReason() != null ? ex.getReason() : "Request failed.");
+    }
+
+    // ─── A database rule was broken ──────────────────
+    // e.g. a value too long for its column, or a duplicate. The database's
+    // own message names tables and columns, so it stays in the log.
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(Exception ex) {
+        log.warn("Data integrity violation: {}", ex.getMessage());
+        return error(HttpStatus.CONFLICT,
+                "This could not be saved. Please check what you entered and try again.");
+    }
+
+    // ─── Messages written for users ──────────────────
+    // Code in this project throws IllegalArgumentException with a message
+    // meant for the user (e.g. "Only image files are allowed").
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalArgument(
+            IllegalArgumentException ex) {
+        return error(HttpStatus.BAD_REQUEST,
+                ex.getMessage() != null ? ex.getMessage() : "Bad request");
+    }
+
+    private ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(Map.of(
                 "status", "error",
-                "message", ex.getMessage() != null
-                        ? ex.getMessage()
-                        : "Bad request",
+                "message", message,
                 "timestamp", LocalDateTime.now()));
     }
 

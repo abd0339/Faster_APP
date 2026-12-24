@@ -135,6 +135,7 @@ public class AuthController {
     public static class OtpRequest {
 
         @NotBlank(message = "Phone is required")
+        @Size(max = 20, message = "Phone number is too long")
         private String phone;
 
         @NotBlank(message = "Code is required")

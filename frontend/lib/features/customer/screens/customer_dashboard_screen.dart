@@ -785,6 +785,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                         const SizedBox(height: 12),
                         AppInput(
                           controller: notesCtrl,
+                          maxLength: 500,
                           hint: 'Any notes for the driver? (optional)',
                           label: 'Notes',
                           prefixIcon: Icons.note_outlined,

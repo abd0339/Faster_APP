@@ -214,6 +214,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                 children: [
                   TextFormField(
                     controller: _plateController,
+                    maxLength: 20,
                     style: AppTextStyles.bodyLarge.copyWith(
                       letterSpacing: 4,
                       fontWeight: FontWeight.w700,

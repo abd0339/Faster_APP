@@ -26,6 +26,7 @@ class ApiConstants {
   static const String resetPassword = '/api/auth/reset-password';
   static const String currentUser = '/api/users/me';
   static const String deleteAccount = '/api/users/me/delete';
+  static const String changeName = '/api/users/me/name';
   static const String resendEmailVerification = '/api/users/me/verify-email';
   // M5: revokes the token server-side so it stops working straight
   // away rather than staying valid for the rest of its 10-day life.
@@ -123,6 +124,7 @@ class ApiConstants {
   // ─── Admin — dynamic ──────────────────────────────
   static String adminUserById(int id) => '/api/admin/users/$id';
   static String adminBlockUser(int id) => '/api/admin/users/$id/block';
+  static String adminUserName(int id) => '/api/admin/users/$id/name';
   static String adminUnblockUser(int id) => '/api/admin/users/$id/unblock';
   static String adminDeactivateUser(int id) =>
       '/api/admin/users/$id/deactivate';

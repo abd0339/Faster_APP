@@ -15,6 +15,7 @@ public class OfferRequest {
           message = "Title must be between 3 and 100 characters")
     private String title;
 
+    @Size(max = 1000, message = "Description is too long (1000 characters max)")
     private String description;
 
     private BigDecimal discountPercent;

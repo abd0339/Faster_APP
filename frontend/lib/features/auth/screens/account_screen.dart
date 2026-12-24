@@ -8,9 +8,11 @@ import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/edit_name_dialog.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/legal_links.dart';
 import '../bloc/auth_bloc.dart';
+import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 
 /// Opens [AccountScreen]; sits in the header of every dashboard.
@@ -67,6 +69,24 @@ class AccountScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _editName(BuildContext context, AuthSuccess state) async {
+    final isStore = state.role == 'MERCHANT';
+    final saved = await showEditNameDialog(
+      context,
+      title: isStore ? 'Store name' : 'Your name',
+      currentName: state.fullName,
+      save: (name) async {
+        final res = await ApiService.instance.patch(ApiConstants.changeName,
+            data: {'fullName': name});
+        return (res.data as Map)['fullName'] as String? ?? name;
+      },
+    );
+    if (saved != null && context.mounted) {
+      context.read<AuthBloc>().add(NameChanged(saved));
+      AppToast.success(context, isStore ? 'Store name updated' : 'Name updated');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AuthBloc>().state;
@@ -89,7 +109,20 @@ class AccountScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(state.fullName, style: AppTextStyles.headlineSmall),
+                    Row(children: [
+                      Expanded(
+                        child: Text(state.fullName,
+                            style: AppTextStyles.headlineSmall),
+                      ),
+                      IconButton(
+                        tooltip: state.role == 'MERCHANT'
+                            ? 'Edit store name'
+                            : 'Edit name',
+                        icon: const Icon(Icons.edit_outlined,
+                            color: AppColors.primary, size: 20),
+                        onPressed: () => _editName(context, state),
+                      ),
+                    ]),
                     const SizedBox(height: AppSpacing.xs),
                     Text(state.phone, style: AppTextStyles.bodyMedium),
                     Text(state.email, style: AppTextStyles.bodyMedium),

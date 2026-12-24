@@ -640,6 +640,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               const SizedBox(height: AppSpacing.md),
               AppInput(
                   controller: _notesCtrl,
+                  maxLength: 500,
                   hint: 'Notes for driver (optional)',
                   label: 'Notes',
                   prefixIcon: Icons.note_outlined),

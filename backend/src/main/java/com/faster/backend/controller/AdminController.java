@@ -14,6 +14,8 @@ import com.faster.backend.security.DriverLookupSupport;
 import com.faster.backend.service.AdminService;
 import com.faster.backend.service.FileStorageService;
 import com.faster.backend.service.LedgerService;
+import com.faster.backend.service.NameService;
+import com.faster.backend.controller.CurrentUserController.NameRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -38,6 +40,7 @@ public class AdminController {
         private final com.faster.backend.service.OrderFeedbackService feedbackService;
         private final AuthenticatedUserResolver authResolver;
         private final DriverLookupSupport driverLookupSupport;
+        private final NameService nameService;
 
         // ─────────────────────────────────────────────────
         // DASHBOARD STATS
@@ -108,6 +111,18 @@ public class AdminController {
                 return ResponseEntity.ok(Map.of(
                                 "message", "User blocked successfully",
                                 "user", user));
+        }
+
+        // PATCH /api/admin/users/{id}/name
+        // Also for drivers, whose own name is locked once their ID is sent.
+        @PatchMapping("/users/{id}/name")
+        public ResponseEntity<?> changeUserName(
+                        @PathVariable Long id,
+                        @Valid @RequestBody NameRequest request) {
+                User user = nameService.changeNameByAdmin(id, request.getFullName());
+                return ResponseEntity.ok(Map.of(
+                                "message", "Name updated",
+                                "fullName", user.getFullName()));
         }
 
         // PATCH /api/admin/users/{id}/unblock

@@ -425,6 +425,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           // Notes
                           AppInput(
                             controller: _notesCtrl,
+                            maxLength: 500,
                             hint: 'Special instructions (optional)',
                             label: 'Notes',
                             prefixIcon: Icons.note_outlined,

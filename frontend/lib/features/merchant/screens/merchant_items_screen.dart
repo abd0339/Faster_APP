@@ -646,6 +646,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                 const SizedBox(height: 20),
                 AppInput(
                   controller: nameCtrl,
+                  maxLength: 100,
                   hint: 'Item name (e.g. Cheeseburger)',
                   label: 'Name',
                   prefixIcon: Icons.fastfood_outlined,

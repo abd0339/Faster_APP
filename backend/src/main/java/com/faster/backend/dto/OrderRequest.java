@@ -1,5 +1,7 @@
 package com.faster.backend.dto;
 
+import jakarta.validation.constraints.Size;
+
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.RideVehicle;
 import jakarta.validation.constraints.DecimalMax;
@@ -62,6 +64,7 @@ public class OrderRequest {
     @DecimalMin(value = "-180.0", message = "Invalid pickup longitude")
     @DecimalMax(value = "180.0", message = "Invalid pickup longitude")
     private Double pickupLng;
+    @Size(max = 255, message = "Pickup address is too long")
     private String pickupAddress;
 
     // ─── Delivery location ────────────────────────────
@@ -78,9 +81,11 @@ public class OrderRequest {
     @DecimalMin(value = "-180.0", message = "Invalid delivery longitude")
     @DecimalMax(value = "180.0", message = "Invalid delivery longitude")
     private Double deliveryLng;
+    @Size(max = 255, message = "Delivery address is too long")
     private String deliveryAddress;
 
     // ─── Notes ────────────────────────────────────────
+    @Size(max = 500, message = "Notes are too long (500 characters max)")
     private String customerNotes;
 
     // ─── Order type ───────────────────────────────────
@@ -98,8 +103,10 @@ public class OrderRequest {
     private Boolean isO2O = false;
 
     // Required only when isO2O = true
+    @Size(max = 20, message = "Phone number is too long")
     private String offlineCustomerPhone;
 
     // Landmark/address of offline customer
+    @Size(max = 255, message = "Landmark is too long")
     private String offlineLandmark;
 }

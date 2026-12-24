@@ -618,6 +618,7 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
                           // ─── Name field ─────────────
                           AppInput(
                             controller: nameController,
+                            maxLength: 50,
                             hint: 'e.g. Burgers, Drinks, Desserts',
                             label: 'Category Name',
                             prefixIcon: Icons.label_outline,

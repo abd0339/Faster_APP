@@ -54,7 +54,10 @@ public class LoginThrottleService {
         try {
             String key = PREFIX + userId;
             Long count = redis.opsForValue().increment(key);
-            if (count != null && count == 1) {
+            // Also when the key has no expiry (-1), so a lost EXPIRE can
+            // never lock the account forever.
+            if (count != null && (count == 1
+                    || Long.valueOf(-1L).equals(redis.getExpire(key)))) {
                 redis.expire(key, lockTime);
             }
             if (count != null && count >= maxFailures) {

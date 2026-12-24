@@ -16,6 +16,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<ResendOtpRequested>(_onResendOtp);
     on<LogoutRequested>(_onLogout);
     on<CheckAuthStatus>(_onCheckAuth);
+    on<NameChanged>(_onNameChanged);
   }
 
   // ─── REGISTER ─────────────────────────────────────
@@ -204,6 +205,20 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   // ─── CHECK SESSION ────────────────────────────────
+  // Keeps the stored name and every screen showing it up to date.
+  Future<void> _onNameChanged(NameChanged event, Emitter<AuthState> emit) async {
+    final current = state;
+    if (current is! AuthSuccess) return;
+    await StorageService.instance.saveFullName(event.fullName);
+    emit(AuthSuccess(
+      token: current.token,
+      role: current.role,
+      fullName: event.fullName,
+      email: current.email,
+      phone: current.phone,
+    ));
+  }
+
   Future<void> _onCheckAuth(
     CheckAuthStatus event,
     Emitter<AuthState> emit,

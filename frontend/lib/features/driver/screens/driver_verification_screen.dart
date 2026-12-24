@@ -747,6 +747,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             padding: const EdgeInsets.all(20),
             child: TextField(
               controller: _plateCtrl,
+              maxLength: 20,
               onChanged: (_) => setState(() {}),
               style: AppTextStyles.headlineLarge.copyWith(
                 letterSpacing: 6,

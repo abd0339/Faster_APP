@@ -1,5 +1,7 @@
 package com.faster.backend.dto;
 
+import jakarta.validation.constraints.Size;
+
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,8 +18,10 @@ public class DebtSettlementRequest {
 
     // OMT or WishMoney transaction reference number
     @NotBlank(message = "Payment reference is required")
+    @Size(max = 100, message = "Payment reference is too long")
     private String paymentReference;
 
     // Optional note from admin
+    @Size(max = 255, message = "Note is too long")
     private String adminNote;
 }

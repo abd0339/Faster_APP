@@ -2,6 +2,7 @@ package com.faster.backend.service;
 
 import com.faster.backend.entity.StoreSchedule;
 import com.faster.backend.entity.User;
+import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.StoreScheduleRepository;
 import com.faster.backend.repository.UserRepository;
@@ -32,6 +33,19 @@ public class StoreScheduleService {
             LocalTime openTime,
             LocalTime closeTime,
             Boolean isClosed) {
+
+        boolean closed = Boolean.TRUE.equals(isClosed);
+        if (day == null) {
+            throw new BusinessException("Day of the week is required");
+        }
+        // An open day without hours used to be saved, and then crashed the
+        // store list for every customer when it was read.
+        if (!closed && (openTime == null || closeTime == null)) {
+            throw new BusinessException("Opening and closing times are required for an open day");
+        }
+        if (!closed && openTime.equals(closeTime)) {
+            throw new BusinessException("Opening and closing times cannot be the same");
+        }
 
         User merchant = userRepository.findById(merchantId)
                 .orElseThrow(() -> new NotFoundException(
@@ -125,6 +139,10 @@ public class StoreScheduleService {
     // continuation — only relevant if it crosses midnight, in which
     // case it's still open until closeTime this morning.
     private boolean isOpenAt(StoreSchedule s, LocalTime nowTime, boolean isToday) {
+        // Rows saved before hours were required may have none: treat as closed.
+        if (s.getOpenTime() == null || s.getCloseTime() == null) {
+            return false;
+        }
         boolean crossesMidnight = s.getCloseTime().isBefore(s.getOpenTime());
 
         if (isToday) {

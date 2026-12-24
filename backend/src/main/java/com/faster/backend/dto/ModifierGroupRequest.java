@@ -9,6 +9,7 @@ import java.util.List;
 public class ModifierGroupRequest {
 
     @NotBlank(message = "Group name is required")
+    @Size(max = 100, message = "Name is too long")
     private String name;
 
     private Boolean isRequired;
@@ -26,6 +27,7 @@ public class ModifierGroupRequest {
     public static class OptionItem {
 
         @NotBlank(message = "Option name is required")
+        @Size(max = 100, message = "Name is too long")
         private String name;
 
         private BigDecimal extraPrice;

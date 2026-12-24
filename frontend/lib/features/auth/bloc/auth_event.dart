@@ -57,3 +57,9 @@ class ResendOtpRequested extends AuthEvent {
 class LogoutRequested extends AuthEvent {}
 
 class CheckAuthStatus extends AuthEvent {}
+
+/// The signed-in user's name was changed on the server.
+class NameChanged extends AuthEvent {
+  final String fullName;
+  NameChanged(this.fullName);
+}

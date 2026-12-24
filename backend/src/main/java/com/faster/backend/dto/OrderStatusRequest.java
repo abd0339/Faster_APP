@@ -12,6 +12,7 @@ public class OrderStatusRequest {
     private Order.OrderStatus status;
 
     // Required only when status = DISPUTED
+    @Size(max = 1000, message = "Reason is too long (1000 characters max)")
     private String disputeReason;
 
     // Optional, for status = CANCELLED: shown to the customer

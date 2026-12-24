@@ -13,6 +13,7 @@ public class CategoryRequest {
     private String name;
 
     // Emoji or icon URL (optional)
+    @Size(max = 16, message = "Icon is too long")
     private String icon;
 
     // Display order in menu (optional, default 0)

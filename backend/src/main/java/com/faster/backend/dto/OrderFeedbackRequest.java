@@ -1,5 +1,7 @@
 package com.faster.backend.dto;
 
+import jakarta.validation.constraints.Size;
+
 import lombok.Data;
 
 /**
@@ -19,6 +21,7 @@ public class OrderFeedbackRequest {
     private Boolean driverThumbsUp;
 
     // Required only when driverThumbsUp == false
+    @Size(max = 1000, message = "Note is too long (1000 characters max)")
     private String negativeNote;
 
     // 1-5, or null if the customer skipped this specific rating

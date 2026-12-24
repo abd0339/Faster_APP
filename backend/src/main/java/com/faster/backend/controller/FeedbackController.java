@@ -29,7 +29,7 @@ public class FeedbackController {
     @PostMapping("/api/orders/{orderId}/feedback")
     public ResponseEntity<?> submitFeedback(
             @PathVariable Long orderId,
-            @RequestBody OrderFeedbackRequest req,
+            @jakarta.validation.Valid @RequestBody OrderFeedbackRequest req,
             Authentication auth) {
 
         Long customerId = authResolver.resolveId(auth);

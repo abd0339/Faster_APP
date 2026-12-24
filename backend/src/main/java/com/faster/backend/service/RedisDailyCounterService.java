@@ -47,9 +47,11 @@ public class RedisDailyCounterService {
      */
     public Long incrementWithDailyWindow(String key) {
         Long count = redisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1L) {
-            // First hit in this window — start the 24h clock.
-            // Without this the key would live forever.
+        // First hit in this window: start the 24h clock. Also when the key
+        // has no expiry (-1): if that first EXPIRE was lost, the counter
+        // would never reset and the user would stay blocked for good.
+        if (count != null && (count == 1L
+                || Long.valueOf(-1L).equals(redisTemplate.getExpire(key)))) {
             redisTemplate.expire(key, DAY);
         }
         return count;

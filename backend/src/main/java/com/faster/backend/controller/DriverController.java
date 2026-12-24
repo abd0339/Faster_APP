@@ -225,7 +225,7 @@ public class DriverController {
     // ─────────────────────────────────────────────────
     @PostMapping("/profile")
     public ResponseEntity<?> submitProfile(
-            @RequestBody DriverProfileRequest req,
+            @jakarta.validation.Valid @RequestBody DriverProfileRequest req,
             Authentication auth) {
 
         Long driverId = authResolver.resolveId(auth);
@@ -287,10 +287,12 @@ public class DriverController {
     @Data
     public static class DriverProfileRequest {
         private String vehicleType;  // MOTO / CAR / TOKTOK / VAN
+        @jakarta.validation.constraints.Size(max = 20, message = "Plate number is too long")
         private String vehiclePlate;
         private String driverMode;   // PACKAGE / PEOPLE / HYBRID
         private Double currentLat;
         private Double currentLng;
+        @jakarta.validation.constraints.Size(max = 255, message = "Location is too long")
         private String currentLocation;
     }
 
