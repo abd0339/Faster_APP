@@ -71,6 +71,9 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
     }
   }
 
+  // Only when the server said so: the order itself is checked there again.
+  bool get _isClosed => _storeStatus?['isOpen'] == false;
+
   void _addToCart(Map<String, dynamic> item) {
     if (!kIsWeb) HapticFeedback.lightImpact();
 
@@ -159,7 +162,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
   @override
   Widget build(BuildContext context) {
     final cartCount = CartService.instance.totalItems;
-    final isOpen = _storeStatus?['isOpen'] as bool? ?? false;
+    final isOpen = !_isClosed;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -237,10 +240,14 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
                     color: isOpen ? AppColors.accent : AppColors.error,
                   ),
                 ),
-                Text(
-                  isOpen ? 'Open' : 'Closed',
-                  style: AppTextStyles.caption.copyWith(
-                    color: isOpen ? AppColors.accent : AppColors.error,
+                Expanded(
+                  child: Text(
+                    isOpen
+                        ? 'Open'
+                        : _storeStatus?['message'] as String? ?? 'Closed',
+                    style: AppTextStyles.caption.copyWith(
+                      color: isOpen ? AppColors.accent : AppColors.error,
+                    ),
                   ),
                 ),
               ]),
@@ -420,24 +427,25 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
           ),
 
           // Add / Qty control
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.md),
-            child: qty == 0
-                ? GestureDetector(
-                    onTap: () => _addToCart(item),
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(10),
+          if (!_isClosed)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.md),
+              child: qty == 0
+                  ? GestureDetector(
+                      onTap: () => _addToCart(item),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.add_rounded,
+                            color: AppColors.background, size: 20),
                       ),
-                      child: const Icon(Icons.add_rounded,
-                          color: AppColors.background, size: 20),
-                    ),
-                  )
-                : _qtyControl(itemId, qty),
-          ),
+                    )
+                  : _qtyControl(itemId, qty),
+            ),
         ]),
       ),
     );

@@ -35,6 +35,8 @@ class OrderServiceOrderLimitTest {
     @Mock
     private OrderRepository orderRepository;
     @Mock
+    private StoreScheduleService storeSchedules;
+    @Mock
     private UserRepository userRepository;
     @Mock
     private LocationService locationService;
@@ -60,7 +62,7 @@ class OrderServiceOrderLimitTest {
     void setUp() {
         service = new OrderService(orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService, pricingService,
-                pushNotificationService, dispatchService, new DispatchProperties(), messageLimits);
+                pushNotificationService, dispatchService, new DispatchProperties(), messageLimits, storeSchedules);
         when(userRepository.findById(SENDER)).thenReturn(Optional.of(sender));
         BigDecimal fee = new BigDecimal("5.00");
         lenient().when(pricingService.calculateRideFee(any(), any(), any(), any(), any())).thenReturn(fee);

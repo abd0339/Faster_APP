@@ -55,6 +55,8 @@ class PhoneSpellingTest {
     @Mock private LiveSessions liveSessions;
     @Mock private LoginThrottleService loginThrottle;
     @Mock private OrderRepository orderRepository;
+    @Mock
+    private StoreScheduleService storeSchedules;
     @Mock private LocationService locationService;
     @Mock private SimpMessagingTemplate messagingTemplate;
     @Mock private LedgerService ledgerService;
@@ -76,7 +78,7 @@ class PhoneSpellingTest {
                 emailVerificationService, liveSessions, loginThrottle);
         orders = new OrderService(orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService, pricingService,
-                pushNotificationService, dispatchService, new DispatchProperties(), messageLimits);
+                pushNotificationService, dispatchService, new DispatchProperties(), messageLimits, storeSchedules);
         lenient().when(passwordEncoder.matches(any(), any())).thenReturn(true);
         lenient().when(userRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         lenient().when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));

@@ -51,6 +51,7 @@ public class OrderService {
         private final DispatchService dispatchService;
         private final com.faster.backend.config.DispatchProperties dispatchProperties;
         private final MessageLimitService messageLimits;
+        private final StoreScheduleService storeSchedules;
 
         // This exact call was copy-pasted at all 4 order-creation call
         // sites plus both delivery-fee-recalculation call sites (6
@@ -264,6 +265,9 @@ public class OrderService {
 
                 User merchant = getAvailableStore(merchantId);
                 User customer = getUser(customerId);
+                storeSchedules.closedMessage(merchantId).ifPresent(message -> {
+                        throw new BusinessException(message);
+                });
                 if (merchant.getStoreLatitude() == null || merchant.getStoreLongitude() == null) {
                         throw new BusinessException(
                                         "This store has not set its location yet, so it cannot take orders");

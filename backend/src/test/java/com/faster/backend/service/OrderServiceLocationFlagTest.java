@@ -101,7 +101,8 @@ class OrderServiceLocationFlagTest {
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
                 pricingService, pushNotificationService, dispatchService, new com.faster.backend.config.DispatchProperties(),
-                org.mockito.Mockito.mock(com.faster.backend.service.MessageLimitService.class));
+                org.mockito.Mockito.mock(com.faster.backend.service.MessageLimitService.class),
+                org.mockito.Mockito.mock(StoreScheduleService.class));
     }
 
     private Order existingOrder() {

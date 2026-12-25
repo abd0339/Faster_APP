@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/features/customer/screens/customer_store_menu_screen.dart';
+import 'package:faster_app/features/customer/services/cart_service.dart';
 import 'package:faster_app/shared/widgets/app_toast.dart';
 
 import '../../../helpers/fake_http.dart';
@@ -123,5 +124,47 @@ void main() {
 
     await tester.pump(AppToast.displayDuration);
     await tester.pump();
+  });
+
+  Future<void> openStore(
+      WidgetTester tester, Map<String, dynamic> status) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    CartService.instance.clear();
+    addTearDown(CartService.instance.clear);
+    _responses.addAll({
+      '/api/store/42/menu': jsonEncode({
+        'menu': [
+          {
+            'name': 'Mains',
+            'icon': '',
+            'items': [
+              {'id': 1, 'name': 'Burger', 'price': 5.0, 'isAvailable': true},
+            ],
+          },
+        ],
+      }),
+      '/api/store/42/status': jsonEncode(status),
+    });
+    await tester.pumpWidget(const MaterialApp(
+      home: CustomerStoreMenuScreen(merchantId: 42, merchantName: 'Test'),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+
+  // The page said "Closed" and still took the order.
+  testWidgets('a closed store says when it opens and adds nothing',
+      (tester) async {
+    await openStore(tester, {
+      'isOpen': false,
+      'message': 'This store is closed. It opens at 09:00.',
+    });
+    expect(
+        find.text('This store is closed. It opens at 09:00.'), findsOneWidget);
+    expect(find.byIcon(Icons.add_rounded), findsNothing);
+    expect(find.text('Burger'), findsOneWidget);
+    expect(CartService.instance.totalItems, 0);
   });
 }

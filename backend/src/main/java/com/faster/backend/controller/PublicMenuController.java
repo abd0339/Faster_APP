@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // ─── PUBLIC — No JWT needed ───────────────────────────
 // This is what customers see when they open a store
@@ -78,15 +79,13 @@ public class PublicMenuController {
                 List<PublicMenuDTO.CategoryDTO> menu = menuCacheService
                                 .getFullMenu(merchantId);
 
-                boolean isOpen = scheduleService
-                                .isStoreOpenNow(merchantId);
+                Optional<String> closedMessage = scheduleService
+                                .closedMessage(merchantId);
 
                 return ResponseEntity.ok(Map.of(
-                                "isOpen", isOpen,
+                                "isOpen", closedMessage.isEmpty(),
                                 "menu", menu,
-                                "message", isOpen
-                                                ? "Store is open"
-                                                : "Store is closed — you can pre-order"));
+                                "message", closedMessage.orElse("Store is open")));
         }
 
         // ─── GET /api/store/{merchantId}/status ───────────
@@ -94,12 +93,13 @@ public class PublicMenuController {
         public ResponseEntity<?> getStoreStatus(
                         @PathVariable Long merchantId) {
 
-                boolean isOpen = scheduleService
-                                .isStoreOpenNow(merchantId);
+                Optional<String> closedMessage = scheduleService
+                                .closedMessage(merchantId);
 
                 return ResponseEntity.ok(Map.of(
                                 "merchantId", merchantId,
-                                "isOpen", isOpen));
+                                "isOpen", closedMessage.isEmpty(),
+                                "message", closedMessage.orElse("Store is open")));
         }
 
         // ─── GET /api/store/{merchantId}/offers ───────────

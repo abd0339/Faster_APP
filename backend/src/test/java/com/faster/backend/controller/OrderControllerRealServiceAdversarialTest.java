@@ -108,7 +108,8 @@ class OrderControllerRealServiceAdversarialTest {
                 messagingTemplate, ledgerService, communicationService,
                 pricingService, pushNotificationService, dispatchService,
                 new com.faster.backend.config.DispatchProperties(),
-                org.mockito.Mockito.mock(com.faster.backend.service.MessageLimitService.class));
+                org.mockito.Mockito.mock(com.faster.backend.service.MessageLimitService.class),
+                org.mockito.Mockito.mock(com.faster.backend.service.StoreScheduleService.class));
 
         OrderController controller =
                 new OrderController(orderService, orderRepository, authResolver, LINKS);

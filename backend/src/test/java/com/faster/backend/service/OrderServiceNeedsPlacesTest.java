@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -42,6 +43,8 @@ class OrderServiceNeedsPlacesTest {
     @Mock
     private OrderRepository orderRepository;
     @Mock
+    private StoreScheduleService storeSchedules;
+    @Mock
     private UserRepository userRepository;
     @Mock
     private LocationService locationService;
@@ -68,7 +71,7 @@ class OrderServiceNeedsPlacesTest {
     void setUp() {
         service = new OrderService(orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService, pricingService,
-                pushNotificationService, dispatchService, new DispatchProperties(), messageLimits);
+                pushNotificationService, dispatchService, new DispatchProperties(), messageLimits, storeSchedules);
         lenient().when(userRepository.findById(CUSTOMER))
                 .thenReturn(Optional.of(User.builder().id(CUSTOMER).build()));
         lenient().when(userRepository.findById(STORE)).thenReturn(Optional.of(store));
@@ -127,5 +130,14 @@ class OrderServiceNeedsPlacesTest {
     void aPhoneOrderWithoutPickupWouldNeverReachADriver() {
         refused(() -> service.createO2OOrder(STORE, "+96170000000", "near the bank",
                 BigDecimal.TEN, null, null, "typed", LAT, LNG), "your store's location");
+    }
+
+    @Test
+    void aClosedStoreGetsNoOrders() {
+        store.setStoreLatitude(LAT);
+        store.setStoreLongitude(LNG);
+        when(storeSchedules.closedMessage(STORE)).thenReturn(Optional.of("This store is closed."));
+        refused(() -> service.createOrder(STORE, CUSTOMER, List.of(), null, null, null,
+                LAT, LNG, "b", null, Order.OrderType.LOGISTICS), "store is closed");
     }
 }

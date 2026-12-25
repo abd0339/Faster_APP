@@ -7,17 +7,22 @@ import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.StoreScheduleRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.BusinessDay;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.TextStyle;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -120,26 +125,52 @@ public class StoreScheduleService {
         if (merchantIds.isEmpty()) {
             return result;
         }
+        Map<Long, List<StoreSchedule>> weeks = scheduleRepository
+                .findByMerchantIdIn(merchantIds).stream()
+                .collect(Collectors.groupingBy(s -> s.getMerchant().getId()));
         for (Long id : merchantIds) {
-            result.put(id, false);
-        }
-
-        ZonedDateTime now = ZonedDateTime.now(
-            ZoneId.of("Asia/Beirut"));
-        LocalTime nowTime = now.toLocalTime();
-
-        StoreSchedule.DayOfWeek today = toScheduleDay(now.getDayOfWeek());
-        StoreSchedule.DayOfWeek yesterday = toScheduleDay(now.getDayOfWeek().minus(1));
-
-        List<StoreSchedule> schedules = scheduleRepository
-                .findOpenSchedules(merchantIds, List.of(today, yesterday));
-
-        for (StoreSchedule s : schedules) {
-            if (isOpenAt(s, nowTime, s.getDayOfWeek() == today)) {
-                result.put(s.getMerchant().getId(), true);
-            }
+            result.put(id, isOpen(weeks.getOrDefault(id, List.of()), ZonedDateTime.now(BusinessDay.ZONE)));
         }
         return result;
+    }
+
+    // ─── What to tell a customer of a closed store ────
+    // Empty while it is open.
+    public Optional<String> closedMessage(Long merchantId) {
+        return closedMessage(getSchedule(merchantId), ZonedDateTime.now(BusinessDay.ZONE));
+    }
+
+    static Optional<String> closedMessage(List<StoreSchedule> week, ZonedDateTime now) {
+        if (isOpen(week, now)) {
+            return Optional.empty();
+        }
+        for (int days = 0; days <= 7; days++) {
+            StoreSchedule.DayOfWeek day = toScheduleDay(now.getDayOfWeek().plus(days));
+            for (StoreSchedule s : week) {
+                if (s.getDayOfWeek() != day || Boolean.TRUE.equals(s.getIsClosed())
+                        || s.getOpenTime() == null || s.getCloseTime() == null
+                        || (days == 0 && !now.toLocalTime().isBefore(s.getOpenTime()))) {
+                    continue;
+                }
+                String when = days == 0 ? "" : days == 1 ? "tomorrow "
+                        : "on " + now.getDayOfWeek().plus(days)
+                                .getDisplayName(TextStyle.FULL, Locale.ENGLISH) + " ";
+                return Optional.of("This store is closed. It opens " + when + "at "
+                        + s.getOpenTime().format(DateTimeFormatter.ofPattern("HH:mm")) + ".");
+            }
+        }
+        return Optional.of("This store is closed.");
+    }
+
+    // A store that never set its hours counts as open: it has always been
+    // getting orders.
+    private static boolean isOpen(List<StoreSchedule> week, ZonedDateTime now) {
+        StoreSchedule.DayOfWeek today = toScheduleDay(now.getDayOfWeek());
+        StoreSchedule.DayOfWeek yesterday = toScheduleDay(now.getDayOfWeek().minus(1));
+        return week.isEmpty() || week.stream()
+                .filter(s -> !Boolean.TRUE.equals(s.getIsClosed()))
+                .anyMatch(s -> s.getDayOfWeek() == today && isOpenAt(s, now.toLocalTime(), true)
+                        || s.getDayOfWeek() == yesterday && isOpenAt(s, now.toLocalTime(), false));
     }
 
     // isToday=true: checking a schedule against ITS OWN day — the
@@ -150,7 +181,7 @@ public class StoreScheduleService {
     // isToday=false: checking YESTERDAY's schedule for overnight
     // continuation — only relevant if it crosses midnight, in which
     // case it's still open until closeTime this morning.
-    private boolean isOpenAt(StoreSchedule s, LocalTime nowTime, boolean isToday) {
+    private static boolean isOpenAt(StoreSchedule s, LocalTime nowTime, boolean isToday) {
         // Rows saved before hours were required may have none: treat as closed.
         if (s.getOpenTime() == null || s.getCloseTime() == null) {
             return false;
@@ -168,7 +199,7 @@ public class StoreScheduleService {
         }
     }
 
-    private StoreSchedule.DayOfWeek toScheduleDay(DayOfWeek javaDow) {
+    private static StoreSchedule.DayOfWeek toScheduleDay(DayOfWeek javaDow) {
         return StoreSchedule.DayOfWeek.valueOf(javaDow.name());
     }
 }
