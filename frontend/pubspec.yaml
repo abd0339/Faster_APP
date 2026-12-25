@@ -73,6 +73,7 @@ dependencies:
   permission_handler: ^11.3.1
   connectivity_plus: ^5.0.2
   battery_plus: ^4.0.2
+  flutter_cache_manager: ^3.4.1
 
 dev_dependencies:
   flutter_test:

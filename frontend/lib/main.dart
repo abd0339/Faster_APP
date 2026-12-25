@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'core/services/api_service.dart';
+import 'core/services/map_source.dart';
 import 'core/services/storage_service.dart';
 import 'core/router/app_router.dart';
 import 'features/auth/bloc/auth_bloc.dart';
@@ -92,6 +93,8 @@ void main() async {
 
   // ─── Initialize services ──────────────────────────
   await ApiService.instance.init();
+  // ignore: discarded_futures
+  MapSource.load();
 
   // ─── FIX: check for a public tracking link FIRST ──
   // A customer clicking the WhatsApp/SMS tracking link
