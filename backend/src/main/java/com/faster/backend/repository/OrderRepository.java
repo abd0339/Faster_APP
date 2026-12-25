@@ -90,6 +90,7 @@ public interface OrderRepository
 
     // ─── All orders for a driver ──────────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "LEFT JOIN FETCH o.merchant " +
            "WHERE o.driver.id = :driverId " +
            "ORDER BY o.createdAt DESC")
     List<Order> findByDriverIdOrderByCreatedAtDesc(

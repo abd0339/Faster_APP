@@ -1621,6 +1621,7 @@ public class OrderService {
                 message.put("grandTotal", orEmpty(order.getGrandTotal()));
                 message.put("deliveryFee", orEmpty(order.getDeliveryFee()));
                 message.put("commissionIfAccepted", orEmpty(order.getCommissionAmount()));
+                message.put("storeName", orEmpty(order.storeName()));
                 message.put("pickupAddress", orEmpty(order.getPickupAddress()));
                 message.put("deliveryAddress", orEmpty(order.getDeliveryAddress()));
                 return message;

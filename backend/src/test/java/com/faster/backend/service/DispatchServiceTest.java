@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,7 @@ class DispatchServiceTest {
     private final SimpMessagingTemplate messaging = mock(SimpMessagingTemplate.class);
     private final PushNotificationService push = mock(PushNotificationService.class);
     private final TaskScheduler scheduler = mock(TaskScheduler.class);
+    private final RoutingService routing = mock(RoutingService.class);
     private final DispatchProperties properties = new DispatchProperties();
     private final List<Runnable> scheduled = new ArrayList<>();
     private final Set<String> offered = new HashSet<>();
@@ -54,7 +56,7 @@ class DispatchServiceTest {
 
     @BeforeEach
     void setUp() {
-        dispatch = new DispatchService(locations, redis, messaging, push, scheduler, properties);
+        dispatch = new DispatchService(locations, redis, messaging, push, scheduler, properties, routing);
         when(redis.opsForSet()).thenReturn(sets);
         when(redis.opsForValue()).thenReturn(values);
         when(scheduler.schedule(any(Runnable.class), any(Instant.class))).thenAnswer(inv -> {
@@ -91,7 +93,7 @@ class DispatchServiceTest {
     }
 
     private static Candidate driver(long id, double km, String vehicle, String debt) {
-        return new Candidate(id, km, vehicle, new BigDecimal(debt), Instant.EPOCH);
+        return new Candidate(id, km, 33.9 + km / 111, 35.5, vehicle, new BigDecimal(debt), Instant.EPOCH);
     }
 
     private void nearby(double radiusKm, Candidate... drivers) {
@@ -247,12 +249,41 @@ class DispatchServiceTest {
     }
 
     @Test
+    void withMoreDriversThanOffersTheFirstOnesThereByRoadGetIt() {
+        // Driver 1 is the nearest on the map but on the other side of a valley,
+        // and there is no road at all from driver 2.
+        nearby(3, driver(1, 0.2, "CAR", "0"), driver(2, 0.4, "CAR", "0"),
+                driver(3, 0.6, "CAR", "0"), driver(4, 0.8, "CAR", "0"),
+                driver(5, 1.0, "CAR", "0"), driver(6, 1.2, "CAR", "0"),
+                driver(7, 1.4, "CAR", "0"));
+        when(routing.secondsTo(any(), any())).thenReturn(Optional.of(List.of(
+                900.0, Double.POSITIVE_INFINITY, 120.0, 130.0, 140.0, 150.0, 160.0)));
+
+        active = true;
+        dispatch.runWave(ride(RideVehicle.CAR), new DispatchProperties.Wave(3, 5, 0));
+
+        assertEquals(Set.of("3", "4", "5", "6", "7"), offered);
+    }
+
+    @Test
+    void withoutRoadDataTheNearestDriversGetIt() {
+        nearby(3, driver(1, 0.2, "CAR", "0"), driver(2, 0.4, "CAR", "0"),
+                driver(3, 0.6, "CAR", "0"));
+        when(routing.secondsTo(any(), any())).thenReturn(Optional.empty());
+
+        active = true;
+        dispatch.runWave(ride(RideVehicle.CAR), new DispatchProperties.Wave(3, 2, 0));
+
+        assertEquals(Set.of("1", "2"), offered);
+    }
+
+    @Test
     void aDriverWhoCameOnlineThisMomentWaitsUntilTheirAppIsListening() {
-        nearby(15, new Candidate(7, 2.0, "CAR", BigDecimal.ZERO, Instant.now().minusSeconds(3)));
+        nearby(15, new Candidate(7, 2.0, 33.9, 35.5, "CAR", BigDecimal.ZERO, Instant.now().minusSeconds(3)));
         assertEquals(List.of(), dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true));
         assertEquals(Set.of(), offered);
 
-        nearby(15, new Candidate(7, 2.0, "CAR", BigDecimal.ZERO, Instant.now().minusSeconds(11)));
+        nearby(15, new Candidate(7, 2.0, 33.9, 35.5, "CAR", BigDecimal.ZERO, Instant.now().minusSeconds(11)));
         assertEquals(List.of(7L), dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true));
     }
 

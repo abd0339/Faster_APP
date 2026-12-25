@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.Hibernate;
 import org.hibernate.annotations.DynamicUpdate;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -72,6 +73,14 @@ public class Order {
         @JsonProperty("hasStore")
         public boolean hasStore() {
                 return merchant != null;
+        }
+
+        // For the driver, who has to find it. Null where the query did not
+        // load the store.
+        @JsonProperty("storeName")
+        public String storeName() {
+                return merchant != null && Hibernate.isInitialized(merchant)
+                                ? merchant.getFullName() : null;
         }
 
         // ─── O2O Bridge (offline customer) ───────────────

@@ -11,12 +11,14 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
+import java.util.stream.IntStream;
 
 /**
  * Offers a new order to nearby drivers in timed waves (by default 3 km to 5
@@ -63,18 +65,21 @@ public class DispatchService {
     private final PushNotificationService pushNotificationService;
     private final TaskScheduler scheduler;
     private final DispatchProperties properties;
+    private final RoutingService routingService;
 
     public DispatchService(LocationService locationService, StringRedisTemplate redis,
             SimpMessagingTemplate messagingTemplate,
             PushNotificationService pushNotificationService,
             @Qualifier("dispatchScheduler") TaskScheduler scheduler,
-            DispatchProperties properties) {
+            DispatchProperties properties,
+            RoutingService routingService) {
         this.locationService = locationService;
         this.redis = redis;
         this.messagingTemplate = messagingTemplate;
         this.pushNotificationService = pushNotificationService;
         this.scheduler = scheduler;
         this.properties = properties;
+        this.routingService = routingService;
     }
 
     /** Starts the waves. Call after the order has been committed. */
@@ -150,7 +155,7 @@ public class DispatchService {
             }
             Set<String> alreadyOffered = redis.opsForSet()
                     .members(NOTIFIED_PREFIX + offer.orderId());
-            List<Long> chosen = locationService
+            List<LocationService.Candidate> eligible = locationService
                     .findCandidates(offer.pool(), offer.lat(), offer.lng(),
                             wave.getRadiusKm(), properties.getCandidateLimit())
                     .stream()
@@ -160,7 +165,8 @@ public class DispatchService {
                     .filter(c -> c.debt().compareTo(properties.getMaxDriverDebt()) <= 0)
                     .filter(c -> offer.vehicle() == null
                             || offer.vehicle().isServedBy(c.vehicleType()))
-                    .limit(wave.getDrivers())
+                    .toList();
+            List<Long> chosen = soonestByRoad(eligible, wave.getDrivers(), offer).stream()
                     .map(LocationService.Candidate::driverId)
                     .toList();
             if (chosen.isEmpty()) {
@@ -196,6 +202,35 @@ public class DispatchService {
             log.error("Dispatch wave failed for order {}: {}", offer.orderId(), e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * The drivers who can be at the pickup first. The nearest on the map may
+     * be on the wrong side of a highway or a valley, so when there are more
+     * drivers than offers, twice as many are compared by driving time. Without
+     * road data the nearest are taken.
+     */
+    private List<LocationService.Candidate> soonestByRoad(
+            List<LocationService.Candidate> nearestFirst, int wanted, Offer offer) {
+        if (nearestFirst.size() <= wanted) {
+            return nearestFirst;
+        }
+        List<LocationService.Candidate> compared = nearestFirst
+                .subList(0, Math.min(nearestFirst.size(), 2 * wanted));
+        List<Double> seconds = routingService.secondsTo(
+                new RoutingService.Place(offer.lat(), offer.lng()),
+                compared.stream()
+                        .map(c -> new RoutingService.Place(c.lat(), c.lng()))
+                        .toList())
+                .orElse(null);
+        if (seconds == null) {
+            return nearestFirst.subList(0, wanted);
+        }
+        return IntStream.range(0, compared.size()).boxed()
+                .sorted(Comparator.comparing(seconds::get))
+                .limit(wanted)
+                .map(compared::get)
+                .toList();
     }
 
     // ─── Nobody took it in time ───────────────────────

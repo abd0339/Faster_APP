@@ -54,8 +54,8 @@ public class LocationService {
     }
 
     /** A driver near a pickup, with what matching needs to know. */
-    public record Candidate(long driverId, double distanceKm, String vehicleType,
-            BigDecimal debt, Instant onlineSince) {
+    public record Candidate(long driverId, double distanceKm, double lat, double lng,
+            String vehicleType, BigDecimal debt, Instant onlineSince) {
     }
 
     static final String GEO_PREFIX = "drivers:geo:";
@@ -203,6 +203,7 @@ public class LocationService {
                     new Distance(radiusKm, Metrics.KILOMETERS),
                     RedisGeoCommands.GeoSearchCommandArgs.newGeoSearchArgs()
                             .includeDistance()
+                            .includeCoordinates()
                             .sortAscending()
                             .limit(limit));
             found = results == null ? List.of() : results.getContent();
@@ -216,9 +217,11 @@ public class LocationService {
 
         List<String> members = new ArrayList<>();
         List<Double> distances = new ArrayList<>();
+        List<Point> points = new ArrayList<>();
         for (GeoResult<RedisGeoCommands.GeoLocation<String>> result : found) {
             members.add(result.getContent().getName());
             distances.add(result.getDistance() == null ? 0 : result.getDistance().getValue());
+            points.add(result.getContent().getPoint());
         }
 
         List<Object> lookups = redis.executePipelined(new SessionCallback<Object>() {
@@ -249,6 +252,7 @@ public class LocationService {
                 continue;
             }
             candidates.add(new Candidate(driverId, distances.get(i),
+                    points.get(i).getY(), points.get(i).getX(),
                     state.get(0).toString(), parseDebt(state.get(1)),
                     parseTime(state.get(2))));
         }

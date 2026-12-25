@@ -34,7 +34,9 @@ file the Drive copies cannot be restored, so keep it in more than one safe place
    docker run --rm -v infra_uploads_data:/data -v "$PWD":/in alpine tar -xzf /in/infra_uploads_data.tar.gz -C /data
    docker run --rm -v infra_private_uploads_data:/data -v "$PWD":/in alpine tar -xzf /in/infra_private_uploads_data.tar.gz -C /data
    ```
-7. Start the app and check `/api/health`, a login, and a store menu with images.
+7. Road routes: run `bash infra/osrm/update-map.sh` (5 to 10 minutes) and add its
+   crontab line. Without it the maps draw straight lines; nothing else changes.
+8. Start the app and check `/api/health`, a login, and a store menu with images.
 
 ## Setting up the off-site copy again
 
