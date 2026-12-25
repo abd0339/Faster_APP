@@ -174,6 +174,10 @@ public class DriverController {
                 .savePrivateImage(file, "drivers", driverId);
 
         type.set(driver, relativePath);
+        // The admin approved the old photo, not this one.
+        if (driver.getVerificationStatus() == User.DriverVerificationStatus.APPROVED) {
+            driver.setVerificationStatus(User.DriverVerificationStatus.SUBMITTED);
+        }
         userRepository.save(driver);
 
         return ResponseEntity.ok(Map.of(
@@ -231,6 +235,11 @@ public class DriverController {
         Long driverId = authResolver.resolveId(auth);
         User driver = userRepository.findById(driverId)
                 .orElseThrow(() -> new NotFoundException("Driver not found"));
+
+        if (driver.getVerificationStatus() == User.DriverVerificationStatus.APPROVED) {
+            throw new BusinessException(
+                    "You are already approved. Contact support to change your vehicle.");
+        }
 
         if (req.getVehicleType() != null) {
             if (!User.isKnownVehicle(req.getVehicleType())) {

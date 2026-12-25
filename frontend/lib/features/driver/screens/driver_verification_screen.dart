@@ -11,6 +11,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/location_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -139,13 +140,23 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
       CurvedAnimation(parent: _animCtrl, curve: Curves.easeOut),
     );
     _animCtrl.forward();
-    _checkExistingStatus().whenComplete(() {
-      if (mounted) setState(() => _isCheckingStatus = false);
-    });
+    _checkStatus();
   }
 
   // Until the first answer, so approved drivers don't see the form flash by.
   bool _isCheckingStatus = true;
+
+  // An approved driver must not fill the form in again after a failed call.
+  bool _statusUnknown = false;
+
+  Future<void> _checkStatus() async {
+    setState(() {
+      _isCheckingStatus = true;
+      _statusUnknown = false;
+    });
+    await _checkExistingStatus();
+    if (mounted) setState(() => _isCheckingStatus = false);
+  }
 
   @override
   void dispose() {
@@ -178,7 +189,9 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
           _currentStep = 4;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      _statusUnknown = true;
+    }
   }
 
   // ─── Pick + upload one document ───────────────────
@@ -405,13 +418,21 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
         child: Column(
           children: [
             _buildHeader(),
-            if (_currentStep < 4) _buildProgressBar(),
-            Expanded(
-              child: FadeTransition(
-                opacity: _fadeAnim,
-                child: _buildCurrentStep(),
+            if (_currentStep < 4 && !_statusUnknown) _buildProgressBar(),
+            if (_statusUnknown)
+              Expanded(
+                child: AppErrorState(
+                  message: "Couldn't load your account",
+                  onRetry: _checkStatus,
+                ),
+              )
+            else
+              Expanded(
+                child: FadeTransition(
+                  opacity: _fadeAnim,
+                  child: _buildCurrentStep(),
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -454,7 +475,9 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                           : _submittedStatus == 'REJECTED'
                               ? 'Application Rejected'
                               : 'Under Review'
-                      : 'Step ${_currentStep + 1} of 4',
+                      : _statusUnknown
+                          ? ''
+                          : 'Step ${_currentStep + 1} of 4',
                   style: AppTextStyles.bodyMedium.copyWith(
                     color: _currentStep == 4 && _submittedStatus == 'APPROVED'
                         ? AppColors.accent
@@ -1144,7 +1167,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
               AppButton(
                 label: 'Check Status',
                 icon: Icons.refresh_rounded,
-                onPressed: _checkExistingStatus,
+                onPressed: _checkStatus,
               ),
             ],
           ],
