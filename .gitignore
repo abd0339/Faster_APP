@@ -51,7 +51,7 @@ uploads/
 
 # ─── Claude Code ──────────────────────────────────────
 .claude/
-
+.review
 # ─── OS files ─────────────────────────────────────────
 .DS_Store
 .DS_Store?
