@@ -1,0 +1,81 @@
+import 'package:faster_app/features/merchant/screens/merchant_dashboard_screen.dart';
+import 'package:faster_app/shared/widgets/app_toast.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../../helpers/fake_api.dart';
+
+void main() {
+  late FakeApi api;
+  setUpAll(() => api = FakeApi.install());
+
+  setUp(() {
+    api.reset();
+    mockSecureStorage();
+    api.on('GET /api/orders/merchant', []);
+    api.on('GET /api/places/autocomplete', {
+      'predictions': [
+        {'description': 'Byblos Castle', 'place_id': 'castle'},
+      ]
+    });
+    api.on('GET /api/places/details', {
+      'result': {
+        'geometry': {
+          'location': {'lat': 34.12, 'lng': 35.65}
+        }
+      }
+    });
+    api.on('POST /api/orders', {'message': 'stop here'}, status: 422);
+  });
+  tearDown(AppToast.debugReset);
+
+  // The order form overflows a little in tests.
+  Future<void> settle(WidgetTester tester, [int ms = 700]) async {
+    for (var t = 0; t < ms; t += 50) {
+      await tester.pump(const Duration(milliseconds: 50));
+      tester.takeException();
+    }
+  }
+
+  Finder field(String label) => find.widgetWithText(TextField, label);
+
+  Future<void> openForm(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1200, 4000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: MerchantDashboardScreen()));
+    await settle(tester, 1000);
+    await tester.tap(find.text('New Order'));
+    await settle(tester);
+  }
+
+  Future<Map> fillAndSend(WidgetTester tester) async {
+    await tester.enterText(
+        find.byWidgetPredicate(
+            (w) => w is TextField && w.keyboardType == TextInputType.phone),
+        '70123456');
+    await tester.enterText(field('Delivery Address'), 'Byblos');
+    await settle(tester);
+    await tester.tap(find
+        .byWidgetPredicate((w) => w is Text && w.data == 'Byblos Castle')
+        .last);
+    await settle(tester);
+    await tester.enterText(field('Order Price \$'), '12');
+    await tester.ensureVisible(find.text('Create Order'));
+    await tester.tap(find.text('Create Order'));
+    await settle(tester);
+    final body = api.sent('POST /api/orders').single.body as Map;
+    await tester.pump(AppToast.displayDuration);
+    await settle(tester);
+    return body;
+  }
+
+  // The form dropped the point, so every such order cost the minimum fee.
+  testWidgets('the chosen delivery place is sent', (tester) async {
+    await openForm(tester);
+    final body = await fillAndSend(tester);
+    expect(body['offlineLandmark'], 'Byblos Castle');
+    expect(body['deliveryLat'], 34.12);
+    expect(body['deliveryLng'], 35.65);
+  });
+}

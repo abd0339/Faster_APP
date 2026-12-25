@@ -225,6 +225,14 @@ public class OrderService {
                                 .build();
         }
 
+        // Without the point the price would be the minimum for any distance.
+        private static void requirePlace(Double lat, Double lng, String what) {
+                if (lat == null || lng == null) {
+                        throw new BusinessException(
+                                        "Choose the " + what + " from the list or on the map");
+                }
+        }
+
         // Every order rings the phones of nearby drivers, and one for somebody
         // else also costs us an SMS.
         private void limitOrders(User customer, String recipientPhone) {
@@ -255,6 +263,11 @@ public class OrderService {
 
                 User merchant = getAvailableStore(merchantId);
                 User customer = getUser(customerId);
+                if (merchant.getStoreLatitude() == null || merchant.getStoreLongitude() == null) {
+                        throw new BusinessException(
+                                        "This store has not set its location yet, so it cannot take orders");
+                }
+                requirePlace(deliveryLat, deliveryLng, "delivery address");
 
                 // Same store-location resolution as quoteLogisticsOrder()
                 // above — see comment there. Keep in sync.
@@ -338,6 +351,8 @@ public class OrderService {
                         String customerNotes) {
 
                 User customer = getUser(customerId);
+                requirePlace(pickupLat, pickupLng, "pickup point");
+                requirePlace(deliveryLat, deliveryLng, "destination");
 
                 BigDecimal actualFee = pricingService.calculateRideFee(
                                 vehicle, pickupLat, pickupLng, deliveryLat, deliveryLng);
@@ -583,6 +598,8 @@ public class OrderService {
                         String customerNotes) {
 
                 User customer = getUser(customerId);
+                requirePlace(pickupLat, pickupLng, "pickup point");
+                requirePlace(deliveryLat, deliveryLng, "delivery address");
 
                 if (itemValue == null) {
                         itemValue = BigDecimal.ZERO;
@@ -707,6 +724,12 @@ public class OrderService {
                                 ? merchant.getStoreLongitude() : pickupLng;
                 String effectivePickupAddress = merchant.getStoreAddress() != null
                                 ? merchant.getStoreAddress() : pickupAddress;
+                // The recipient may still share the delivery place later, but
+                // without a pickup no driver would ever be asked.
+                if (effectivePickupLat == null || effectivePickupLng == null) {
+                        throw new BusinessException(
+                                        "Please set your store's location on the map first");
+                }
 
                 if (totalPrice == null
                                 || totalPrice.compareTo(BigDecimal.ZERO) <= 0) {

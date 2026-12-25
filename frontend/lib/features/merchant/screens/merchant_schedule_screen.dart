@@ -351,8 +351,8 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
           Text(
             hasLocation
                 ? 'Delivery fees are calculated from this pickup point.'
-                : 'Not set yet — orders are charged a flat minimum '
-                    'delivery fee until you set your store\'s pin.',
+                : 'Not set yet — customers cannot order from you until '
+                    'you set your store\'s pin.',
             style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(height: 12),

@@ -668,10 +668,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
           // helper: the backend recomputes the fee when the order is
           // actually created, so a stale or failed quote here can never
           // affect what's charged. Stays null (and the display falls
-          // back to "Set both locations") for the non-O2O "standard
-          // order" flow, which has no UI to set a delivery pin at all —
-          // an honest reflection of the backend's own min-fee fallback
-          // for missing coordinates, not a new gap this introduces.
+          // back to "Set both locations") until a delivery place is chosen.
           Future<void> fetchDeliveryFee() async {
             if (pickupLat == null ||
                 pickupLng == null ||
@@ -988,6 +985,9 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                           foundCustomer = null;
                           deliveryCtrl.clear();
                           landmarkCtrl.clear();
+                          o2oDeliveryLat = null;
+                          o2oDeliveryLng = null;
+                          quotedFee = null;
                         }),
                         activeColor: AppColors.accent,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1303,10 +1303,15 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                               label: 'Delivery Address',
                               controller: deliveryCtrl,
                               maxLines: 2,
+                              initialLat: o2oDeliveryLat,
+                              initialLng: o2oDeliveryLng,
                               onPlaceSelected: (result) {
                                 setSheet(() {
-                                  deliveryCtrl.text = result.address;
+                                  o2oDeliveryLat = result.lat;
+                                  o2oDeliveryLng = result.lng;
+                                  quotedFee = null;
                                 });
+                                fetchDeliveryFee();
                               },
                             ),
                           ],
@@ -1318,10 +1323,15 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                               label: 'Delivery Address',
                               controller: deliveryCtrl,
                               maxLines: 2,
+                              initialLat: o2oDeliveryLat,
+                              initialLng: o2oDeliveryLng,
                               onPlaceSelected: (result) {
                                 setSheet(() {
-                                  deliveryCtrl.text = result.address;
+                                  o2oDeliveryLat = result.lat;
+                                  o2oDeliveryLng = result.lng;
+                                  quotedFee = null;
                                 });
+                                fetchDeliveryFee();
                               },
                             ),
                           ],

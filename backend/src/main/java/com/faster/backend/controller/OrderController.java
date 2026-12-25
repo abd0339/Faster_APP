@@ -93,8 +93,8 @@ public class OrderController {
         // ─────────────────────────────────────────────────
         // POST /api/orders/quote-ride
         // The real fare per vehicle (MOTO / CAR / TOKTOK) for a trip.
-        // Missing coordinates quote the vehicle's minimum fare, which is
-        // also what creating the ride without them would charge.
+        // Missing coordinates quote the vehicle's minimum fare. Creating
+        // the ride needs both places.
         // ─────────────────────────────────────────────────
         @PostMapping("/api/orders/quote-ride")
         public ResponseEntity<?> quoteRide(

@@ -91,7 +91,8 @@ class OrderServiceDistanceCapTest {
         Long customerId = 2L;
 
         when(userRepository.findById(merchantId))
-                .thenReturn(Optional.of(userWithNoStoreLocation(merchantId)));
+                .thenReturn(Optional.of(User.builder().id(merchantId)
+                        .storeLatitude(33.5).storeLongitude(36.3).build()));
         when(userRepository.findById(customerId))
                 .thenReturn(Optional.of(userWithNoStoreLocation(customerId)));
         when(pricingService.priceCart(eq(merchantId), any(), any()))
