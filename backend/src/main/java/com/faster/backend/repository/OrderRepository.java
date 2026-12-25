@@ -2,6 +2,7 @@ package com.faster.backend.repository;
 
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.RideVehicle;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -306,7 +307,9 @@ public interface OrderRepository
             @Param("merchantId") Long merchantId,
             @Param("before") LocalDateTime before);
 
-        /** Orders still waiting for a driver, created between the two times. */
+        /** Orders still waiting for a driver, created between the two times.
+         * With their store, whose name the offer shows. */
+        @EntityGraph(attributePaths = "merchant")
         List<Order> findByStatusAndDriverIsNullAndCreatedAtBetweenOrderByCreatedAtAsc(
                         Order.OrderStatus status, LocalDateTime from, LocalDateTime to);
 
