@@ -164,31 +164,38 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
   // and reconnects WS if session was already online
   Future<void> _initDriver() async {
     try {
-      final res = await ApiService.instance.get(ApiConstants.driverStatus);
-      final data = res.data as Map<String, dynamic>?;
-      if (data == null || _disposed) return;
-
-      final id = data['driverId'] as int?;
-      final wasOnline = data['isOnline'] as bool? ?? false;
-      final mode = data['mode'] as String? ?? 'PACKAGE';
-
-      if (mounted) {
-        setState(() {
-          _driverId = id;
-          _isOnline = wasOnline;
-          _currentMode = mode == 'OFFLINE' ? 'PACKAGE' : mode;
-        });
-      }
-
-      // Reconnect if session was already online (e.g. page refresh)
-      if (wasOnline && id != null) {
-        _connectWebSocket();
-        _startLocationStream();
-      }
-    } catch (_) {}
+      await _loadStatus();
+    } catch (_) {
+      // Asked again before going online.
+    }
 
     // Load orders and debt in parallel
     await _loadData();
+  }
+
+  // Without the driver's id no offer can reach this screen.
+  Future<void> _loadStatus() async {
+    final res = await ApiService.instance.get(ApiConstants.driverStatus);
+    final data = res.data as Map<String, dynamic>?;
+    if (data == null || _disposed) return;
+
+    final id = data['driverId'] as int?;
+    final wasOnline = data['isOnline'] as bool? ?? false;
+    final mode = data['mode'] as String? ?? 'PACKAGE';
+
+    if (mounted) {
+      setState(() {
+        _driverId = id;
+        _isOnline = wasOnline;
+        _currentMode = mode == 'OFFLINE' ? 'PACKAGE' : mode;
+      });
+    }
+
+    // Reconnect if session was already online (e.g. page refresh)
+    if (wasOnline && id != null) {
+      _connectWebSocket();
+      _startLocationStream();
+    }
   }
 
   // ─── LOAD DATA ────────────────────────────────────
@@ -463,6 +470,14 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
         }
         final lat = position.latitude;
         final lng = position.longitude;
+
+        // The call at the start failed: online without the id would mean
+        // waiting for offers that never appear.
+        if (_driverId == null) {
+          final mode = _currentMode;
+          await _loadStatus();
+          _currentMode = mode;
+        }
 
         // Step 2: Tell backend driver is online
         await ApiService.instance.post(

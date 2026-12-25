@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:animate_do/animate_do.dart';
 import 'package:dio/dio.dart' as dio;
 import 'package:latlong2/latlong.dart' hide DistanceCalculator;
@@ -87,6 +88,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
   @override
   void dispose() {
     StoreAlerts.instance.openOrders.removeListener(_openOrdersIfRequested);
+    _listenRetry?.cancel();
     WebSocketService.instance.disconnect();
     super.dispose();
   }
@@ -94,6 +96,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
   // ─── Live orders ──────────────────────────────────
   @override
   void refreshAfterGap() => _loadData();
+
+  Timer? _listenRetry;
 
   Future<void> _listenForOrders() async {
     try {
@@ -104,7 +108,9 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
       WebSocketService.instance
           .subscribeToMerchant(res.data['id'] as int, _onOrderMessage);
     } catch (_) {
-      // The list can still be refreshed by hand, and push still arrives.
+      // Nobody may touch the store's tablet for hours, so try again.
+      if (!mounted) return;
+      _listenRetry = Timer(const Duration(seconds: 10), _listenForOrders);
     }
   }
 
