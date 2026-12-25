@@ -313,6 +313,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                 deliveryLng == null) {
               return;
             }
+            final asked = (pickupLat, pickupLng, deliveryLat, deliveryLng);
             setSheet(() => isQuotingFee = true);
             try {
               final res = await ApiService.instance.post(
@@ -326,6 +327,10 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               );
               final data = res.data as Map<String, dynamic>;
               final fee = data['deliveryFee'];
+              // Another place was chosen meanwhile: that is another price.
+              if (asked != (pickupLat, pickupLng, deliveryLat, deliveryLng)) {
+                return;
+              }
               setSheet(() {
                 quotedFee = fee is num ? fee.toDouble() : null;
                 isQuotingFee = false;
@@ -382,6 +387,14 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
             }
             if (deliveryCtrl.text.trim().isEmpty) {
               AppToast.error(context, 'Set delivery address');
+              return;
+            }
+            if (pickupLat == null || pickupLng == null) {
+              AppToast.error(context, choosePlaceMessage('pickup location'));
+              return;
+            }
+            if (deliveryLat == null || deliveryLng == null) {
+              AppToast.error(context, choosePlaceMessage('delivery address'));
               return;
             }
             if (recipientPhoneE164.isEmpty) {
@@ -575,12 +588,22 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                           ),
                         ]),
                         const SizedBox(height: 8),
-                        AppInput(
+                        GooglePlacesSearchField(
                           controller: pickupCtrl,
                           hint: 'Tap GPS or type pickup location',
                           label: 'Pickup',
                           prefixIcon: Icons.radio_button_checked_rounded,
                           maxLines: 2,
+                          initialLat: pickupLat,
+                          initialLng: pickupLng,
+                          onPlaceSelected: (result) {
+                            setSheet(() {
+                              pickupLat = result.lat;
+                              pickupLng = result.lng;
+                              quotedFee = null;
+                            });
+                            fetchDeliveryFee();
+                          },
                         ),
                         if (pickupLat != null)
                           Padding(
@@ -589,7 +612,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                               const Icon(Icons.gps_fixed_rounded,
                                   color: AppColors.accent, size: 12),
                               const SizedBox(width: 4),
-                              Text('GPS set',
+                              Text('Place set',
                                   style: AppTextStyles.caption
                                       .copyWith(color: AppColors.accent)),
                             ]),
@@ -606,11 +629,13 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                           label: 'Delivery Address',
                           controller: deliveryCtrl,
                           maxLines: 2,
+                          initialLat: deliveryLat,
+                          initialLng: deliveryLng,
                           onPlaceSelected: (result) {
                             setSheet(() {
-                              deliveryCtrl.text = result.address;
                               deliveryLat = result.lat;
                               deliveryLng = result.lng;
+                              quotedFee = null;
                             });
                             // Both coords likely set now — quote the fee
                             fetchDeliveryFee();

@@ -197,6 +197,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       _dropoffLng = d.lng;
     });
     _fetchFares();
+    // Places saved by older versions of the app have no point.
+    if (d.lat == null || d.lng == null) {
+      _showErr('Hold "${d.name}" and choose its address again');
+    }
   }
 
   Future<void> _showSaveSheet({SavedDestination? existing}) async {
@@ -206,6 +210,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     }
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
     final addrCtrl = TextEditingController(text: existing?.address ?? '');
+    double? lat = existing?.lat, lng = existing?.lng;
     String icon = existing?.icon ?? '📍';
     const icons = ['🏠', '💼', '☕', '🏋️', '🏥', '🏫', '🛒', '📍', '❤️', '⭐'];
 
@@ -272,12 +277,18 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 label: 'Name',
                 prefixIcon: Icons.label_outline_rounded),
             const SizedBox(height: AppSpacing.md),
-            AppInput(
-                controller: addrCtrl,
-                hint: 'Full address or area',
-                label: 'Address',
-                prefixIcon: Icons.location_on_outlined,
-                maxLines: 2),
+            GooglePlacesSearchField(
+              controller: addrCtrl,
+              hint: 'Full address or area',
+              label: 'Address',
+              maxLines: 2,
+              initialLat: lat,
+              initialLng: lng,
+              onPlaceSelected: (place) => ss(() {
+                lat = place.lat;
+                lng = place.lng;
+              }),
+            ),
             const SizedBox(height: AppSpacing.xl),
             Row(children: [
               if (existing != null) ...[
@@ -302,7 +313,13 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                       textColor: AppColors.background,
                       onPressed: () {
                         if (nameCtrl.text.trim().isEmpty ||
-                            addrCtrl.text.trim().isEmpty) return;
+                            addrCtrl.text.trim().isEmpty) {
+                          return;
+                        }
+                        if (lat == null || lng == null) {
+                          AppToast.error(ctx, choosePlaceMessage('address'));
+                          return;
+                        }
                         Navigator.pop(ctx);
                         final d = SavedDestination(
                           id: existing?.id ??
@@ -310,6 +327,8 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                           name: nameCtrl.text.trim(),
                           address: addrCtrl.text.trim(),
                           icon: icon,
+                          lat: lat,
+                          lng: lng,
                         );
                         setState(() {
                           if (existing != null) {
@@ -337,6 +356,14 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     }
     if (_dropoffCtrl.text.trim().isEmpty) {
       _showErr('Enter destination');
+      return;
+    }
+    if (_pickupLat == null || _pickupLng == null) {
+      _showErr(choosePlaceMessage('pickup point'));
+      return;
+    }
+    if (_dropoffLat == null || _dropoffLng == null) {
+      _showErr(choosePlaceMessage('destination'));
       return;
     }
     if (_fare == null) {
@@ -527,12 +554,20 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 ),
               ]),
               const SizedBox(height: AppSpacing.sm),
-              AppInput(
-                  controller: _pickupCtrl,
-                  hint: 'Your current location',
-                  label: 'Pickup Point',
-                  prefixIcon: Icons.radio_button_checked_rounded,
-                  maxLines: 2),
+              GooglePlacesSearchField(
+                controller: _pickupCtrl,
+                hint: 'Your current location',
+                label: 'Pickup Point',
+                prefixIcon: Icons.radio_button_checked_rounded,
+                maxLines: 2,
+                initialLat: _pickupLat,
+                initialLng: _pickupLng,
+                onPlaceSelected: (result) {
+                  _pickupLat = result.lat;
+                  _pickupLng = result.lng;
+                  _fetchFares();
+                },
+              ),
 
               const SizedBox(height: AppSpacing.xl),
 
@@ -630,8 +665,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 hint: 'Where are you going?',
                 label: 'Destination',
                 prefixIcon: Icons.flag_rounded,
+                controller: _dropoffCtrl,
+                initialLat: _dropoffLat,
+                initialLng: _dropoffLng,
                 onPlaceSelected: (result) {
-                  _dropoffCtrl.text = result.address;
                   _dropoffLat = result.lat;
                   _dropoffLng = result.lng;
                   _fetchFares();

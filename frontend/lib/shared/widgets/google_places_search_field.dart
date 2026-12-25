@@ -7,6 +7,10 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import 'map_picker_screen.dart';
 
+/// Shown when an address was only typed: a driver needs the exact place.
+String choosePlaceMessage(String what) =>
+    'Choose the $what from the list or on the map';
+
 /// PlaceResult — returned after user picks an address
 class PlaceResult {
   final String address;
@@ -31,6 +35,10 @@ class PlaceResult {
 /// The map button is ALWAYS visible.
 /// Even without a Google key, user can pick on map.
 /// ─────────────────────────────────────────────────────────
+///
+/// The form keeps the point: it takes lat/lng from [onPlaceSelected] and hands
+/// them back as [initialLat]/[initialLng]. When the text no longer names the
+/// chosen place, [onPlaceSelected] is called without a point.
 class GooglePlacesSearchField extends StatefulWidget {
   final String hint;
   final String label;
@@ -64,6 +72,13 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
   List<Map<String, dynamic>> _predictions = [];
   bool _isSearching = false;
   bool _showDropdown = false;
+  final _focus = FocusNode();
+  // The address the current point belongs to.
+  String _placeText = '';
+  // Lets a slow answer for an earlier choice be ignored.
+  int _choiceId = 0;
+
+  bool get _hasPoint => widget.initialLat != null && widget.initialLng != null;
   // H5 FIX: this widget used to call Google directly with an API
   // key passed in from the Flutter bundle. Anything in a web bundle
   // is public — the key was readable in DevTools and usable to run
@@ -81,16 +96,29 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
   void initState() {
     super.initState();
     _ctrl = widget.controller ?? TextEditingController();
+    // The form may have set the point and the text itself, from the GPS.
+    _focus.addListener(() {
+      if (_focus.hasFocus && _hasPoint) _placeText = _ctrl.text;
+    });
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _focus.dispose();
     if (widget.controller == null) _ctrl.dispose();
     super.dispose();
   }
 
+  // Adding a floor or a name keeps the place; another address does not.
+  void _forgetPlaceUnlessIn(String value) {
+    if (_placeText.trim().isNotEmpty && value.contains(_placeText)) return;
+    _choiceId++;
+    if (_hasPoint) widget.onPlaceSelected(PlaceResult(address: value));
+  }
+
   void _onChanged(String value) {
+    _forgetPlaceUnlessIn(value);
     setState(() {});
     _debounce?.cancel();
     if (value.length < 3) {
@@ -112,7 +140,8 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
       final r = await ApiService.instance.get(
         '${ApiConstants.placesAutocomplete}?input=${Uri.encodeComponent(query)}',
       );
-      if (!mounted) return;
+      // The text may have changed, or a place was chosen meanwhile.
+      if (!mounted || query != _ctrl.text) return;
       final preds =
           (r.data['predictions'] as List?)?.cast<Map<String, dynamic>>() ?? [];
       setState(() {
@@ -138,7 +167,7 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
       final result = r.data['result'] as Map<String, dynamic>?;
       final loc = result?['geometry']?['location'];
       return PlaceResult(
-        address: result?['formatted_address'] ?? desc,
+        address: desc,
         lat: (loc?['lat'] as num?)?.toDouble(),
         lng: (loc?['lng'] as num?)?.toDouble(),
         placeId: placeId,
@@ -151,12 +180,18 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
   Future<void> _selectPrediction(Map<String, dynamic> pred) async {
     final desc = pred['description'] as String? ?? '';
     final placeId = pred['place_id'] as String? ?? '';
+    final choice = ++_choiceId;
+    _debounce?.cancel();
     _ctrl.text = desc;
+    _placeText = desc;
     setState(() {
       _predictions = [];
       _showDropdown = false;
     });
+    // The old point must not be sent with the new address meanwhile.
+    widget.onPlaceSelected(PlaceResult(address: desc, placeId: placeId));
     final result = await _getPlaceDetails(placeId, desc);
+    if (!mounted || choice != _choiceId) return;
     widget.onPlaceSelected(result);
   }
 
@@ -182,7 +217,9 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
     );
 
     if (result != null && mounted) {
+      _choiceId++;
       _ctrl.text = result.address;
+      _placeText = result.address;
       setState(() {
         _showDropdown = false;
         _predictions = [];
@@ -218,6 +255,7 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
                 ),
                 child: TextField(
                   controller: _ctrl,
+                  focusNode: _focus,
                   onChanged: _onChanged,
                   maxLines: widget.maxLines,
                   style: AppTextStyles.bodyMedium
@@ -242,6 +280,8 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
                             ? GestureDetector(
                                 onTap: () {
                                   _ctrl.clear();
+                                  _debounce?.cancel();
+                                  _forgetPlaceUnlessIn('');
                                   setState(() {
                                     _predictions = [];
                                     _showDropdown = false;

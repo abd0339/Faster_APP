@@ -211,6 +211,10 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
       _showError('Your cart is empty');
       return;
     }
+    if (_deliveryLat == null || _deliveryLng == null) {
+      _showError(choosePlaceMessage('delivery address'));
+      return;
+    }
     if (!mounted) return;
 
     // NO client-side distance pre-check here (deliberately — see
@@ -411,8 +415,10 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           GooglePlacesSearchField(
                             hint: 'Your delivery address',
                             label: 'Address',
+                            controller: _addressCtrl,
+                            initialLat: _deliveryLat,
+                            initialLng: _deliveryLng,
                             onPlaceSelected: (result) {
-                              _addressCtrl.text = result.address;
                               _deliveryLat = result.lat;
                               _deliveryLng = result.lng;
                               setState(() {});

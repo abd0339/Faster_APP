@@ -26,13 +26,27 @@ void main() {
   setUpAll(() {
     SharedPreferences.setMockInitialValues({
       'saved_destinations': jsonEncode([
-        {'id': '1', 'name': 'Home', 'address': 'Hamra', 'icon': 'H',
-          'lat': 33.9, 'lng': 35.5},
+        {
+          'id': '1',
+          'name': 'Home',
+          'address': 'Hamra',
+          'icon': 'H',
+          'lat': 33.9,
+          'lng': 35.5
+        },
       ]),
     });
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) {
       if (url.path == ApiConstants.quoteRide) return quote();
       if (url.path == ApiConstants.orders) ordersPlaced++;
+      if (url.path == ApiConstants.placesAutocomplete) {
+        return Future.value(FakeHttpClientRequest(FakeHttpClientResponse(
+            '{"predictions":[{"description":"Downtown","place_id":"1"}]}')));
+      }
+      if (url.path == ApiConstants.placesDetails) {
+        return Future.value(FakeHttpClientRequest(FakeHttpClientResponse(
+            '{"result":{"geometry":{"location":{"lat":33.89,"lng":35.5}}}}')));
+      }
       return Future.error(const SocketException('Connection refused'));
     }));
   });
@@ -129,7 +143,10 @@ void main() {
   testWidgets('does not request a ride without a fare', (tester) async {
     quote = () => Future.error(const SocketException('Connection refused'));
     await open(tester);
-    await tester.enterText(find.byType(TextField).first, 'Downtown');
+    await tester.enterText(find.byType(TextField).first, 'Down');
+    await settle(tester);
+    await tester.tap(find.text('Downtown'));
+    await settle(tester);
     await tester.tap(find.text('Home'));
     await settle(tester);
 
