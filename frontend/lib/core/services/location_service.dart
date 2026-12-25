@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:geolocator/geolocator.dart';
 
 class LocationService {
@@ -39,13 +40,44 @@ class LocationService {
 
   // ─── Stream live location (for driver) ────────────
   // getPositionStream uses LocationSettings in both 10.x and 13.x — no change
-  Stream<Position> getLiveLocationStream() {
+  //
+  // [delivering]: a customer is following this driver on the map, so the
+  // updates go on while the phone is locked or shows a navigation app. The
+  // phone tells the driver so (blue mark on iPhone, notification on Android).
+  Stream<Position> getLiveLocationStream({bool delivering = false}) {
     return Geolocator.getPositionStream(
-      locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 10, // meters — matches backend update interval
-      ),
-    );
+        locationSettings: driverSettings(delivering: delivering));
+  }
+
+  @visibleForTesting
+  static LocationSettings driverSettings({required bool delivering}) {
+    const accuracy = LocationAccuracy.high;
+    const metres = 10; // matches backend update interval
+    if (delivering && !kIsWeb) {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        return AppleSettings(
+          accuracy: accuracy,
+          distanceFilter: metres,
+          activityType: ActivityType.automotiveNavigation,
+          allowBackgroundLocationUpdates: true,
+          showBackgroundLocationIndicator: true,
+        );
+      }
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        return AndroidSettings(
+          accuracy: accuracy,
+          distanceFilter: metres,
+          foregroundNotificationConfig: const ForegroundNotificationConfig(
+            notificationTitle: 'Delivery in progress',
+            notificationText: 'The customer can follow you on the map.',
+            notificationChannelName: 'Delivery in progress',
+            enableWakeLock: true,
+            setOngoing: true,
+          ),
+        );
+      }
+    }
+    return const LocationSettings(accuracy: accuracy, distanceFilter: metres);
   }
 
   // ─── Check if location service is enabled ─────────

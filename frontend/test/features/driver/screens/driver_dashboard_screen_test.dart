@@ -518,4 +518,54 @@ void main() {
       });
     }
   });
+
+  group('the next step', () {
+    Future<void> show(WidgetTester tester, String status,
+        {required bool hasStore}) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      routing.ordersResponder = (_) async =>
+          FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode([
+            {
+              'id': 1,
+              'trackingCode': 'ORD001',
+              'status': status,
+              'hasStore': hasStore,
+              'grandTotal': 12.5,
+              'deliveryAddress': '123 Main St',
+              'orderType': hasStore ? 'LOGISTICS' : 'MOBILITY',
+            }
+          ])));
+      await tester.pumpWidget(_buildApp());
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    testWidgets('waits for the store to start preparing', (tester) async {
+      await show(tester, 'ACCEPTED', hasStore: true);
+      expect(find.textContaining('has not started preparing'), findsOneWidget);
+      expect(find.text('Picked Up'), findsNothing);
+      expect(find.text('Merchant Preparing'), findsNothing);
+    });
+
+    testWidgets('is picking up once the store prepares', (tester) async {
+      await show(tester, 'PREPARING', hasStore: true);
+      expect(find.text('Picked Up'), findsOneWidget);
+    });
+
+    testWidgets('is picking up straight away on a ride', (tester) async {
+      await show(tester, 'ACCEPTED', hasStore: false);
+      expect(find.text('Picked Up'), findsOneWidget);
+      expect(find.text('Prep'), findsNothing);
+    });
+
+    testWidgets('warns an offline driver that nobody sees them',
+        (tester) async {
+      await show(tester, 'PICKED_UP', hasStore: true);
+      expect(find.text('Mark Delivered'), findsOneWidget);
+      expect(find.textContaining('You are offline'), findsOneWidget);
+    });
+  });
 }

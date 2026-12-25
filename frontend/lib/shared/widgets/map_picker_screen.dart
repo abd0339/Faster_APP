@@ -7,6 +7,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/services/location_service.dart';
 import 'google_places_search_field.dart';
+import 'osm_map.dart';
 
 /// MapPickerScreen
 /// ────────────────────────────────────────────────────────
@@ -247,13 +248,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       onPositionChanged: _onMapPositionChanged,
                     ),
                     children: [
-                      // OpenStreetMap tile layer — FREE
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.faster.app',
-                        tileBuilder: (context, child, tile) => child,
-                      ),
+                      const OsmTiles(),
 
                       // Optional: Marker for visual reference
                       // The center of the screen IS the pin
@@ -325,20 +320,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       ),
                     ),
 
-                  // ─── OSM attribution ──────────────
-                  Positioned(
-                    bottom: 4,
-                    right: 4,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      color: Colors.white.withValues(alpha: 0.7),
-                      child: const Text(
-                        '© OpenStreetMap contributors',
-                        style: TextStyle(fontSize: 8, color: Colors.black54),
-                      ),
-                    ),
-                  ),
+                  const OsmAttribution(),
                 ],
               ),
             ),

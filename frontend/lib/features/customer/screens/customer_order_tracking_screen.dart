@@ -1,5 +1,6 @@
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_motion.dart';
 import '../../../core/constants/app_text_styles.dart';
@@ -15,6 +16,7 @@ import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../widgets/order_feedback_sheet.dart';
 import '../../../core/utils/money.dart';
+import 'live_tracking_screen.dart';
 
 class CustomerOrderTrackingScreen extends StatefulWidget {
   final int orderId;
@@ -40,6 +42,11 @@ class _CustomerOrderTrackingScreenState
   // than once per screen session (e.g. on WebSocket
   // reconnect re-delivering the same DELIVERED status).
   bool _feedbackPromptShown = false;
+
+  // For the live map, which opens on top of this screen: only one listener
+  // can hear an order's messages, so this one passes them on.
+  final _driverPosition = ValueNotifier<DriverPosition?>(null);
+  final _onTheWay = ValueNotifier<bool>(false);
 
   // Recipient-location confirmation — only reachable for an O2O order
   // whose offlineCustomerPhone matches this logged-in user's own phone
@@ -125,6 +132,8 @@ class _CustomerOrderTrackingScreenState
   void dispose() {
     WebSocketService.instance
         .unsubscribe(ApiConstants.orderTopic(widget.orderId));
+    _driverPosition.dispose();
+    _onTheWay.dispose();
     super.dispose();
   }
 
@@ -140,6 +149,7 @@ class _CustomerOrderTrackingScreenState
         _order = data;
         _currentStatus = data['status'] as String? ?? 'PENDING';
       });
+      _onTheWay.value = _currentStatus == 'PICKED_UP';
       _maybeShowFeedbackPrompt();
     } catch (e) {
       // Fallback — show with tracking code
@@ -169,6 +179,10 @@ class _CustomerOrderTrackingScreenState
                   'No driver has accepted yet. Your order stays open.');
           return;
         }
+        if (data['type'] == 'DRIVER_LOCATION') {
+          _setDriverPosition(data);
+          return;
+        }
         final status = data['status'] as String?;
         if (status != null) {
           setState(() => _currentStatus = status);
@@ -178,6 +192,60 @@ class _CustomerOrderTrackingScreenState
           _loadOrder();
         }
       },
+    );
+  }
+
+  // ─── Live map ─────────────────────────────────────
+  void _setDriverPosition(Map data) {
+    final lat = data['lat'], lng = data['lng'];
+    if (lat is! num || lng is! num) return;
+    final age = Duration(seconds: (data['ageSeconds'] as num? ?? 0).toInt());
+    _driverPosition.value = DriverPosition(
+        LatLng(lat.toDouble(), lng.toDouble()), DateTime.now().subtract(age));
+  }
+
+  Future<void> _refreshDriverPosition() async {
+    try {
+      final res = await ApiService.instance
+          .get(ApiConstants.driverPosition(widget.orderId));
+      if (!mounted) return;
+      if (res.data is Map) {
+        _setDriverPosition(res.data as Map);
+      } else {
+        // Nothing to show: perhaps the order was delivered while this phone
+        // was not connected.
+        _loadOrder();
+      }
+    } catch (_) {
+      // The map keeps the last position and says how old it is.
+    }
+  }
+
+  void _openLiveMap() {
+    final order = _order;
+    if (order == null) return;
+    LatLng? point(String lat, String lng) =>
+        order[lat] is num && order[lng] is num
+            ? LatLng((order[lat] as num).toDouble(),
+                (order[lng] as num).toDouble())
+            : null;
+    final fromStore = order['hasStore'] == true;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LiveTrackingScreen(
+          pickup: point('pickupLat', 'pickupLng'),
+          destination: point('deliveryLat', 'deliveryLng'),
+          pickupLabel: fromStore ? 'Store' : 'Pickup',
+          pickupIcon:
+              fromStore ? Icons.storefront_rounded : Icons.trip_origin_rounded,
+          destinationLabel: fromStore ? 'Your address' : 'Destination',
+          driver: order['driver'] as Map?,
+          position: _driverPosition,
+          onTheWay: _onTheWay,
+          onRefresh: _refreshDriverPosition,
+        ),
+      ),
     );
   }
 
@@ -392,6 +460,15 @@ class _CustomerOrderTrackingScreenState
                               status: _currentStatus,
                               isRide: _isRide,
                             ),
+                            if (_order != null &&
+                                _currentStatus == 'PICKED_UP') ...[
+                              const SizedBox(height: 20),
+                              AppButton(
+                                label: 'Track your driver live',
+                                icon: Icons.map_rounded,
+                                onPressed: _openLiveMap,
+                              ),
+                            ],
                           ]),
                         ),
 

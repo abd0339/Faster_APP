@@ -10,6 +10,7 @@
 	<false/>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>location</string>
 		<string>remote-notification</string>
 	</array>
 	<key>CFBundleDisplayName</key>
@@ -35,7 +36,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Faster uses the camera to take photos of driver documents, products and offers.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Faster uses your location to set pickup and delivery points and to match drivers with nearby orders.</string>
+	<string>Faster uses your location to set pickup and delivery points and to match drivers with nearby orders. During a delivery, the customer can follow the driver on a map.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Faster lets you choose photos of driver documents, products and offers.</string>
 	<key>UIApplicationSceneManifest</key>

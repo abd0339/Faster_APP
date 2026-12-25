@@ -130,6 +130,40 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
     'READY_FOR_PICKUP',
   };
 
+  // What the store does itself. The driver picks up and delivers.
+  static const _storeSteps = {
+    'ACCEPTED': (
+      next: 'PREPARING',
+      label: 'Start preparing',
+      icon: Icons.restaurant_menu_rounded,
+      done: 'The customer can see you are preparing the order.',
+    ),
+    'PREPARING': (
+      next: 'READY_FOR_PICKUP',
+      label: 'Ready for pickup',
+      icon: Icons.inventory_2_outlined,
+      done: 'The driver knows the order is ready.',
+    ),
+  };
+  int? _updatingOrderId;
+
+  Future<void> _nextStoreStep(Map<String, dynamic> order) async {
+    final step = _storeSteps[order['status']];
+    if (step == null || _updatingOrderId != null) return;
+    setState(() => _updatingOrderId = order['id'] as int);
+    try {
+      await ApiService.instance.patch(
+        ApiConstants.orderStatus(order['id'] as int),
+        data: {'status': step.next},
+      );
+      if (mounted) AppToast.success(context, step.done);
+    } catch (e) {
+      if (mounted) AppToast.error(context, ApiService.getErrorMessage(e));
+    }
+    await _loadData();
+    if (mounted) setState(() => _updatingOrderId = null);
+  }
+
   Future<void> _refuseOrder(Map<String, dynamic> order) async {
     final reason = await showRefuseOrderSheet(context);
     if (reason == null || !mounted) return;
@@ -481,6 +515,16 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 style: AppTextStyles.priceSmall),
           ]),
           OrderContents(order: order),
+          if (_storeSteps[order['status']] case final step?) ...[
+            const SizedBox(height: 12),
+            AppButton(
+              label: step.label,
+              icon: step.icon,
+              height: 48,
+              isLoading: _updatingOrderId == order['id'],
+              onPressed: () => _nextStoreStep(order),
+            ),
+          ],
           if (_refusableStatuses.contains(order['status']))
             Align(
               alignment: Alignment.centerRight,

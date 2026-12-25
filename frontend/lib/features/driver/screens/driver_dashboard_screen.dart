@@ -41,32 +41,29 @@ class _StatusStage {
   });
 }
 
-const _statusStages = <String, _StatusStage>{
-  'ACCEPTED': _StatusStage(
-    next: 'PREPARING',
-    nextLabel: 'Merchant Preparing',
-    nextIcon: Icons.restaurant_menu_rounded,
-    successMsg: 'Merchant is preparing!',
-  ),
-  'PREPARING': _StatusStage(
-    next: 'READY_FOR_PICKUP',
-    nextLabel: 'Ready for Pickup',
-    nextIcon: Icons.inventory_2_outlined,
-    successMsg: 'Order is ready!',
-  ),
-  'READY_FOR_PICKUP': _StatusStage(
-    next: 'PICKED_UP',
-    nextLabel: 'Picked Up',
-    nextIcon: Icons.delivery_dining,
-    successMsg: 'Picked up — on the way!',
-  ),
-  'PICKED_UP': _StatusStage(
-    next: 'DELIVERED',
-    nextLabel: 'Mark Delivered',
-    nextIcon: Icons.check_circle_outline,
-    successMsg: 'Delivered! Commission recorded.',
-  ),
-};
+const _pickUp = _StatusStage(
+  next: 'PICKED_UP',
+  nextLabel: 'Picked Up',
+  nextIcon: Icons.delivery_dining,
+  successMsg: 'Picked up — on the way!',
+);
+const _deliver = _StatusStage(
+  next: 'DELIVERED',
+  nextLabel: 'Mark Delivered',
+  nextIcon: Icons.check_circle_outline,
+  successMsg: 'Delivered! Commission recorded.',
+);
+
+// The driver's next step. On a store order the store says when it is
+// preparing and when it is ready; until it starts, the driver has nothing to
+// press. Rides and parcels have no store.
+_StatusStage? _nextStage(Map<String, dynamic> order) =>
+    switch (order['status']) {
+      'ACCEPTED' => order['hasStore'] == true ? null : _pickUp,
+      'PREPARING' || 'READY_FOR_PICKUP' => _pickUp,
+      'PICKED_UP' => _deliver,
+      _ => null,
+    };
 
 class DriverDashboardScreen extends StatefulWidget {
   const DriverDashboardScreen({super.key});
@@ -96,6 +93,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
 
   // WebSocket + GPS
   StreamSubscription? _locationSub;
+  bool _streamIsForDelivery = false;
 
   // The GPS stream only emits when the driver moves, but the server drops
   // a driver it has not heard from for a while. Re-sending the last
@@ -200,6 +198,11 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
               orElse: () => null,
             );
       });
+      // While an order is carried the GPS also works with the phone locked,
+      // and only then.
+      if (_locationSub != null && _streamIsForDelivery != _isDelivering) {
+        _startLocationStream();
+      }
     } catch (_) {
       // Recorded rather than rethrown: an empty list after a failed load
       // shows AppErrorState with a retry instead of the empty state.
@@ -300,10 +303,13 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   }
 
   // ─── GPS STREAM ───────────────────────────────────
+  bool get _isDelivering => _activeOrder?['status'] == 'PICKED_UP';
+
   void _startLocationStream() {
     _locationSub?.cancel();
+    _streamIsForDelivery = _isDelivering;
     _locationSub = LocationService.instance
-        .getLiveLocationStream()
+        .getLiveLocationStream(delivering: _streamIsForDelivery)
         .listen((position) => _sendLocation(
             position.latitude, position.longitude),
             // A GPS error must not end the session: the heartbeat keeps
@@ -506,37 +512,22 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   }
 
   // ─── UPDATE ORDER STATUS ──────────────────────────
-  Future<void> _updateOrderStatus(int orderId, String status) async {
+  Future<void> _updateOrderStatus(int orderId, _StatusStage stage) async {
     if (_disposed || !mounted) return;
     setState(() => _isUpdatingOrder = true);
     try {
       await ApiService.instance.patch(
         ApiConstants.orderStatus(orderId),
-        data: {'status': status},
+        data: {'status': stage.next},
       );
       await _loadData();
-      if (mounted) _showSuccess(_statusSuccessMsg(status));
+      if (mounted) _showSuccess(stage.successMsg);
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted && !_disposed) setState(() => _isUpdatingOrder = false);
     }
   }
-
-  String _statusSuccessMsg(String s) {
-    for (final stage in _statusStages.values) {
-      if (stage.next == s) return stage.successMsg;
-    }
-    return 'Status updated';
-  }
-
-  String? _nextStatus(String current) => _statusStages[current]?.next;
-
-  String _nextStatusLabel(String current) =>
-      _statusStages[current]?.nextLabel ?? 'Update';
-
-  IconData _nextStatusIcon(String current) =>
-      _statusStages[current]?.nextIcon ?? Icons.update;
 
   // ─── BUILD ────────────────────────────────────────
   @override
@@ -912,7 +903,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   Widget _buildActiveOrderCard(Map<String, dynamic> order) {
     final orderId = order['id'] as int;
     final status = order['status'] as String? ?? '';
-    final nextStatus = _nextStatus(status);
+    final stage = _nextStage(order);
+    final hasStore = order['hasStore'] == true;
+    final storeNews = hasStore ? _storeNews[status] : null;
     final tracking = order['trackingCode'] as String? ?? '';
     final address = order['deliveryAddress'] ??
         order['offlineCustomerLandmark'] ??
@@ -970,30 +963,53 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
           ]),
         ]),
         const SizedBox(height: 16),
-        _buildStatusProgress(status),
+        _buildStatusProgress(status, hasStore: hasStore),
         const SizedBox(height: 16),
-        if (nextStatus != null)
+        if (storeNews != null) ...[
+          Text(storeNews, style: AppTextStyles.bodyMedium),
+          const SizedBox(height: 12),
+        ],
+        if (status == 'PICKED_UP' && !_isOnline) ...[
+          Text(
+            'You are offline, so the customer cannot follow you on the map. '
+            'Please go online.',
+            style:
+                AppTextStyles.bodyMedium.copyWith(color: AppColors.warning),
+          ),
+          const SizedBox(height: 12),
+        ],
+        if (stage != null)
           AppButton(
-            label: _nextStatusLabel(status),
-            icon: _nextStatusIcon(status),
+            label: stage.nextLabel,
+            icon: stage.nextIcon,
             color: status == 'PICKED_UP' ? AppColors.accent : AppColors.primary,
             textColor: AppColors.background,
             isLoading: _isUpdatingOrder,
-            onPressed: () => _updateOrderStatus(orderId, nextStatus),
+            onPressed: () => _updateOrderStatus(orderId, stage),
           ),
       ]),
     );
   }
 
-  Widget _buildStatusProgress(String current) {
+  static const _storeNews = {
+    'ACCEPTED': 'Go to the store. It has not started preparing yet.',
+    'PREPARING': 'The store is preparing this order.',
+    'READY_FOR_PICKUP': 'The order is ready. You can collect it.',
+  };
+
+  Widget _buildStatusProgress(String current, {required bool hasStore}) {
     final steps = [
       'ACCEPTED',
-      'PREPARING',
-      'READY_FOR_PICKUP',
+      if (hasStore) ...['PREPARING', 'READY_FOR_PICKUP'],
       'PICKED_UP',
       'DELIVERED'
     ];
-    final labels = ['Accepted', 'Prep', 'Ready', 'Picked', 'Done'];
+    final labels = [
+      'Accepted',
+      if (hasStore) ...['Prep', 'Ready'],
+      'Picked',
+      'Done'
+    ];
     final currentIdx = steps.indexOf(current);
 
     return Row(

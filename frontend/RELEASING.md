@@ -24,6 +24,11 @@ flutter build appbundle --release
 or, without editing pubspec.yaml, `flutter build appbundle --release --build-number=<next number>`.
 Upload `build/app/outputs/bundle/release/app-release.aab` in Play Console.
 
+Play Console asks why the app uses a **location foreground service**: while a
+driver carries an order, the customer follows them on a map, also when the
+driver's phone is locked. It starts when the driver presses Picked Up and stops
+at Mark Delivered.
+
 ## iPhone (TestFlight)
 
 GitHub → Actions → **iOS TestFlight** → Run workflow (branch `main`).

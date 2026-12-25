@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
 import 'package:faster_app/core/services/websocket_service.dart';
 import 'package:faster_app/features/customer/screens/customer_order_tracking_screen.dart';
+import 'package:faster_app/features/customer/screens/live_tracking_screen.dart';
 import 'package:faster_app/shared/widgets/app_skeleton_card.dart';
 import 'package:faster_app/shared/widgets/status_badge.dart';
 
@@ -31,6 +32,10 @@ class _OrderRouting {
       return Future.value(
         FakeHttpClientRequest(FakeHttpClientResponse('{}')),
       );
+    }
+    if (url.path == ApiConstants.driverPosition(_testOrderId)) {
+      return Future.value(FakeHttpClientRequest(FakeHttpClientResponse(
+          '{"lat": 33.8980, "lng": 35.5690, "ageSeconds": 5}')));
     }
     return Future.error(const SocketException('Connection refused'));
   }
@@ -150,6 +155,58 @@ void main() {
       findsNothing,
     );
     expect(find.byType(FadeInUp), findsNothing);
+    disconnectWebSocket();
+  });
+
+  testWidgets('the live map opens once the driver is on the way',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    var status = 'READY_FOR_PICKUP';
+    routing.orderResponder = (_) async => FakeHttpClientRequest(
+          FakeHttpClientResponse(jsonEncode({
+            'status': status,
+            'grandTotal': 12.5,
+            'hasStore': true,
+            'pickupLat': 33.8980,
+            'pickupLng': 35.5690,
+            'deliveryLat': 33.8938,
+            'deliveryLng': 35.5018,
+            'driver': {'fullName': 'Review Driver', 'vehicleType': 'MOTO'},
+          })),
+        );
+
+    await tester.pumpWidget(_buildApp(
+        mediaQueryData: const MediaQueryData(disableAnimations: true)));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Track your driver live'), findsNothing);
+
+    status = 'PICKED_UP';
+    WebSocketService.instance.debugDeliver(
+        '/topic/order/', {'type': 'STATUS_UPDATE', 'status': status});
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.tap(find.text('Track your driver live'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    // Where the server last heard the driver.
+    expect(find.text('About 6.2 km away'), findsOneWidget);
+
+    WebSocketService.instance.debugDeliver('/topic/order/',
+        {'type': 'DRIVER_LOCATION', 'lat': 33.8938, 'lng': 35.5126});
+    await tester.pump();
+    expect(find.text('About 1.0 km away'), findsOneWidget);
+
+    status = 'DELIVERED';
+    WebSocketService.instance.debugDeliver(
+        '/topic/order/', {'type': 'STATUS_UPDATE', 'status': status});
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(LiveTrackingScreen), findsNothing);
+    expect(find.text('Order Delivered!'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1)); // the rating sheet opens
     disconnectWebSocket();
   });
 }

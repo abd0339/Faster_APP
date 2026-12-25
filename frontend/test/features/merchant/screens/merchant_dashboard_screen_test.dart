@@ -380,4 +380,43 @@ void main() {
     AppToast.debugReset();
     await tester.pump(AppToast.displayDuration);
   });
+
+  testWidgets('the store starts preparing, then says it is ready',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    Map<String, dynamic> order(int id, String status) => {
+          'id': id,
+          'trackingCode': 'ORD$id',
+          'status': status,
+          'grandTotal': 9,
+          'deliveryAddress': 'Hamra',
+          'orderType': 'LOGISTICS',
+        };
+    routing.ordersResponder = (_) async => FakeHttpClientRequest(
+        FakeHttpClientResponse(jsonEncode([
+          order(1, 'PENDING'),
+          order(2, 'ACCEPTED'),
+          order(3, 'PREPARING'),
+          order(4, 'PICKED_UP'),
+        ])));
+    routing.statusRequests.clear();
+    await tester.pumpWidget(_buildApp());
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    for (final label in ['Start preparing', 'Ready for pickup']) {
+      expect(find.text(label), findsOneWidget);
+      await tester.tap(find.text(label));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      AppToast.debugReset();
+    }
+    expect(routing.statusRequests,
+        [ApiConstants.orderStatus(2), ApiConstants.orderStatus(3)]);
+    await tester.pump(AppToast.displayDuration);
+  });
 }
