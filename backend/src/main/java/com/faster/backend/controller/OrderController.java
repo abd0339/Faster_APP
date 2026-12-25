@@ -16,6 +16,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -509,6 +511,25 @@ public class OrderController {
                 User user = authResolver.resolve(auth);
                 orderService.hideCancelledOrder(orderId, user.getId());
                 return ResponseEntity.ok(Map.of("message", "Order removed from your list"));
+        }
+
+        // ─────────────────────────────────────────────────
+        // GET /api/orders/{orderId}/driver-location
+        // The live map's first position. 204 when there is none.
+        // ─────────────────────────────────────────────────
+        @GetMapping("/api/orders/{orderId}/driver-location")
+        public ResponseEntity<?> getDriverLocation(
+                        @PathVariable Long orderId,
+                        Authentication auth) {
+
+                User user = authResolver.resolve(auth);
+                return orderService.getDriverPosition(orderId, user.getId())
+                                .<ResponseEntity<?>>map(p -> ResponseEntity.ok(Map.of(
+                                                "lat", p.lat(),
+                                                "lng", p.lng(),
+                                                "ageSeconds", Math.max(0, Duration.between(
+                                                                p.at(), Instant.now()).toSeconds()))))
+                                .orElseGet(() -> ResponseEntity.noContent().build());
         }
 
         // PATCH /api/orders/{orderId}/confirm-my-location

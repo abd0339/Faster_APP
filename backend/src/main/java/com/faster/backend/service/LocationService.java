@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Where online drivers are, kept only in Redis so that matching an order to
@@ -37,6 +38,8 @@ import java.util.Map;
  * update, which is what "online" means.
  * <li>{@code driver:busy:{id}}: the order a driver is working on. Busy
  * drivers get no new offers.
+ * <li>{@code driver:live:{id}}: the order a driver is carrying. Only while it
+ * exists are their GPS updates passed on to that order's customer.
  * </ul>
  */
 @Slf4j
@@ -46,6 +49,10 @@ public class LocationService {
 
     public enum Pool { PACKAGE, PEOPLE }
 
+    /** Where a driver was, and when they said so. */
+    public record Position(double lat, double lng, Instant at) {
+    }
+
     /** A driver near a pickup, with what matching needs to know. */
     public record Candidate(long driverId, double distanceKm, String vehicleType,
             BigDecimal debt, Instant onlineSince) {
@@ -54,6 +61,7 @@ public class LocationService {
     static final String GEO_PREFIX = "drivers:geo:";
     static final String STATE_PREFIX = "driver:state:";
     static final String BUSY_PREFIX = "driver:busy:";
+    static final String LIVE_PREFIX = "driver:live:";
     private static final Duration BUSY_TTL = Duration.ofHours(12);
 
     // Changes the debt only while the driver is online: a plain HSET on an
@@ -152,8 +160,32 @@ public class LocationService {
         redis.opsForValue().set(BUSY_PREFIX + driverId, orderId.toString(), BUSY_TTL);
     }
 
+    /** The order is over: the driver is free, and no longer on its map. */
     public void clearBusy(Long driverId) {
-        redis.delete(BUSY_PREFIX + driverId);
+        redis.delete(List.of(BUSY_PREFIX + driverId, LIVE_PREFIX + driverId));
+    }
+
+    // ─── Live map ─────────────────────────────────────
+    public void startLive(Long driverId, Long orderId) {
+        redis.opsForValue().set(LIVE_PREFIX + driverId, orderId.toString(), BUSY_TTL);
+    }
+
+    /** The order whose customer may see this driver now, or null. */
+    public Long liveOrder(Long driverId) {
+        return parseId(redis.opsForValue().get(LIVE_PREFIX + driverId));
+    }
+
+    /** Empty when the driver has not been heard from for a while. */
+    public Optional<Position> lastPosition(Long driverId) {
+        List<Object> state = redis.opsForHash().multiGet(
+                STATE_PREFIX + driverId, List.of("lat", "lng", "updatedAt"));
+        if (state.contains(null)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Position(
+                Double.parseDouble(state.get(0).toString()),
+                Double.parseDouble(state.get(1).toString()),
+                Instant.ofEpochSecond(Long.parseLong(state.get(2).toString()))));
     }
 
     // ─── Nearby drivers ───────────────────────────────

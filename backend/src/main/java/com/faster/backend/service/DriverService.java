@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import com.faster.backend.util.AfterCommit;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,12 +12,15 @@ import com.faster.backend.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
+import java.util.Map;
+
 @Service
 @RequiredArgsConstructor
 public class DriverService {
 
     private final UserRepository userRepository;
     private final LocationService locationService;
+    private final SimpMessagingTemplate messagingTemplate;
 
     // ─── Toggle driver online with GPS + mode ─────────
     @Transactional
@@ -101,6 +105,19 @@ public class DriverService {
     // Not @Transactional: this runs for every GPS update and normally only
     // touches Redis, so it should not hold a database connection.
     public boolean recordLocation(Long driverId, double lat, double lng) {
+        if (!keepOnline(driverId, lat, lng)) {
+            return false;
+        }
+        Long orderId = locationService.liveOrder(driverId);
+        if (orderId != null) {
+            messagingTemplate.convertAndSend("/topic/order/" + orderId,
+                    Map.<String, Object>of("type", "DRIVER_LOCATION",
+                            "orderId", orderId, "lat", lat, "lng", lng));
+        }
+        return true;
+    }
+
+    private boolean keepOnline(Long driverId, double lat, double lng) {
         if (locationService.updateLocation(driverId, lat, lng)) {
             return true;
         }

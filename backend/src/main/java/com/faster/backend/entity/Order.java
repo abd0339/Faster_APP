@@ -5,6 +5,7 @@ import com.faster.backend.dto.OrderLine;
 import com.faster.backend.util.UtcTimestampSerializer;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import jakarta.persistence.*;
 import lombok.*;
@@ -65,6 +66,13 @@ public class Order {
         @JoinColumn(name = "customer_id")
         @JsonIgnore
         private User customer;
+
+        // Rides and parcels sent by a customer have no store. The apps need
+        // to know: only a store can mark an order as preparing or ready.
+        @JsonProperty("hasStore")
+        public boolean hasStore() {
+                return merchant != null;
+        }
 
         // ─── O2O Bridge (offline customer) ───────────────
         // Used when merchant creates order for phone customer

@@ -129,9 +129,11 @@ public class OrderService {
                                 EnumSet.of(Order.OrderStatus.CANCELLED));
                 ALLOWED_TRANSITIONS.put(Order.OrderStatus.ACCEPTED,
                                 EnumSet.of(Order.OrderStatus.PREPARING,
+                                                Order.OrderStatus.PICKED_UP,
                                                 Order.OrderStatus.CANCELLED));
                 ALLOWED_TRANSITIONS.put(Order.OrderStatus.PREPARING,
                                 EnumSet.of(Order.OrderStatus.READY_FOR_PICKUP,
+                                                Order.OrderStatus.PICKED_UP,
                                                 Order.OrderStatus.CANCELLED));
                 ALLOWED_TRANSITIONS.put(Order.OrderStatus.READY_FOR_PICKUP,
                                 EnumSet.of(Order.OrderStatus.PICKED_UP,
@@ -149,6 +151,37 @@ public class OrderService {
                                 EnumSet.noneOf(Order.OrderStatus.class));
                 ALLOWED_TRANSITIONS.put(Order.OrderStatus.DISPUTED,
                                 EnumSet.noneOf(Order.OrderStatus.class));
+        }
+
+        // On a store order the store says when it prepares the order and when
+        // it is ready, and the driver when it is picked up and delivered. The
+        // driver may pick up without "ready", in case the store forgets it.
+        // Without a store (rides, parcels) every step is the driver's.
+        private static void requireOwnStep(Order order,
+                        Order.OrderStatus next, boolean isMerchant) {
+                if (!order.hasStore() || next == Order.OrderStatus.CANCELLED) {
+                        return;
+                }
+                boolean storeStep = next == Order.OrderStatus.PREPARING
+                                || next == Order.OrderStatus.READY_FOR_PICKUP;
+                if (storeStep && !isMerchant) {
+                        throw new BusinessException(
+                                        "Only the store can mark this order as "
+                                                        + (next == Order.OrderStatus.PREPARING
+                                                                        ? "preparing." : "ready."));
+                }
+                if (!storeStep && isMerchant) {
+                        throw new BusinessException(
+                                        "Only the driver can mark this order as "
+                                                        + (next == Order.OrderStatus.PICKED_UP
+                                                                        ? "picked up." : "delivered."));
+                }
+                if (next == Order.OrderStatus.PICKED_UP
+                                && order.getStatus() == Order.OrderStatus.ACCEPTED) {
+                        throw new BusinessException(
+                                        "The store has not started preparing this order yet. "
+                                                        + "Please ask the store to press Start preparing.");
+                }
         }
 
         // ─────────────────────────────────────────────────
@@ -850,10 +883,14 @@ public class OrderService {
                         // NEW (Phase 4) — push, additive alongside the
                         // WebSocket broadcast above. Never blocks the
                         // order flow if it fails — see PushNotificationService.
+                        // Only a ride comes to the customer first.
+                        boolean ride = saved.getOrderType() == Order.OrderType.MOBILITY;
                         pushNotificationService.sendToUser(
                                         saved.getCustomer().getId(),
-                                        "Driver on the way! 🚗",
-                                        driver.getFullName() + " is heading to you now.",
+                                        ride ? "Driver on the way! 🚗" : "Driver found",
+                                        driver.getFullName() + (ride
+                                                        ? " is heading to you now."
+                                                        : " is going to collect your order."),
                                         Map.of("type", "order_status",
                                                         "orderId", String.valueOf(orderId),
                                                         "trackingCode", saved.getTrackingCode()));
@@ -910,6 +947,8 @@ public class OrderService {
                                                                         : allowedNext));
                 }
 
+                requireOwnStep(order, newStatus, isMerchant);
+
                 // Atomic write — the check above ran against a snapshot that a
                 // concurrent accept, cancel or dispute may have outdated.
                 LocalDateTime now = LocalDateTime.now();
@@ -940,6 +979,14 @@ public class OrderService {
                 if (newStatus == Order.OrderStatus.DELIVERED
                                 || newStatus == Order.OrderStatus.CANCELLED) {
                         releaseDriver(saved);
+                }
+                if (newStatus == Order.OrderStatus.PICKED_UP && saved.getDriver() != null) {
+                        Long driverId = saved.getDriver().getId();
+                        afterCommit(() -> locationService.startLive(driverId, orderId));
+                }
+                if (isMerchant && saved.getDriver() != null
+                                && newStatus != Order.OrderStatus.CANCELLED) {
+                        tellDriverAboutStore(saved);
                 }
                 if (newStatus == Order.OrderStatus.DELIVERED) {
                         ledgerService.recordDriverCommission(saved);
@@ -973,7 +1020,9 @@ public class OrderService {
                                                 saved.getCustomer().getId(),
                                                 pushTitle,
                                                 "Order " + saved.getTrackingCode()
-                                                                + " — tap to view details.",
+                                                                + (newStatus == Order.OrderStatus.PICKED_UP
+                                                                                ? " is on the way. Tap to follow your driver on the map."
+                                                                                : " — tap to view details."),
                                                 Map.of("type", "order_status",
                                                                 "orderId", String.valueOf(orderId),
                                                                 "trackingCode", saved.getTrackingCode()));
@@ -988,6 +1037,28 @@ public class OrderService {
                 }
 
                 return saved;
+        }
+
+        // ─────────────────────────────────────────────────
+        // LIVE MAP
+        // Where the driver is now, for a customer who just opened the map;
+        // after that the updates come over the WebSocket. Only while the
+        // driver carries the order: before and after, where they are is
+        // nobody's business.
+        // ─────────────────────────────────────────────────
+        public Optional<LocationService.Position> getDriverPosition(
+                        Long orderId, Long customerId) {
+                Order order = orderRepository.findById(orderId)
+                                .orElseThrow(() -> new NotFoundException("Order not found"));
+                if (order.getCustomer() == null
+                                || !order.getCustomer().getId().equals(customerId)) {
+                        throw new ForbiddenException("Access denied");
+                }
+                if (order.getStatus() != Order.OrderStatus.PICKED_UP
+                                || order.getDriver() == null) {
+                        return Optional.empty();
+                }
+                return locationService.lastPosition(order.getDriver().getId());
         }
 
         // ─────────────────────────────────────────────────
@@ -1590,6 +1661,22 @@ public class OrderService {
                         afterCommit(() -> pushNotificationService.sendToUser(
                                         driverId, "Order cancelled", message,
                                         Map.of("type", "driver_order_cancelled")));
+                }
+        }
+
+        // The driver's app shows the new step, and they hear when to collect.
+        private void tellDriverAboutStore(Order order) {
+                Long driverId = order.getDriver().getId();
+                broadcast("/topic/driver/" + driverId,
+                                Map.of("type", "ORDER_UPDATE",
+                                                "orderId", order.getId(),
+                                                "status", order.getStatus()));
+                if (order.getStatus() == Order.OrderStatus.READY_FOR_PICKUP) {
+                        String message = "Order " + order.getTrackingCode()
+                                        + " is ready at the store.";
+                        afterCommit(() -> pushNotificationService.sendToUser(
+                                        driverId, "Ready to collect", message,
+                                        Map.of("type", "driver_order_ready")));
                 }
         }
 

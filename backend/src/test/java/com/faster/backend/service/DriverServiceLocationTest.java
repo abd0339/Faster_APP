@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -31,12 +33,14 @@ class DriverServiceLocationTest {
     private UserRepository userRepository;
     @Mock
     private LocationService locationService;
+    @Mock
+    private SimpMessagingTemplate messagingTemplate;
 
     private DriverService driverService;
 
     @BeforeEach
     void setUp() {
-        driverService = new DriverService(userRepository, locationService);
+        driverService = new DriverService(userRepository, locationService, messagingTemplate);
     }
 
     private User.UserBuilder onlineDriver() {
@@ -52,6 +56,19 @@ class DriverServiceLocationTest {
 
         assertTrue(driverService.recordLocation(5L, 33.9, 35.5));
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void theCustomerSeesTheDriverOnlyWhileTheirOrderIsCarried() {
+        when(locationService.updateLocation(5L, 33.9, 35.5)).thenReturn(true);
+        when(locationService.liveOrder(5L)).thenReturn(null, 9L);
+
+        driverService.recordLocation(5L, 33.9, 35.5);
+        verifyNoInteractions(messagingTemplate);
+
+        driverService.recordLocation(5L, 33.9, 35.5);
+        verify(messagingTemplate).convertAndSend("/topic/order/9", (Object) Map.of(
+                "type", "DRIVER_LOCATION", "orderId", 9L, "lat", 33.9, "lng", 35.5));
     }
 
     @Test
