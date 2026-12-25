@@ -154,6 +154,11 @@ class _AppRouterState extends State<AppRouter> {
           fullName: last.fullName,
         );
       }
+      // Signing in: the form stays, so it can show the answer and keeps
+      // what was typed.
+      if (last is AuthLoggedOut || last is AuthFailure) {
+        return const LoginScreen();
+      }
       return const _SplashLoader();
     }
 

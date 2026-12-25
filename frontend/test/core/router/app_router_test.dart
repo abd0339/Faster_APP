@@ -1,0 +1,58 @@
+import 'package:faster_app/core/router/app_router.dart';
+import 'package:faster_app/features/auth/bloc/auth_bloc.dart';
+import 'package:faster_app/features/auth/bloc/auth_event.dart';
+import 'package:faster_app/features/auth/screens/login_screen.dart';
+import 'package:faster_app/shared/widgets/app_toast.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/fake_api.dart';
+
+void main() {
+  late FakeApi api;
+  setUpAll(() => api = FakeApi.install());
+
+  setUp(() {
+    api.reset();
+    mockSecureStorage();
+  });
+  tearDown(AppToast.debugReset);
+
+  Future<AuthBloc> openApp(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1000, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final bloc = AuthBloc()..add(CheckAuthStatus());
+    addTearDown(bloc.close);
+    await tester.pumpWidget(BlocProvider<AuthBloc>.value(
+      value: bloc,
+      child: const MaterialApp(home: AppRouter()),
+    ));
+    await pumpFor(tester, const Duration(seconds: 1));
+    return bloc;
+  }
+
+  // The form was replaced while signing in, so nobody showed the answer.
+  testWidgets('a refused login says why and keeps what was typed',
+      (tester) async {
+    api.onCall('POST /api/auth/login', (_) async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      return (422, {'message': 'Wrong email or password'});
+    });
+    await openApp(tester);
+
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'sara@example.com');
+    await tester.enterText(fields.at(1), 'password123');
+    await tester.tap(find.text('Sign In'));
+    await pumpFor(tester, const Duration(milliseconds: 100));
+    expect(find.byType(LoginScreen), findsOneWidget);
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    expect(find.text('Wrong email or password'), findsOneWidget);
+    expect(find.text('sara@example.com'), findsOneWidget);
+    await tester.pump(AppToast.displayDuration);
+    await pumpFor(tester, const Duration(seconds: 1));
+  });
+}
