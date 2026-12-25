@@ -10,6 +10,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/utils/offer_label.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
@@ -97,24 +98,29 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
   }
 
   // ─── CREATE ───────────────────────────────────────
-  Future<void> _createOffer(Map<String, dynamic> body) async {
+  // True once saved. If not, the form stays open with everything typed.
+  Future<bool> _createOffer(Map<String, dynamic> body) async {
     try {
       await ApiService.instance.post(ApiConstants.offers, data: body);
       await _loadAll();
       if (mounted) _showSuccess('Offer created!');
+      return true;
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
+      return false;
     }
   }
 
   // ─── UPDATE ───────────────────────────────────────
-  Future<void> _updateOffer(int id, Map<String, dynamic> body) async {
+  Future<bool> _updateOffer(int id, Map<String, dynamic> body) async {
     try {
       await ApiService.instance.put('${ApiConstants.offers}/$id', data: body);
       await _loadAll();
       if (mounted) _showSuccess('Offer updated!');
+      return true;
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
+      return false;
     }
   }
 
@@ -688,6 +694,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                         // ─── Description ────────────
                         AppInput(
                           controller: descCtrl,
+                          maxLength: 1000,
                           hint: 'Short description (optional)',
                           label: 'Description',
                           prefixIcon: Icons.description_outlined,
@@ -1031,13 +1038,12 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                         ],
 
                         // ─── Save button ─────────────
-                        AppButton(
+                        SaveButton(
                           label: isEdit ? 'Save Changes' : 'Create Offer',
                           icon:
                               isEdit ? Icons.save_outlined : Icons.add_rounded,
-                          onPressed: () async {
-                            if (!formKey.currentState!.validate()) return;
-                            Navigator.pop(ctx);
+                          onSave: () async {
+                            if (!formKey.currentState!.validate()) return false;
 
                             final body = <String, dynamic>{
                               'title': titleCtrl.text.trim(),
@@ -1070,11 +1076,9 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                   : [],
                             };
 
-                            if (isEdit) {
-                              await _updateOffer(existing!['id'] as int, body);
-                            } else {
-                              await _createOffer(body);
-                            }
+                            return isEdit
+                                ? _updateOffer(existing!['id'] as int, body)
+                                : _createOffer(body);
                           },
                         ),
 

@@ -454,6 +454,42 @@ void main() {
       await tester.pump(AppToast.displayDuration);
     });
 
+    testWidgets('waits behind the one on screen instead of replacing it',
+        (tester) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      routing.statusBody = '{"driverId": 3, "isOnline": true, "mode": "PACKAGE"}';
+      addTearDown(() => routing.statusBody = '{}');
+      void arrives(int id, String pickup) =>
+          WebSocketService.instance.debugDeliver('/topic/driver/',
+              {...offer, 'type': 'NEW_ORDER', 'orderId': id, 'pickupAddress': pickup});
+
+      await tester.pumpWidget(_buildApp());
+      await settle(tester);
+      arrives(1, 'Hamra');
+      arrives(2, 'Verdun');
+      arrives(3, 'Achrafieh');
+      arrives(1, 'Hamra'); // the same order again
+      await settle(tester);
+      expect(find.text('Hamra'), findsOneWidget);
+      expect(find.text('Verdun'), findsNothing);
+
+      // One that is not on screen yet is taken: nothing to see.
+      WebSocketService.instance.debugDeliver('/topic/driver/',
+          {'type': 'ORDER_TAKEN', 'orderId': 2, 'message': 'Taken'});
+      await settle(tester);
+      expect(find.text('Hamra'), findsOneWidget);
+      expect(find.text('Taken'), findsNothing);
+
+      await tester.tap(find.text('Skip this order'));
+      await settle(tester);
+      expect(find.text('Achrafieh'), findsOneWidget);
+      await tester.tap(find.text('Skip this order'));
+      await settle(tester);
+      expect(find.text('Accept Order'), findsNothing);
+    });
+
     for (final appWasClosed in [true, false]) {
       testWidgets(
           'opened from a notification can be accepted '

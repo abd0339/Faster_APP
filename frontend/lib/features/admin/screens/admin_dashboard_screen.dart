@@ -457,6 +457,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   Future<bool> _confirmDelete({
     required String title,
     required String message,
+    Widget? picture,
   }) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -464,7 +465,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Text(title, style: AppTextStyles.headlineMedium),
-        content: Text(message, style: AppTextStyles.bodyMedium),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (picture != null) ...[picture, const SizedBox(height: 16)],
+          Text(message, style: AppTextStyles.bodyMedium),
+        ]),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -1121,6 +1125,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         child: IconButton.outlined(
           tooltip: 'Remove picture',
           onPressed: () async {
+            final confirmed = await _confirmDelete(
+              title: 'Remove this picture?',
+              message: 'It is deleted for good. Only the store or driver can '
+                  'add a new one.',
+              picture: ProfileAvatar(
+                  photoUrl: photoUrl, icon: Icons.person_rounded, size: 160),
+            );
+            if (!confirmed || !mounted) return;
             try {
               await ApiService.instance.delete(ApiConstants.adminUserPhoto(id));
               await _refreshCurrentTab();
@@ -1129,8 +1141,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               if (mounted) _showError(ApiService.getErrorMessage(e));
             }
           },
-          icon: ProfileAvatar(
-              photoUrl: photoUrl, icon: Icons.no_photography, size: 24),
+          icon: const Icon(Icons.hide_image_outlined,
+              color: AppColors.error, size: 20),
         ),
       ),
     ];

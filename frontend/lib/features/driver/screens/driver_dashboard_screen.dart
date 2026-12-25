@@ -105,9 +105,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   ({double lat, double lng})? _lastLocation;
   int? _driverId;
 
-  // Incoming order overlay
-  Map<String, dynamic>? _incomingOrder;
-  bool _showIncomingOrder = false;
+  // Offers waiting for an answer. The first is on screen; the server sends
+  // each one only once, so a new offer must not replace it.
+  final List<Map<String, dynamic>> _offers = [];
 
   // Number of skeleton rows shown while the recent-orders list is loading —
   // a typical phone screen's worth, independent of how many orders will
@@ -263,11 +263,17 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   // ─── NEW ORDER OFFERS ─────────────────────────────
   // Come over the WebSocket while the app is open, or from a tapped
   // notification, where every value is a string.
-  void _showOffer(Map<String, dynamic> offer) {
-    if (_offerOrderId(offer) == null) return;
+  void _showOffer(Map<String, dynamic> offer, {bool first = false}) {
+    final orderId = _offerOrderId(offer);
+    if (orderId == null) return;
     setState(() {
-      _incomingOrder = offer;
-      _showIncomingOrder = true;
+      final at = _offers.indexWhere((o) => _offerOrderId(o) == orderId);
+      if (at >= 0 && !first) {
+        _offers[at] = offer;
+        return;
+      }
+      if (at >= 0) _offers.removeAt(at);
+      _offers.insert(first ? 0 : _offers.length, offer);
     });
     if (!kIsWeb) HapticFeedback.heavyImpact();
   }
@@ -275,24 +281,20 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   void _showPendingOffer() {
     if (!mounted || _isLoggingOut) return;
     if (DriverOffers.instance.pending.value == null) return;
-    _showOffer(DriverOffers.instance.take()!);
+    _showOffer(DriverOffers.instance.take()!, first: true);
   }
 
   static int? _offerOrderId(Map<String, dynamic> offer) =>
       int.tryParse('${offer['orderId']}');
 
-  // Another driver was faster, or the order was cancelled: the offer on
-  // screen for it disappears instead of failing when tapped.
+  // Another driver was faster, or the order was cancelled: the offer
+  // disappears instead of failing when tapped.
   void _withdrawOffer(Map<String, dynamic> data) {
     final orderId = _offerOrderId(data);
-    final shown = _incomingOrder;
-    if (orderId == null || shown == null || _offerOrderId(shown) != orderId) {
-      return;
-    }
-    setState(() {
-      _showIncomingOrder = false;
-      _incomingOrder = null;
-    });
+    final at = _offers.indexWhere((o) => _offerOrderId(o) == orderId);
+    if (orderId == null || at < 0) return;
+    setState(() => _offers.removeAt(at));
+    if (at > 0) return; // it was not on screen yet
     AppToast.info(
         context, data['message'] as String? ?? 'This order is no longer available.');
   }
@@ -383,8 +385,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         if (mounted && !_disposed) {
           setState(() {
             _isOnline = false;
-            _showIncomingOrder = false;
-            _incomingOrder = null;
+            _offers.clear();
           });
         }
       } else {
@@ -458,8 +459,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     if (mounted && !_disposed) {
       setState(() {
         _isOnline = false;
-        _showIncomingOrder = false;
-        _incomingOrder = null;
+        _offers.clear();
       });
     }
 
@@ -490,11 +490,12 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     if (_disposed || !mounted || _isAcceptingOrder) return;
     setState(() {
       _isAcceptingOrder = true;
-      _showIncomingOrder = false;
-      _incomingOrder = null;
+      _offers.removeWhere((o) => _offerOrderId(o) == orderId);
     });
     try {
       await ApiService.instance.post(ApiConstants.orderAccept(orderId));
+      // Busy now. If accepting failed, the next offer is shown instead.
+      _offers.clear();
       await _loadData();
       if (mounted) _showSuccess('Order accepted!');
     } catch (e) {
@@ -551,7 +552,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
             _buildEarningsTab(),
           ],
         ),
-        if (_showIncomingOrder && _incomingOrder != null)
+        if (_offers.isNotEmpty && !_isAcceptingOrder)
           _buildIncomingOrderOverlay(),
       ]),
       bottomNavigationBar: _buildBottomNav(),
@@ -1054,7 +1055,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   // INCOMING ORDER OVERLAY
   // ═══════════════════════════════════════════════════
   Widget _buildIncomingOrderOverlay() {
-    final order = _incomingOrder!;
+    final order = _offers.first;
     final orderId = _offerOrderId(order)!;
     final total = order['grandTotal'] ?? order['totalPrice'] ?? 0;
     final fee = order['deliveryFee'] ?? 0;
@@ -1141,10 +1142,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                 ),
                 const SizedBox(height: 12),
                 GestureDetector(
-                  onTap: () => setState(() {
-                    _showIncomingOrder = false;
-                    _incomingOrder = null;
-                  }),
+                  onTap: () => setState(() => _offers.removeAt(0)),
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),

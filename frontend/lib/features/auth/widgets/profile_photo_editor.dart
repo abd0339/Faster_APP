@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/api_constants.dart';
@@ -44,12 +45,25 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
   Future<void> _choose() async {
     final source = await showImageSourceSheet(context);
     if (source == null) return;
-    final picked = await ImagePicker()
-        .pickImage(source: source, maxWidth: 800, maxHeight: 800, imageQuality: 85);
+    final XFile? picked;
+    try {
+      picked = await ImagePicker().pickImage(
+          source: source, maxWidth: 800, maxHeight: 800, imageQuality: 85);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      AppToast.error(
+          context,
+          e.code.endsWith('access_denied')
+              ? 'Allow camera and photo access for Faster in your phone '
+                  'settings, then try again.'
+              : 'Could not open the picture. Please try another one.');
+      return;
+    }
     if (picked == null || !mounted) return;
+    final image = picked;
     await _run(() async {
       final res = await ApiService.instance.uploadImageBytes(
-          ApiConstants.myPhoto, await picked.readAsBytes(), picked.name, 'image');
+          ApiConstants.myPhoto, await image.readAsBytes(), image.name, 'image');
       _photoUrl = (res.data as Map)['photoUrl'] as String?;
     }, 'Picture updated');
   }

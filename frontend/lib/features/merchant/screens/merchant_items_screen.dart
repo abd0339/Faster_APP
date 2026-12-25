@@ -9,6 +9,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
@@ -155,25 +156,40 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
   }
 
   // ─── CREATE ───────────────────────────────────────
-  Future<void> _createItem(Map<String, dynamic> data) async {
+  // True once saved. If not, the form stays open with everything typed.
+  Future<bool> _createItem(Map<String, dynamic> data) async {
     try {
       await ApiService.instance.post(ApiConstants.items, data: data);
       await _loadItems();
       if (mounted) _showSuccess('Item created!');
+      return true;
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
+      return false;
     }
   }
 
   // ─── UPDATE ───────────────────────────────────────
-  Future<void> _updateItem(int id, Map<String, dynamic> data) async {
+  Future<bool> _updateItem(int id, Map<String, dynamic> data) async {
     try {
       await ApiService.instance.put('${ApiConstants.items}/$id', data: data);
       await _loadItems();
       if (mounted) _showSuccess('Item updated!');
+      return true;
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
+      return false;
     }
+  }
+
+  // Empty is fine: the default is used.
+  static String? _wholeNumber(String? text, int min, int max) {
+    final value = text?.trim() ?? '';
+    if (value.isEmpty) return null;
+    final number = int.tryParse(value);
+    return number == null || number < min || number > max
+        ? '$min to $max'
+        : null;
   }
 
   // ─── BUILD ────────────────────────────────────────
@@ -680,6 +696,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                 const SizedBox(height: 16),
                 AppInput(
                   controller: descCtrl,
+                  maxLength: 1000,
                   hint: 'Describe the item (optional)',
                   label: 'Description',
                   prefixIcon: Icons.description_outlined,
@@ -695,6 +712,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                         label: 'Prep (min)',
                         prefixIcon: Icons.timer_outlined,
                         keyboardType: TextInputType.number,
+                        validator: (v) => _wholeNumber(v, 0, 600),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -705,6 +723,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                         label: 'Stock (-1=∞)',
                         prefixIcon: Icons.inventory_2_outlined,
                         keyboardType: TextInputType.number,
+                        validator: (v) => _wholeNumber(v, -1, 100000),
                       ),
                     ),
                   ],
@@ -715,12 +734,11 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                   style: AppTextStyles.caption,
                 ),
                 const SizedBox(height: 24),
-                AppButton(
+                SaveButton(
                   label: isEdit ? 'Save Changes' : 'Create Item',
                   icon: isEdit ? Icons.save_outlined : Icons.add_rounded,
-                  onPressed: () async {
-                    if (!formKey.currentState!.validate()) return;
-                    Navigator.pop(ctx);
+                  onSave: () async {
+                    if (!formKey.currentState!.validate()) return false;
                     final body = {
                       'name': nameCtrl.text.trim(),
                       'price': double.parse(priceCtrl.text.trim()),
@@ -731,11 +749,9 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                           int.tryParse(stockCtrl.text.trim()) ?? -1,
                       'categoryId': widget.category['id'],
                     };
-                    if (isEdit) {
-                      await _updateItem(existing!['id'] as int, body);
-                    } else {
-                      await _createItem(body);
-                    }
+                    return isEdit
+                        ? _updateItem(existing!['id'] as int, body)
+                        : _createItem(body);
                   },
                 ),
                 if (isEdit) ...[

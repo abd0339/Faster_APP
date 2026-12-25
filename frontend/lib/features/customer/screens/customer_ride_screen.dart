@@ -640,7 +640,9 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               const SizedBox(height: AppSpacing.md),
               AppInput(
                   controller: _notesCtrl,
-                  maxLength: 500,
+                  // The server allows 500, including the vehicle that is
+                  // added in front when the ride is requested.
+                  maxLength: 480,
                   hint: 'Notes for driver (optional)',
                   label: 'Notes',
                   prefixIcon: Icons.note_outlined),
