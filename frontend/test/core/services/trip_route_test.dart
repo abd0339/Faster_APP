@@ -56,6 +56,38 @@ void main() {
     expect(points.last.longitude, closeTo(35.522932, 0.00002));
   });
 
+  // 1 km north, a U-turn, and 900 m back south on the other side of the
+  // highway, 18 m away. GPS is easily 11 m wrong.
+  test('a U-turn ahead does not make the trip look almost over', () {
+    const lat = 33.9, m = 1 / 111320;
+    const east = 35.57, west = 35.5698;
+    const leg = RoadLeg(
+      toPickup: false,
+      points: [
+        LatLng(lat, east),
+        LatLng(lat + 1000 * m, east),
+        LatLng(lat + 1000 * m, west),
+        LatLng(lat + 100 * m, west),
+      ],
+      meters: 1918,
+      seconds: 192,
+    );
+
+    var passed = leg.nearest(const LatLng(lat, east));
+    var left = leg.meters;
+    // Up on the east side, back on the west side, always seen on the wrong one.
+    for (var driven = 0; driven <= 1900; driven += 50) {
+      final north = driven <= 1000;
+      final place = LatLng(lat + (north ? driven : 2000 - driven) * m,
+          north ? east - 0.00012 : west + 0.00012);
+      passed = leg.nearest(place, passed: passed);
+      final now = leg.after(passed).meters;
+      expect(now, closeTo(1918 - driven, 60), reason: 'after $driven m');
+      expect(now, lessThanOrEqualTo(left), reason: 'after $driven m');
+      left = now;
+    }
+  });
+
   test('a cut off or empty shape does not crash', () {
     expect(decodePolyline(''), isEmpty);
     expect(decodePolyline(_real.substring(0, 21)).length, greaterThan(2));

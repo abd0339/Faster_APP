@@ -40,12 +40,29 @@ class RoadLeg {
     );
   }
 
-  OnRoad nearest(LatLng place) {
+  // GPS between buildings is often 20 to 30 m wrong, so closer than this a
+  // driver counts as being on the road.
+  static const closeMeters = 40.0;
+  static const offRoadMeters = 80.0;
+
+  /// Where on this leg somebody at [place] is. [passed] is how far they had
+  /// already come: the road behind it is not looked at.
+  ///
+  /// It is the first stretch near them, not the nearest of all: where a road
+  /// has a U-turn, the way back runs right beside the way there.
+  OnRoad nearest(LatLng place, {OnRoad? passed}) =>
+      _firstWithin(closeMeters, place, passed) ??
+      _firstWithin(offRoadMeters, place, passed) ??
+      _firstWithin(double.infinity, place, passed)!;
+
+  OnRoad? _firstWithin(double limit, LatLng place, OnRoad? passed) {
     // Flat geometry around the place: exact enough for a few kilometres.
     final metersPerLng = _metersPerLat * cos(place.latitude * pi / 180);
+    final start = passed?.segment ?? 0;
     OnRoad? best;
-    for (var i = 0; i < points.length - 1; i++) {
-      final a = points[i], b = points[i + 1];
+    for (var i = start; i < points.length - 1; i++) {
+      final a = i == start && passed != null ? passed.point : points[i];
+      final b = points[i + 1];
       final ax = (a.longitude - place.longitude) * metersPerLng;
       final ay = (a.latitude - place.latitude) * _metersPerLat;
       final dx = (b.longitude - a.longitude) * metersPerLng;
@@ -54,6 +71,10 @@ class RoadLeg {
       final t =
           length == 0 ? 0.0 : (-(ax * dx + ay * dy) / length).clamp(0.0, 1.0);
       final off = sqrt(pow(ax + t * dx, 2) + pow(ay + t * dy, 2));
+      if (off > limit) {
+        if (best != null) break; // the stretch ends here
+        continue;
+      }
       if (best == null || off < best.metersOff) {
         best = (
           point: LatLng(a.latitude + (b.latitude - a.latitude) * t,
@@ -63,7 +84,7 @@ class RoadLeg {
         );
       }
     }
-    return best!;
+    return best;
   }
 
   /// What is left of the leg for a driver at [from].
@@ -138,12 +159,10 @@ class TripRoute extends ChangeNotifier {
     position.addListener(_onPosition);
   }
 
-  // GPS between buildings is often 20 to 30 m wrong, so closer than this the
-  // driver counts as being on the road.
-  static const _onRoadMeters = 40.0;
-  static const _leftRoadMeters = 80.0;
-
   List<RoadLeg> _legs = const [];
+
+  // How far along the current leg the driver has come.
+  OnRoad? _passed;
   RoadLeg? _ahead;
   bool _asking = false;
   bool _askAgain = false;
@@ -157,6 +176,7 @@ class TripRoute extends ChangeNotifier {
   set toPickup(bool value) {
     if (value == _toPickup) return;
     _toPickup = value;
+    _passed = null;
     _legs = _legs.where((l) => l.toPickup == value).toList();
     _update();
     load();
@@ -179,6 +199,7 @@ class TripRoute extends ChangeNotifier {
       final res = await ApiService.instance.get(ApiConstants.orderRoute(orderId));
       final legs = (res.data as Map)['legs'] as List;
       _legs = legs.map((l) => RoadLeg.fromJson(l as Map)).nonNulls.toList();
+      _passed = null;
     } catch (_) {
       // Keep what we have; without a road the map draws a straight line.
     }
@@ -193,17 +214,19 @@ class TripRoute extends ChangeNotifier {
 
   /// [place], moved onto the road when it is only a GPS error away from it.
   LatLng onRoad(LatLng place) {
-    final near = _leg(_toPickup)?.nearest(place);
-    return near == null || near.metersOff > _onRoadMeters ? place : near.point;
+    final near = _nearest(place);
+    return near == null || near.metersOff > RoadLeg.closeMeters
+        ? place
+        : near.point;
   }
 
   void _onPosition() {
     _update();
     final here = position.value?.point;
     if (here == null) return;
-    final off = _leg(_toPickup)?.nearest(here).metersOff ?? double.infinity;
+    final off = _nearest(here)?.metersOff ?? double.infinity;
     final asked = _askedAt;
-    if (off > _leftRoadMeters &&
+    if (off > RoadLeg.offRoadMeters &&
         (asked == null || DateTime.now().difference(asked) >= askEvery)) {
       load();
     }
@@ -211,10 +234,15 @@ class TripRoute extends ChangeNotifier {
 
   void _update() {
     final here = position.value?.point;
+    final near = here == null ? null : _nearest(here);
+    if (near != null && near.metersOff <= RoadLeg.closeMeters) _passed = near;
     final leg = _leg(_toPickup);
-    _ahead = leg == null || here == null ? leg : leg.after(leg.nearest(here));
+    _ahead = near == null ? leg : leg?.after(near);
     notifyListeners();
   }
+
+  OnRoad? _nearest(LatLng place) =>
+      _leg(_toPickup)?.nearest(place, passed: _passed);
 
   RoadLeg? _leg(bool toPickup) =>
       _legs.where((l) => l.toPickup == toPickup).firstOrNull;
