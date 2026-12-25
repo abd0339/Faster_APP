@@ -12,6 +12,7 @@ import '../../features/admin/screens/admin_dashboard_screen.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/constants/app_motion.dart';
+import '../../shared/widgets/app_toast.dart';
 import '../../features/customer/screens/customer_order_tracking_screen.dart';
 import '../services/driver_offers.dart';
 import '../services/push_notification_service.dart';
@@ -106,8 +107,15 @@ class _AppRouterState extends State<AppRouter> {
       // below — push is additive, not required for the app
       // to work.
       listenWhen: (previous, current) =>
-          current is AuthSuccess && previous is! AuthSuccess,
+          (current is AuthSuccess && previous is! AuthSuccess) ||
+          (current is AuthLoggedOut && previous is AuthSuccess),
       listener: (context, state) {
+        if (state is AuthLoggedOut) {
+          // Pages opened on top would hide the login screen.
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          final message = state.message;
+          if (message != null) AppToast.warning(context, message);
+        }
         if (state is AuthSuccess) {
           // Fire-and-forget: loads the on-device notification log from
           // SharedPreferences so it's ready by the time anything reads it,

@@ -1,11 +1,15 @@
 import 'package:faster_app/core/router/app_router.dart';
+import 'package:faster_app/core/services/api_service.dart';
+import 'package:faster_app/core/services/storage_service.dart';
 import 'package:faster_app/features/auth/bloc/auth_bloc.dart';
 import 'package:faster_app/features/auth/bloc/auth_event.dart';
 import 'package:faster_app/features/auth/screens/login_screen.dart';
+import 'package:faster_app/features/merchant/screens/merchant_dashboard_screen.dart';
 import 'package:faster_app/shared/widgets/app_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -15,6 +19,7 @@ void main() {
 
   setUp(() {
     api.reset();
+    SharedPreferences.setMockInitialValues({});
     mockSecureStorage();
   });
   tearDown(AppToast.debugReset);
@@ -54,5 +59,65 @@ void main() {
     expect(find.text('sara@example.com'), findsOneWidget);
     await tester.pump(AppToast.displayDuration);
     await pumpFor(tester, const Duration(seconds: 1));
+  });
+
+  void signedInAsStore() {
+    mockSecureStorage({'auth_token': 'old', 'user_role': 'MERCHANT'});
+    api.on('GET /api/orders/merchant', []);
+    api.on('GET /api/x', {'message': 'Please sign in again.'}, status: 401);
+  }
+
+  // The app stayed on a screen whose Retry could never work.
+  testWidgets('when the sign-in has ended the login screen opens',
+      (tester) async {
+    signedInAsStore();
+    await openApp(tester);
+    expect(find.byType(MerchantDashboardScreen), findsOneWidget);
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(MaterialPageRoute<void>(builder: (_) => const Text('on top')));
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    ApiService.instance.get('/api/x').ignore();
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('on top'), findsNothing);
+    expect(find.byType(MerchantDashboardScreen), findsNothing);
+    expect(find.text('Please sign in again.'), findsOneWidget);
+    expect(await StorageService.instance.getToken(), isNull);
+    await tester.pump(AppToast.displayDuration);
+    await pumpFor(tester, const Duration(seconds: 1));
+  });
+
+  testWidgets('a late answer to the old sign-in does not end the new one',
+      (tester) async {
+    signedInAsStore();
+    api.onCall('GET /api/x', (_) async {
+      await StorageService.instance.saveAuthData(
+          token: 'new', role: 'MERCHANT', fullName: '', email: '', phone: '');
+      return (401, {'message': 'Please sign in again.'});
+    });
+    await openApp(tester);
+
+    ApiService.instance.get('/api/x').ignore();
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    expect(find.byType(MerchantDashboardScreen), findsOneWidget);
+    expect(await StorageService.instance.getToken(), 'new');
+  });
+
+  testWidgets('signing out does not say that the sign-in has ended',
+      (tester) async {
+    signedInAsStore();
+    api.on('POST /api/auth/logout', {'message': 'Please sign in again.'},
+        status: 401);
+    final bloc = await openApp(tester);
+
+    bloc.add(LogoutRequested());
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('Please sign in again.'), findsNothing);
   });
 }

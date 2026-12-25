@@ -12,6 +12,10 @@ class ApiService {
   late final Dio _dio;
   bool _initialized = false;
 
+  /// Called with the server's message when the stored sign-in is no longer
+  /// valid. It has already been removed from the phone.
+  void Function(String message)? onSessionEnded;
+
   // ─── Initialize once on app start ─────────────────
   Future<void> init() async {
     if (_initialized) return;
@@ -36,14 +40,20 @@ class ApiService {
           }
           handler.next(options);
         },
-        onError: (error, handler) {
+        onError: (error, handler) async {
           // 401 = token expired → clear session
-          if (error.response?.statusCode == 401) {
-            StorageService.instance.clearAll();
-            // Same as an explicit logout: the notification log belongs to
-            // the session that just ended, so the next account signed in
-            // on this device must not inherit it.
-            NotificationLogService.instance.clear();
+          try {
+            if (error.response?.statusCode == 401 &&
+                await _isCurrentSession(error.requestOptions)) {
+              await StorageService.instance.clearAll();
+              // Same as an explicit logout: the notification log belongs to
+              // the session that just ended, so the next account signed in
+              // on this device must not inherit it.
+              await NotificationLogService.instance.clear();
+              onSessionEnded?.call(getErrorMessage(error));
+            }
+          } catch (_) {
+            // The caller still gets its answer when the phone's storage fails.
           }
           handler.next(error);
         },
@@ -51,6 +61,13 @@ class ApiService {
     );
 
     _initialized = true;
+  }
+
+  // A late answer to the previous sign-in says nothing about this one.
+  Future<bool> _isCurrentSession(RequestOptions request) async {
+    final token = await StorageService.instance.getToken();
+    return request.headers['Authorization'] ==
+        (token == null ? null : 'Bearer $token');
   }
 
   // ─── GET ──────────────────────────────────────────

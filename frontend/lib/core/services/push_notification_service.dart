@@ -220,6 +220,13 @@ class PushNotificationService {
     _subscriptions.clear();
   }
 
+  /// Stops handling pushes when the server has already ended the sign-in,
+  /// so it would refuse [unregister].
+  void stop() {
+    _cancelSubscriptions();
+    _currentToken = null;
+  }
+
   /// Called on logout — stops pushes from reaching a
   /// signed-out device, and detaches the listeners [initialize] wired so
   /// nothing is handled on behalf of the signed-out account.

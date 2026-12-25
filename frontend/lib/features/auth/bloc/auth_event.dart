@@ -56,6 +56,12 @@ class ResendOtpRequested extends AuthEvent {
 // ─── Session Events ───────────────────────────────────
 class LogoutRequested extends AuthEvent {}
 
+/// The server no longer accepts the stored sign-in.
+class SessionEnded extends AuthEvent {
+  final String message;
+  SessionEnded(this.message);
+}
+
 class CheckAuthStatus extends AuthEvent {}
 
 /// The signed-in user's name was changed on the server.

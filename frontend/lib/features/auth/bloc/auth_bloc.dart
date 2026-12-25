@@ -18,7 +18,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<LogoutRequested>(_onLogout);
     on<CheckAuthStatus>(_onCheckAuth);
     on<NameChanged>(_onNameChanged);
+    on<SessionEnded>(_onSessionEnded);
+    ApiService.instance.onSessionEnded = (message) {
+      if (!isClosed) add(SessionEnded(message));
+    };
   }
+
+  bool _signingOut = false;
 
   // ─── REGISTER ─────────────────────────────────────
   // Backend returns requiresOtp=true — no token yet
@@ -183,6 +189,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     LogoutRequested event,
     Emitter<AuthState> emit,
   ) async {
+    _signingOut = true;
     // Close the live connection: it carries this account's session.
     WebSocketService.instance.disconnect();
 
@@ -205,7 +212,17 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     // The notification log belongs to the account that just signed out —
     // clear it so the next account on this device does not inherit it.
     await NotificationLogService.instance.clear();
+    _signingOut = false;
     emit(AuthLoggedOut());
+  }
+
+  // ─── SESSION ENDED ────────────────────────────────
+  // Expired, or ended by the server. The stored sign-in is already gone.
+  void _onSessionEnded(SessionEnded event, Emitter<AuthState> emit) {
+    if (_signingOut || state is! AuthSuccess) return;
+    WebSocketService.instance.disconnect();
+    PushNotificationService.instance.stop();
+    emit(AuthLoggedOut(message: event.message));
   }
 
   // ─── CHECK SESSION ────────────────────────────────

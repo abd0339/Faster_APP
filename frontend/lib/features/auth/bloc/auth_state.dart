@@ -48,4 +48,8 @@ class AuthFailure extends AuthState {
   AuthFailure(this.message);
 }
 
-class AuthLoggedOut extends AuthState {}
+class AuthLoggedOut extends AuthState {
+  /// Why, when the user did not sign out themselves.
+  final String? message;
+  AuthLoggedOut({this.message});
+}
