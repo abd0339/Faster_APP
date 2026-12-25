@@ -15,6 +15,7 @@ import '../../../core/services/websocket_service.dart';
 import '../../../core/services/trip_route.dart';
 import '../../../core/constants/api_constants.dart';
 import '../widgets/driver_trip_view.dart';
+import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
@@ -75,7 +76,8 @@ class DriverDashboardScreen extends StatefulWidget {
   State<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
 }
 
-class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
+class _DriverDashboardScreenState extends State<DriverDashboardScreen>
+    with RefreshAfterGap {
   int _currentIndex = 0;
   bool _isOnline = false;
   String _currentMode = 'PACKAGE';
@@ -84,6 +86,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   Map<String, dynamic>? _activeOrder;
   bool _isLoading = false;
   bool _loadFailed = false;
+
+  // Loads can overlap; an older answer must not replace a newer one.
+  int _loads = 0;
+  int _shownLoad = 0;
   bool _isTogglingStatus = false;
   bool _isUpdatingOrder = false;
   bool _isAcceptingOrder = false;
@@ -186,8 +192,15 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   }
 
   // ─── LOAD DATA ────────────────────────────────────
+  // While the driver was in Google Maps the store may have gone a step on.
+  @override
+  void refreshAfterGap() {
+    if (!_isLoggingOut) _loadData();
+  }
+
   Future<void> _loadData() async {
     if (_disposed || !mounted) return;
+    final load = ++_loads;
     setState(() {
       _isLoading = true;
       _loadFailed = false;
@@ -197,7 +210,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         ApiService.instance.get(ApiConstants.driverOrders),
         ApiService.instance.get(ApiConstants.myDebt),
       ]);
-      if (_disposed || !mounted) return;
+      if (_disposed || !mounted || load < _shownLoad) return;
+      _shownLoad = load;
 
       final ordersData = results[0].data;
       setState(() {

@@ -145,6 +145,9 @@ class ApiConstants {
   static const String exchangeRate = '/api/exchange-rate';
   static const String adminExchangeRate = '/api/admin/exchange-rate';
 
+  // ─── Map pictures ─────────────────────────────────
+  static const String mapSource = '/api/map-source';
+
   // ─── Public ───────────────────────────────────────
   static String storeMenu(int merchantId) => '/api/store/$merchantId/menu';
   static String storeStatus(int merchantId) => '/api/store/$merchantId/status';
@@ -189,6 +192,7 @@ class ApiConstants {
 
   // ─── WebSocket topics ─────────────────────────────
   static String orderTopic(int id) => '/topic/order/$id';
+  static String driverPositionTopic(int id) => '/topic/driver-position/$id';
   static String driverTopic(int id) => '/topic/driver/$id';
   static String merchantTopic(int id) => '/topic/merchant/$id';
 }

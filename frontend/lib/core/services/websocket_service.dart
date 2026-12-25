@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show debugPrint, kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueNotifier, debugPrint, kIsWeb, visibleForTesting;
 import 'package:stomp_dart_client/stomp_dart_client.dart';
 import '../constants/app_config.dart';
 import 'storage_service.dart';
@@ -12,6 +13,11 @@ class WebSocketService {
   StompClient? _client;
   String? _token; // the sign-in the current connection belongs to
   bool _isConnected = false;
+  bool _wasConnected = false;
+
+  /// Changes when the connection is back after a break. What the server sent
+  /// meanwhile is lost.
+  final reconnected = ValueNotifier<int>(0);
 
   // Everything the screens want to hear about. It outlives the connection:
   // each time the socket (re)connects, all of it is subscribed again.
@@ -73,6 +79,8 @@ class WebSocketService {
     debugPrint('✅ WebSocket connected');
     _subscriptions.clear();
     _wanted.forEach(_send);
+    if (_wasConnected) reconnected.value++;
+    _wasConnected = true;
   }
 
   void _onDropped(StompClient client) {
@@ -100,6 +108,15 @@ class WebSocketService {
     void Function(Map<String, dynamic>) onUpdate,
   ) {
     _subscribe('/topic/order/$orderId', onUpdate);
+  }
+
+  // ─── Subscribe to where an order's driver is ──────
+  // Only its customer may; the server sends it while the order is carried.
+  void subscribeToDriverPosition(
+    int orderId,
+    void Function(Map<String, dynamic>) onUpdate,
+  ) {
+    _subscribe('/topic/driver-position/$orderId', onUpdate);
   }
 
   // ─── Subscribe to driver notifications ────────────
@@ -159,7 +176,13 @@ class WebSocketService {
   }
 
   // ─── Unsubscribe from a topic ─────────────────────
-  void unsubscribe(String destination) {
+  // Only what [onUpdate] itself listens to: a closing screen must not silence
+  // a newer one for the same order.
+  void unsubscribe(
+    String destination,
+    void Function(Map<String, dynamic>) onUpdate,
+  ) {
+    if (_wanted[destination] != onUpdate) return;
     _wanted.remove(destination);
     _subscriptions.remove(destination)?.call();
   }
@@ -171,6 +194,7 @@ class WebSocketService {
     _client = null;
     _token = null;
     _isConnected = false;
+    _wasConnected = false;
     _wanted.clear();
     _subscriptions.clear();
     client?.deactivate();

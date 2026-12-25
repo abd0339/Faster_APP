@@ -244,6 +244,28 @@ class StompChannelInterceptorTest {
     }
 
     @Test
+    void onlyTheCustomerMayFollowTheDriver() {
+        Order order = Order.builder().id(5L)
+                .customer(User.builder().id(1L).build())
+                .merchant(User.builder().id(3L).build())
+                .build();
+        when(orderRepository.findById(5L)).thenReturn(Optional.of(order));
+
+        stubUser(CUSTOMER_EMAIL, User.Role.CUSTOMER, 1L);
+        assertDoesNotThrow(() ->
+                preSend("/topic/driver-position/5", principal(CUSTOMER_EMAIL)));
+        assertThrows(IllegalArgumentException.class, () ->
+                preSend("/topic/driver-position/404", principal(CUSTOMER_EMAIL)));
+
+        // The store may hear the order's news, but not where the driver is.
+        stubUser(MERCHANT_EMAIL, User.Role.MERCHANT, 3L);
+        assertDoesNotThrow(() ->
+                preSend("/topic/order/5", principal(MERCHANT_EMAIL)));
+        assertThrows(IllegalArgumentException.class, () ->
+                preSend("/topic/driver-position/5", principal(MERCHANT_EMAIL)));
+    }
+
+    @Test
     void unrecognizedDestinationStillFailsClosed() {
         stubUser(CUSTOMER_EMAIL, User.Role.CUSTOMER, 1L);
 

@@ -636,6 +636,33 @@ void main() {
       await tester.pump(AppToast.displayDuration);
     });
 
+    testWidgets('is there when the driver comes back from Google Maps',
+        (tester) async {
+      await show(tester, 'ACCEPTED', hasStore: true);
+      await tester.tap(find.text('Open map'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Picked Up'), findsNothing);
+
+      now = 'READY_FOR_PICKUP'; // the phone did not hear it
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(DriverTripView), findsOneWidget);
+      expect(
+          find.text('The order is ready. You can collect it.'), findsOneWidget);
+      expect(find.text('Picked Up'), findsOneWidget);
+    });
+
     testWidgets('warns an offline driver that nobody sees them',
         (tester) async {
       await show(tester, 'PICKED_UP', hasStore: true);

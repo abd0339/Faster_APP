@@ -33,6 +33,7 @@ import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
+import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
@@ -51,7 +52,7 @@ class MerchantDashboardScreen extends StatefulWidget {
 }
 
 class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
-    with LazyTabMixin, WidgetsBindingObserver {
+    with LazyTabMixin, RefreshAfterGap {
   int _currentIndex = 0;
   List<dynamic> _activeOrders = [];
   bool _isLoading = true;
@@ -75,7 +76,6 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     StoreAlerts.instance.openOrders.addListener(_openOrdersIfRequested);
     WidgetsBinding.instance
         .addPostFrameCallback((_) => _openOrdersIfRequested());
@@ -86,18 +86,14 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     StoreAlerts.instance.openOrders.removeListener(_openOrdersIfRequested);
     WebSocketService.instance.disconnect();
     super.dispose();
   }
 
   // ─── Live orders ──────────────────────────────────
-  // Live updates stop while the app is in the background.
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _loadData();
-  }
+  void refreshAfterGap() => _loadData();
 
   Future<void> _listenForOrders() async {
     try {

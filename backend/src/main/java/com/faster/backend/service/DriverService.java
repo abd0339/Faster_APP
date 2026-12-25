@@ -110,9 +110,9 @@ public class DriverService {
         }
         Long orderId = locationService.liveOrder(driverId);
         if (orderId != null) {
-            messagingTemplate.convertAndSend("/topic/order/" + orderId,
-                    Map.<String, Object>of("type", "DRIVER_LOCATION",
-                            "orderId", orderId, "lat", lat, "lng", lng));
+            // Not on the order's own topic, which its store may also hear.
+            messagingTemplate.convertAndSend("/topic/driver-position/" + orderId,
+                    Map.<String, Object>of("orderId", orderId, "lat", lat, "lng", lng));
         }
         return true;
     }

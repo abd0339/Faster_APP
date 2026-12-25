@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/constants/api_constants.dart';
+import 'package:faster_app/core/router/app_router.dart';
 import 'package:faster_app/core/services/websocket_service.dart';
 import 'package:faster_app/features/customer/screens/customer_order_tracking_screen.dart';
 import 'package:faster_app/features/customer/screens/live_tracking_screen.dart';
@@ -194,8 +195,8 @@ void main() {
     // Where the server last heard the driver.
     expect(find.text('About 6.2 km away'), findsOneWidget);
 
-    WebSocketService.instance.debugDeliver('/topic/order/',
-        {'type': 'DRIVER_LOCATION', 'lat': 33.8938, 'lng': 35.5126});
+    WebSocketService.instance.debugDeliver(
+        '/topic/driver-position/', {'lat': 33.8938, 'lng': 35.5126});
     await tester.pump();
     expect(find.text('About 1.0 km away'), findsOneWidget);
 
@@ -208,5 +209,112 @@ void main() {
     expect(find.text('Order Delivered!'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1)); // the rating sheet opens
     disconnectWebSocket();
+  });
+
+  group('after a gap', () {
+    late String status;
+
+    // Long enough for a page to slide in or out.
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> show(WidgetTester tester, Widget app) async {
+      tester.view.physicalSize = const Size(1200, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      status = 'PREPARING';
+      routing.orderResponder = (_) async => FakeHttpClientRequest(
+          FakeHttpClientResponse(jsonEncode(
+              {'id': _testOrderId, 'status': status, 'hasStore': true})));
+      await tester.pumpWidget(app);
+      await settle(tester);
+      expect(find.text('Track your driver live'), findsNothing);
+      status = 'PICKED_UP'; // the update itself never arrives
+    }
+
+    testWidgets('the order is up to date when the phone is unlocked',
+        (tester) async {
+      await show(tester, _buildApp());
+      for (final state in const [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await settle(tester);
+      expect(find.text('Track your driver live'), findsOneWidget);
+      disconnectWebSocket();
+    });
+
+    testWidgets('and when the connection is back', (tester) async {
+      await show(tester, _buildApp());
+      WebSocketService.instance.reconnected.value++;
+      await settle(tester);
+      expect(find.text('Track your driver live'), findsOneWidget);
+      disconnectWebSocket();
+    });
+
+    testWidgets('a tapped notification goes back to the open order',
+        (tester) async {
+      await show(
+        tester,
+        MaterialApp(
+          navigatorKey: navigatorKey,
+          home: const Scaffold(body: Text('dashboard')),
+        ),
+      );
+      void tapNotification() => handleNotificationNavigation(
+          navigatorKey.currentContext!,
+          {'orderId': '$_testOrderId', 'trackingCode': 'TRK42'});
+      int screens() => find
+          .byType(CustomerOrderTrackingScreen, skipOffstage: false)
+          .evaluate()
+          .length;
+
+      status = 'PREPARING';
+      tapNotification();
+      await settle(tester);
+      expect(screens(), 1);
+
+      // Something else is open on top of it.
+      navigatorKey.currentState!.push(MaterialPageRoute(
+          builder: (_) => const Scaffold(body: Text('on top'))));
+      await settle(tester);
+      tapNotification();
+      await settle(tester);
+      expect(find.text('on top'), findsNothing);
+      expect(screens(), 1);
+
+      // It still hears its updates.
+      status = 'PICKED_UP';
+      WebSocketService.instance.debugDeliver(
+          '/topic/order/', {'type': 'STATUS_UPDATE', 'status': status});
+      await settle(tester);
+      expect(find.text('Track your driver live'), findsOneWidget);
+
+      // While it is closing it counts as closed, and it does not take the
+      // updates away from the new one.
+      status = 'PREPARING';
+      navigatorKey.currentState!.pop();
+      await tester.pump(const Duration(milliseconds: 100));
+      tapNotification();
+      await settle(tester);
+      expect(screens(), 1);
+      expect(find.text('dashboard'), findsNothing);
+      expect(find.text('Track your driver live'), findsNothing);
+      status = 'PICKED_UP';
+      WebSocketService.instance.debugDeliver(
+          '/topic/order/', {'type': 'STATUS_UPDATE', 'status': status});
+      await settle(tester);
+      expect(find.text('Track your driver live'), findsOneWidget);
+      disconnectWebSocket();
+    });
   });
 }

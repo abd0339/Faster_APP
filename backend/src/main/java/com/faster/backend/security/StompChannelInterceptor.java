@@ -188,6 +188,11 @@ public class StompChannelInterceptor implements ChannelInterceptor {
             return;
         }
 
+        if (destination.startsWith("/topic/driver-position/")) {
+            authorizeDriverPosition(destination, user);
+            return;
+        }
+
         // Unrecognized destination — fail closed rather than silently
         // allowing a future topic to go unauthorized by default.
         throw new IllegalArgumentException(
@@ -224,6 +229,19 @@ public class StompChannelInterceptor implements ChannelInterceptor {
                 || (order.getMerchant() != null && order.getMerchant().getId().equals(user.getId()));
 
         if (!isParty) {
+            throw new IllegalArgumentException(
+                    "Not authorized to subscribe to " + destination);
+        }
+    }
+
+    // Where the driver of an order is: only for its customer, as in
+    // OrderService.getDriverPosition.
+    private void authorizeDriverPosition(String destination, User user) {
+        Long orderId = parseTrailingId(destination, "/topic/driver-position/");
+        Order order = orderId == null ? null
+                : orderRepository.findById(orderId).orElse(null);
+        if (order == null || order.getCustomer() == null
+                || !order.getCustomer().getId().equals(user.getId())) {
             throw new IllegalArgumentException(
                     "Not authorized to subscribe to " + destination);
         }

@@ -9,6 +9,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/trip_route.dart';
 import '../../../core/services/websocket_service.dart';
+import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
 import '../../../shared/widgets/app_toast.dart';
@@ -29,13 +30,22 @@ class CustomerOrderTrackingScreen extends StatefulWidget {
     required this.trackingCode,
   });
 
+  static final _open = <int, Route<dynamic>>{};
+
+  /// Where this order is already on screen. A tapped notification goes back
+  /// there: a second screen for the same order would take over its updates.
+  static Route<dynamic>? openFor(int orderId) {
+    final route = _open[orderId];
+    return route != null && route.isActive ? route : null;
+  }
+
   @override
   State<CustomerOrderTrackingScreen> createState() =>
       _CustomerOrderTrackingScreenState();
 }
 
 class _CustomerOrderTrackingScreenState
-    extends State<CustomerOrderTrackingScreen> {
+    extends State<CustomerOrderTrackingScreen> with RefreshAfterGap {
   Map<String, dynamic>? _order;
   bool _isLoading = true;
   String _currentStatus = 'PENDING';
@@ -44,8 +54,13 @@ class _CustomerOrderTrackingScreenState
   // reconnect re-delivering the same DELIVERED status).
   bool _feedbackPromptShown = false;
 
+  // Loads can overlap; an older answer must not replace a newer one.
+  int _loads = 0;
+  int _shownLoad = 0;
+  Route<dynamic>? _route;
+
   // For the live map, which opens on top of this screen: only one listener
-  // can hear an order's messages, so this one passes them on.
+  // can hear an order's messages, so this screen passes them on.
   final _driverPosition = ValueNotifier<DriverPosition?>(null);
   final _onTheWay = ValueNotifier<bool>(false);
 
@@ -130,21 +145,44 @@ class _CustomerOrderTrackingScreenState
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    if (_route != null && _route!.isActive) {
+      CustomerOrderTrackingScreen._open[widget.orderId] = _route!;
+    }
+  }
+
+  @override
+  void refreshAfterGap() {
+    _loadOrder(quiet: true);
+    if (_onTheWay.value) _refreshDriverPosition();
+  }
+
+  @override
   void dispose() {
+    if (CustomerOrderTrackingScreen._open[widget.orderId] == _route) {
+      CustomerOrderTrackingScreen._open.remove(widget.orderId);
+    }
     WebSocketService.instance
-        .unsubscribe(ApiConstants.orderTopic(widget.orderId));
+        .unsubscribe(ApiConstants.orderTopic(widget.orderId), _onUpdate);
+    WebSocketService.instance.unsubscribe(
+        ApiConstants.driverPositionTopic(widget.orderId), _setDriverPosition);
     _driverPosition.dispose();
     _onTheWay.dispose();
     super.dispose();
   }
 
-  Future<void> _loadOrder() async {
+  // [quiet]: the order on screen stays there while the new one is loading.
+  Future<void> _loadOrder({bool quiet = false}) async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    final load = ++_loads;
+    if (!quiet || _order == null) setState(() => _isLoading = true);
     try {
       final res = await ApiService.instance
           .get('${ApiConstants.orders}/${widget.orderId}');
-      if (!mounted) return;
+      if (!mounted || load < _shownLoad) return;
+      _shownLoad = load;
       final data = res.data as Map<String, dynamic>;
       setState(() {
         _order = data;
@@ -169,37 +207,34 @@ class _CustomerOrderTrackingScreenState
     // leaking it (and the closure's reference to this State) for as
     // long as the socket stays connected.
     if (!mounted) return;
-    WebSocketService.instance.subscribeToOrder(
-      widget.orderId,
-      (data) {
-        if (!mounted) return;
-        if (data['type'] == 'NO_DRIVERS_AVAILABLE') {
-          AppToast.info(
-              context,
-              data['message'] as String? ??
-                  'No driver has accepted yet. Your order stays open.');
-          return;
-        }
-        if (data['type'] == 'DRIVER_LOCATION') {
-          _setDriverPosition(data);
-          return;
-        }
-        final status = data['status'] as String?;
-        if (status != null) {
-          setState(() => _currentStatus = status);
-          // Reload full order data on update — this also
-          // re-checks and shows the feedback prompt via
-          // _maybeShowFeedbackPrompt() at the end of _loadOrder()
-          _loadOrder();
-        }
-      },
-    );
+    WebSocketService.instance.subscribeToOrder(widget.orderId, _onUpdate);
+    WebSocketService.instance
+        .subscribeToDriverPosition(widget.orderId, _setDriverPosition);
+  }
+
+  void _onUpdate(Map<String, dynamic> data) {
+    if (!mounted) return;
+    if (data['type'] == 'NO_DRIVERS_AVAILABLE') {
+      AppToast.info(
+          context,
+          data['message'] as String? ??
+              'No driver has accepted yet. Your order stays open.');
+      return;
+    }
+    final status = data['status'] as String?;
+    if (status != null) {
+      setState(() => _currentStatus = status);
+      // Reload full order data on update — this also
+      // re-checks and shows the feedback prompt via
+      // _maybeShowFeedbackPrompt() at the end of _loadOrder()
+      _loadOrder();
+    }
   }
 
   // ─── Live map ─────────────────────────────────────
-  void _setDriverPosition(Map data) {
+  void _setDriverPosition(Map<String, dynamic> data) {
     final lat = data['lat'], lng = data['lng'];
-    if (lat is! num || lng is! num) return;
+    if (!mounted || lat is! num || lng is! num) return;
     final age = Duration(seconds: (data['ageSeconds'] as num? ?? 0).toInt());
     _driverPosition.value = DriverPosition(
         LatLng(lat.toDouble(), lng.toDouble()), DateTime.now().subtract(age));
@@ -210,8 +245,8 @@ class _CustomerOrderTrackingScreenState
       final res = await ApiService.instance
           .get(ApiConstants.driverPosition(widget.orderId));
       if (!mounted) return;
-      if (res.data is Map) {
-        _setDriverPosition(res.data as Map);
+      if (res.data is Map<String, dynamic>) {
+        _setDriverPosition(res.data as Map<String, dynamic>);
       } else {
         // Nothing to show: perhaps the order was delivered while this phone
         // was not connected.

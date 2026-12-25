@@ -56,6 +56,13 @@ void handleNotificationNavigation(
   final orderId = int.tryParse(orderIdRaw.toString());
   if (orderId == null) return;
 
+  final open = CustomerOrderTrackingScreen.openFor(orderId);
+  if (open != null) {
+    navigatorKey.currentState
+        ?.popUntil((route) => route == open || route.isFirst);
+    return;
+  }
+
   // Pushed on top of whatever dashboard the user is on,
   // so backing out returns them where they were.
   navigatorKey.currentState?.push(

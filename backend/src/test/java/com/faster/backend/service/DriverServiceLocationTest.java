@@ -67,8 +67,8 @@ class DriverServiceLocationTest {
         verifyNoInteractions(messagingTemplate);
 
         driverService.recordLocation(5L, 33.9, 35.5);
-        verify(messagingTemplate).convertAndSend("/topic/order/9", (Object) Map.of(
-                "type", "DRIVER_LOCATION", "orderId", 9L, "lat", 33.9, "lng", 35.5));
+        verify(messagingTemplate).convertAndSend("/topic/driver-position/9", (Object) Map.of(
+                "orderId", 9L, "lat", 33.9, "lng", 35.5));
     }
 
     @Test
