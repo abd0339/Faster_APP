@@ -52,6 +52,12 @@
             <scope>runtime</scope>
         </dependency>
 
+        <!-- Creates and updates the tables: src/main/resources/db/migration -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+
         <!-- ─── Redis (Live GPS Storage) ────────── -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
