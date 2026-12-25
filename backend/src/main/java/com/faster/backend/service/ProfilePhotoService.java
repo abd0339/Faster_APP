@@ -48,7 +48,8 @@ public class ProfilePhotoService {
     }
 
     private User find(Long userId) {
-        return userRepository.findById(userId)
+        // Locked, so two uploads at once cannot lose track of a file.
+        return userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
     }
 }

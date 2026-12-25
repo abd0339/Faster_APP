@@ -94,7 +94,7 @@ public class CurrentUserController {
     @Data
     public static class DeleteAccountRequest {
         @NotBlank(message = "Password is required")
-        @jakarta.validation.constraints.Size(max = 72, message = "Password must be at most 72 characters")
+        @jakarta.validation.constraints.Size(max = 256, message = "Password is too long")
         private String password;
     }
 }

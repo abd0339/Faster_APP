@@ -47,13 +47,17 @@ class AdminServiceDistanceFlagTest {
     @Mock
     private DriverService driverService;
 
+    @Mock
+    private FileStorageService fileStorageService;
+
     private AdminService adminService;
 
     @BeforeEach
     void setUp() {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
-                orderService, messagingTemplate, driverService);
+                orderService, messagingTemplate, driverService,
+                fileStorageService);
     }
 
     @Test

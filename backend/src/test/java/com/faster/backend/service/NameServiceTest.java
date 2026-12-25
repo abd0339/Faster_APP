@@ -30,7 +30,7 @@ class NameServiceTest {
     private User user(User.Role role, User.DriverVerificationStatus status) {
         User u = User.builder().id(9L).fullName("Test Merchant").role(role).build();
         u.setVerificationStatus(status);
-        when(userRepository.findById(9L)).thenReturn(Optional.of(u));
+        when(userRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(u));
         return u;
     }
 
@@ -109,7 +109,7 @@ class NameServiceTest {
 
     @Test
     void anUnknownUserIsNotFound() {
-        when(userRepository.findById(9L)).thenReturn(Optional.empty());
+        when(userRepository.findByIdForUpdate(9L)).thenReturn(Optional.empty());
         assertThrows(NotFoundException.class, () -> service.changeNameByAdmin(9L, "Valid Name"));
     }
 }

@@ -32,8 +32,8 @@ import java.util.Map;
  * <ul>
  * <li>{@code drivers:geo:PACKAGE} / {@code drivers:geo:PEOPLE}: geo sets of
  * online drivers (a HYBRID driver is in both).
- * <li>{@code driver:state:{id}}: hash with mode, vehicle, debt, lat, lng and
- * updatedAt. It expires {@code dispatch.presence-seconds} after the last GPS
+ * <li>{@code driver:state:{id}}: hash with mode, vehicle, debt, since, lat,
+ * lng and updatedAt. It expires {@code dispatch.presence-seconds} after the last GPS
  * update, which is what "online" means.
  * <li>{@code driver:busy:{id}}: the order a driver is working on. Busy
  * drivers get no new offers.
@@ -48,7 +48,7 @@ public class LocationService {
 
     /** A driver near a pickup, with what matching needs to know. */
     public record Candidate(long driverId, double distanceKm, String vehicleType,
-            BigDecimal debt) {
+            BigDecimal debt, Instant onlineSince) {
     }
 
     static final String GEO_PREFIX = "drivers:geo:";
@@ -83,6 +83,7 @@ public class LocationService {
         state.put("mode", upperMode);
         state.put("vehicle", vehicleType == null ? "" : vehicleType.trim().toUpperCase());
         state.put("debt", (debt == null ? BigDecimal.ZERO : debt).toPlainString());
+        state.put("since", Long.toString(System.currentTimeMillis()));
         putPosition(state, lat, lng);
 
         pipeline(ops -> {
@@ -194,7 +195,7 @@ public class LocationService {
             public Object execute(RedisOperations operations) throws DataAccessException {
                 RedisOperations<String, String> ops = operations;
                 for (String member : members) {
-                    ops.opsForHash().multiGet(STATE_PREFIX + member, List.of("vehicle", "debt"));
+                    ops.opsForHash().multiGet(STATE_PREFIX + member, List.of("vehicle", "debt", "since"));
                     ops.hasKey(BUSY_PREFIX + member);
                 }
                 return null;
@@ -216,7 +217,8 @@ public class LocationService {
                 continue;
             }
             candidates.add(new Candidate(driverId, distances.get(i),
-                    state.get(0).toString(), parseDebt(state.get(1))));
+                    state.get(0).toString(), parseDebt(state.get(1)),
+                    parseTime(state.get(2))));
         }
         if (!stale.isEmpty()) {
             pipeline(ops -> {
@@ -257,6 +259,16 @@ public class LocationService {
             return value == null ? BigDecimal.ZERO : new BigDecimal(value.toString());
         } catch (NumberFormatException e) {
             return BigDecimal.ZERO;
+        }
+    }
+
+    // Unknown (a driver already online before a deploy) counts as long ago.
+    private static Instant parseTime(Object millis) {
+        try {
+            return millis == null ? Instant.EPOCH
+                    : Instant.ofEpochMilli(Long.parseLong(millis.toString()));
+        } catch (NumberFormatException e) {
+            return Instant.EPOCH;
         }
     }
 

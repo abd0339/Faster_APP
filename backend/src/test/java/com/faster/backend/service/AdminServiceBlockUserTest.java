@@ -52,6 +52,9 @@ class AdminServiceBlockUserTest {
     @Mock
     private DriverService driverService;
 
+    @Mock
+    private FileStorageService fileStorageService;
+
     private AdminService adminService;
 
     private static final long DRIVER_ID = 7L;
@@ -61,7 +64,8 @@ class AdminServiceBlockUserTest {
     void setUp() {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
-                orderService, messagingTemplate, driverService);
+                orderService, messagingTemplate, driverService,
+                fileStorageService);
     }
 
     @Test

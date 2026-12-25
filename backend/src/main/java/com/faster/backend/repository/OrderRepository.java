@@ -305,7 +305,10 @@ public interface OrderRepository
             @Param("merchantId") Long merchantId,
             @Param("before") LocalDateTime before);
 
-        /** Orders still waiting for a driver, newer than the given time. */
-        List<Order> findByStatusAndDriverIsNullAndCreatedAtAfterOrderByCreatedAtAsc(
-                        Order.OrderStatus status, java.time.LocalDateTime createdAfter);
+        /** Orders still waiting for a driver, created between the two times. */
+        List<Order> findByStatusAndDriverIsNullAndCreatedAtBetweenOrderByCreatedAtAsc(
+                        Order.OrderStatus status, LocalDateTime from, LocalDateTime to);
+
+        /** Asks the database, not the copy already loaded in this transaction. */
+        boolean existsByIdAndStatusAndDriverIsNull(Long id, Order.OrderStatus status);
 }

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,9 +32,10 @@ class FileStorageServiceTest {
 
     // Minimal valid PNG magic-byte header (looksLikeImage only reads 12
     // bytes), padded so file.getSize() reflects a real small file.
-    private static final byte[] PNG_HEADER = {
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0
-    };
+    // One orange pixel.
+    private static final byte[] PNG = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4"
+                    + "38EAAAQRAYhPXesHAAAAAElFTkSuQmCC");
 
     @BeforeEach
     void setUp() {
@@ -50,7 +52,7 @@ class FileStorageServiceTest {
 
     private MockMultipartFile pngFile() {
         return new MockMultipartFile(
-                "file", "photo.png", "image/png", PNG_HEADER);
+                "file", "photo.png", "image/png", PNG);
     }
 
     @Test
@@ -161,7 +163,7 @@ class FileStorageServiceTest {
     @Test
     void bothSavePaths_rejectOversizedFiles() {
         byte[] big = new byte[6 * 1024 * 1024];
-        System.arraycopy(PNG_HEADER, 0, big, 0, PNG_HEADER.length);
+        System.arraycopy(PNG, 0, big, 0, PNG.length);
         MockMultipartFile tooBig = new MockMultipartFile(
                 "file", "big.png", "image/png", big);
 

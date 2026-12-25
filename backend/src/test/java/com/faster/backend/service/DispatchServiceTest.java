@@ -63,6 +63,12 @@ class DispatchServiceTest {
         });
         lenient().doAnswer(inv -> { active = true; return null; })
                 .when(values).set(eq("dispatch:active:9"), eq("1"), any(java.time.Duration.class));
+        lenient().when(values.setIfAbsent(eq("dispatch:active:9"), eq("1"), any(java.time.Duration.class)))
+                .thenAnswer(inv -> {
+                    boolean free = !active;
+                    active = true;
+                    return free;
+                });
         lenient().when(redis.hasKey("dispatch:active:9")).thenAnswer(inv -> active);
         lenient().when(redis.delete("dispatch:active:9")).thenAnswer(inv -> {
             boolean was = active;
@@ -85,7 +91,7 @@ class DispatchServiceTest {
     }
 
     private static Candidate driver(long id, double km, String vehicle, String debt) {
-        return new Candidate(id, km, vehicle, new BigDecimal(debt));
+        return new Candidate(id, km, vehicle, new BigDecimal(debt), Instant.EPOCH);
     }
 
     private void nearby(double radiusKm, Candidate... drivers) {
@@ -196,7 +202,7 @@ class DispatchServiceTest {
     void aDriverWhoComesOnlineLaterIsOfferedTheWaitingOrder() {
         nearby(15, driver(7, 2.0, "CAR", "0"));
 
-        dispatch.reoffer(ride(RideVehicle.CAR));
+        dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true);
 
         assertEquals(List.of(7L), offeredInWave());
         verify(messaging).convertAndSend(eq("/topic/driver/7"), eq((Object) ride(RideVehicle.CAR).message()));
@@ -208,7 +214,7 @@ class DispatchServiceTest {
         offered.add("7");
         nearby(15, driver(7, 2.0, "CAR", "0"));
 
-        dispatch.reoffer(ride(RideVehicle.CAR));
+        dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true);
 
         verify(push, never()).sendUrgentToUsers(any(), any(), any(), any(), any());
     }
@@ -217,8 +223,42 @@ class DispatchServiceTest {
     void aWaitingOrderIsNotReofferedWhileItsWavesAreRunning() {
         active = true;
 
-        dispatch.reoffer(ride(RideVehicle.CAR));
+        dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true);
 
         verify(locations, never()).findCandidates(any(), anyDouble(), anyDouble(), anyDouble(), anyInt());
+    }
+
+    @Test
+    void anOrderTakenInTheMeantimeIsNotReoffered() {
+        nearby(15, driver(7, 2.0, "CAR", "0"));
+
+        assertEquals(List.of(), dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> false));
+
+        verify(push, never()).sendUrgentToUsers(any(), any(), any(), any(), any());
+        org.junit.jupiter.api.Assertions.assertFalse(active);
+    }
+
+    @Test
+    void aDriverServedInThisRunIsLeftForTheNextOne() {
+        nearby(15, driver(7, 2.0, "CAR", "0"), driver(8, 3.0, "CAR", "0"));
+
+        assertEquals(List.of(8L), dispatch.reoffer(ride(RideVehicle.CAR), Set.of(7L), () -> true));
+        assertEquals(Set.of("8"), offered);
+    }
+
+    @Test
+    void aDriverWhoCameOnlineThisMomentWaitsUntilTheirAppIsListening() {
+        nearby(15, new Candidate(7, 2.0, "CAR", BigDecimal.ZERO, Instant.now().minusSeconds(3)));
+        assertEquals(List.of(), dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true));
+        assertEquals(Set.of(), offered);
+
+        nearby(15, new Candidate(7, 2.0, "CAR", BigDecimal.ZERO, Instant.now().minusSeconds(11)));
+        assertEquals(List.of(7L), dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true));
+    }
+
+    @Test
+    void theActiveMarkIsGoneSoonAfterTheGiveUpEvenIfTheServerRestarted() {
+        dispatch.start(ride(RideVehicle.CAR));
+        verify(values).set("dispatch:active:9", "1", java.time.Duration.ofSeconds(95));
     }
 }

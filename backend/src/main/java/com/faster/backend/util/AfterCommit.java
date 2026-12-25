@@ -14,6 +14,8 @@ public final class AfterCommit {
     // An email, push or live message about a change that was then rolled
     // back would be wrong, and cannot be taken back. Once the change is
     // committed, a failing follow-up must not turn the request into an error.
+    //
+    // Do not call this from inside an action: Spring would never run it.
     public static void run(Runnable action) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
             action.run();

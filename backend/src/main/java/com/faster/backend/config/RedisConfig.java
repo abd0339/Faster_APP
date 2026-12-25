@@ -9,8 +9,6 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.hibernate6.Hibernate6Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.extern.slf4j.Slf4j;
-import io.lettuce.core.ClientOptions;
-import org.springframework.boot.autoconfigure.data.redis.LettuceClientConfigurationBuilderCustomizer;
 import org.springframework.cache.Cache;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
@@ -75,19 +73,6 @@ public class RedisConfig implements CachingConfigurer {
         return new GenericJackson2JsonRedisSerializer(mapper);
     }
 
-    // ─── While Redis is unreachable, fail at once ─────
-    // By default commands wait in a queue until the timeout, so every
-    // request that touches Redis hung while it was down. Rejected commands
-    // fail straight away and the callers fall back (cache: the database;
-    // rate limits and logout list: as each one documents).
-    @Bean
-    public LettuceClientConfigurationBuilderCustomizer redisFailFast() {
-        return builder -> builder.clientOptions(ClientOptions.builder()
-                .autoReconnect(true)
-                .disconnectedBehavior(ClientOptions.DisconnectedBehavior.REJECT_COMMANDS)
-                .build());
-    }
-
     // ─── Store menu: a typed list, so it comes back as menu objects ──
     static Jackson2JsonRedisSerializer<List<PublicMenuDTO.CategoryDTO>> menuSerializer() {
         ObjectMapper mapper = new ObjectMapper();
@@ -131,10 +116,6 @@ public class RedisConfig implements CachingConfigurer {
 
         return RedisCacheManager.builder(factory)
                 .cacheDefaults(config)
-                // Deletes wait until the database change is committed. Done
-                // before the commit, a request in between could put the old
-                // data straight back for 5 minutes.
-                .transactionAware()
                 .withCacheConfiguration(MenuCacheService.CACHE, config
                         .serializeValuesWith(RedisSerializationContext.SerializationPair
                                 .fromSerializer(menuSerializer())))

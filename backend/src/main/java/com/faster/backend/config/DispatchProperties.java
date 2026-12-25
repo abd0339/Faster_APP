@@ -36,6 +36,9 @@ public class DispatchProperties {
     /** Waiting orders younger than this are still offered to drivers who come online. */
     private long reofferMaxAgeMinutes = 30;
 
+    /** A driver gets waiting orders this long after going online, once their app is listening. */
+    private long reofferSettleSeconds = 10;
+
     private List<Wave> waves = new ArrayList<>(List.of(
             new Wave(3, 5, 0),
             new Wave(8, 5, 10),

@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import com.faster.backend.exception.BusinessException;
+import com.faster.backend.util.ImageMetadata;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -13,7 +14,6 @@ import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.util.Set;
 import java.util.UUID;
 
@@ -193,10 +193,12 @@ public class FileStorageService {
         String extension = getSafeExtension(file.getOriginalFilename());
 
         try {
-            byte[] head = readHead(file);
-            if (!looksLikeImage(head)) {
+            byte[] image = file.getBytes();
+            if (!looksLikeImage(image)) {
                 throw new IllegalArgumentException("File content is not a valid image");
             }
+            // Phones hide the place a photo was taken inside the file.
+            image = ImageMetadata.strip(image);
 
             Files.createDirectories(targetDir);
 
@@ -207,8 +209,7 @@ public class FileStorageService {
                 throw new IllegalArgumentException("Invalid target path");
             }
 
-            Files.copy(file.getInputStream(), targetPath,
-                    StandardCopyOption.REPLACE_EXISTING);
+            Files.write(targetPath, image);
 
             return fileName;
 
@@ -257,15 +258,6 @@ public class FileStorageService {
                     "Unsupported image type. Allowed: " + ALLOWED_EXT);
         }
         return ext;
-    }
-
-    private byte[] readHead(MultipartFile file) throws IOException {
-        byte[] head = new byte[12];
-        try (var in = file.getInputStream()) {
-            int read = in.read(head);
-            if (read < 0) return new byte[0];
-        }
-        return head;
     }
 
     /**

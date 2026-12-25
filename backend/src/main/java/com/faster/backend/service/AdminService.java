@@ -2,6 +2,7 @@ package com.faster.backend.service;
 
 import com.faster.backend.dto.AdminStatsResponse;
 import com.faster.backend.dto.AdminUserResponse;
+import com.faster.backend.entity.DriverDocumentType;
 import com.faster.backend.entity.LedgerEntry;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
@@ -10,6 +11,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.AfterCommit;
 import com.faster.backend.util.BusinessDay;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,7 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,6 +38,7 @@ public class AdminService {
     private final OrderService orderService;
     private final SimpMessagingTemplate messagingTemplate;
     private final DriverService driverService;
+    private final FileStorageService fileStorageService;
 
     // ─────────────────────────────────────────────────
     // PLATFORM STATS — Full dashboard overview
@@ -234,6 +239,11 @@ public class AdminService {
     public void deleteUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
+        String photo = user.getPhotoUrl();
+        List<String> documents = Arrays.stream(DriverDocumentType.values())
+                .map(type -> type.get(user))
+                .filter(Objects::nonNull)
+                .toList();
         try {
             userRepository.delete(user);
             userRepository.flush();
@@ -243,6 +253,12 @@ public class AdminService {
                             + "catalog items, or ledger history. Use Block or "
                             + "Deactivate instead to preserve that history.");
         }
+        // The picture is public and the documents are private papers: neither
+        // may stay on the disk once the account is gone.
+        AfterCommit.run(() -> {
+            fileStorageService.deleteImage(photo);
+            documents.forEach(fileStorageService::deletePrivateImage);
+        });
     }
 
     // ─────────────────────────────────────────────────

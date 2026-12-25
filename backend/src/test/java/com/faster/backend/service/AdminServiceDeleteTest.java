@@ -57,6 +57,9 @@ class AdminServiceDeleteTest {
     @Mock
     private DriverService driverService;
 
+    @Mock
+    private FileStorageService fileStorageService;
+
     private AdminService adminService;
 
     private static final long USER_ID = 42L;
@@ -66,7 +69,8 @@ class AdminServiceDeleteTest {
     void setUp() {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
-                orderService, messagingTemplate, driverService);
+                orderService, messagingTemplate, driverService,
+                fileStorageService);
     }
 
     @Test
@@ -82,8 +86,22 @@ class AdminServiceDeleteTest {
     }
 
     @Test
+    void deleteUser_removesThePictureAndTheDocumentsFromTheDisk() {
+        User driver = User.builder().id(USER_ID).role(User.Role.DRIVER)
+                .nationalIdUrl("drivers/42/id.jpg").build();
+        driver.setPhotoUrl("/uploads/profiles/me.jpg");
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(driver));
+
+        adminService.deleteUser(USER_ID);
+
+        verify(fileStorageService).deleteImage("/uploads/profiles/me.jpg");
+        verify(fileStorageService).deletePrivateImage("drivers/42/id.jpg");
+    }
+
+    @Test
     void deleteUser_throwsBusinessExceptionWhenHistoryBlocksIt() {
         User user = User.builder().id(USER_ID).role(User.Role.MERCHANT).build();
+        user.setPhotoUrl("/uploads/profiles/me.jpg");
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
         doThrow(new DataIntegrityViolationException("FK violation"))
                 .when(userRepository).flush();
@@ -91,6 +109,7 @@ class AdminServiceDeleteTest {
         BusinessException ex = assertThrows(BusinessException.class,
                 () -> adminService.deleteUser(USER_ID));
         assert ex.getMessage().toLowerCase().contains("block or");
+        verify(fileStorageService, never()).deleteImage(any());
     }
 
     @Test

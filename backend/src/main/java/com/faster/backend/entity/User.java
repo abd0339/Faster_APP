@@ -22,7 +22,10 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+// Writes only the columns that changed: a slow request (a picture upload)
+// must not put back an old debt or online flag it read earlier.
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 @Data
 @Builder

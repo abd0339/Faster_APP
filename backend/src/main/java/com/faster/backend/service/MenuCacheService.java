@@ -4,14 +4,19 @@ import com.faster.backend.dto.PublicMenuDTO;
 import com.faster.backend.entity.Category;
 import com.faster.backend.entity.Item;
 import com.faster.backend.repository.CategoryRepository;
+import com.faster.backend.util.AfterCommit;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MenuCacheService {
@@ -23,6 +28,7 @@ public class MenuCacheService {
     public static final String CACHE = "storeMenu";
 
     private final CategoryRepository categoryRepository;
+    private final CacheManager cacheManager;
 
     // ─── Get full public menu (cached 5 min in Redis) ─
     // Cache key: "storeMenu::123" (merchantId)
@@ -69,15 +75,27 @@ public class MenuCacheService {
     }
 
     // ─── Evict cache when menu changes ───────────────
-    @CacheEvict(value = CACHE, key = "#merchantId")
+    // After the commit: done earlier, a request in between could put the
+    // old menu straight back for 5 minutes. The change is already saved by
+    // then, so a Redis failure is only logged (entries expire in 5 minutes).
     public void evictMenuCache(Long merchantId) {
-        // Spring auto-clears the cache entry
-        // This runs whenever item/category changes
+        AfterCommit.run(() -> onCache(cache -> cache.evict(merchantId)));
     }
 
     // ─── Clear ALL menu caches (admin use) ───────────
-    @CacheEvict(value = CACHE, allEntries = true)
     public void clearAllMenuCaches() {
-        // Clears all cached menus
+        AfterCommit.run(() -> onCache(Cache::clear));
+    }
+
+    private void onCache(Consumer<Cache> action) {
+        try {
+            Cache cache = cacheManager.getCache(CACHE);
+            if (cache != null) {
+                action.accept(cache);
+            }
+        } catch (RuntimeException e) {
+            log.error("Menu cache not cleared; an old menu may show for up to 5 minutes: {}",
+                    e.getMessage());
+        }
     }
 }

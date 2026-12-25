@@ -1,6 +1,9 @@
 package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -11,6 +14,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.faster.backend.entity.Category;
 import com.faster.backend.entity.Item;
@@ -20,6 +28,8 @@ import com.faster.backend.repository.CategoryRepository;
 class MenuCacheServiceTest {
 
     @Mock private CategoryRepository categoryRepository;
+    @Mock private CacheManager cacheManager;
+    @Mock private Cache cache;
     @InjectMocks private MenuCacheService service;
 
     private Item item(long id, String name, int order, boolean available, boolean snoozed) {
@@ -41,5 +51,22 @@ class MenuCacheServiceTest {
         assertEquals(1, menu.size());
         assertEquals(List.of("First", "Second"),
                 menu.get(0).getItems().stream().map(i -> i.getName()).toList());
+    }
+
+    @Test
+    void theCacheIsClearedAfterTheCommitAndARedisFailureNeverFailsTheRequest() {
+        when(cacheManager.getCache(MenuCacheService.CACHE)).thenReturn(cache);
+        doThrow(new QueryTimeoutException("Redis is down")).when(cache).evict(10L);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.evictMenuCache(10L);
+            verify(cache, never()).evict(10L);
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+            verify(cache).evict(10L);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 }

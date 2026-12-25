@@ -18,6 +18,7 @@ public class LoginRequest {
     // ─── Password ────────────────────────────────────
     @NotBlank(message = "Password is required")
     @Size(min = 8, message = "Password must be at least 8 characters")
-    @Size(max = 72, message = "Password must be at most 72 characters")
+    // Not 72 as at registration: older accounts may have a longer one.
+    @Size(max = 256, message = "Password is too long")
     private String password;
 }

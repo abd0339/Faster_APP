@@ -47,15 +47,7 @@ public class StoreScheduleController {
 
         Long merchantId = authResolver.resolveId(auth);
 
-        for (StoreScheduleRequest req : requests) {
-            if (req.getDayOfWeek() == null) continue;
-            scheduleService.setSchedule(
-                    merchantId,
-                    req.getDayOfWeek(),
-                    req.getOpenTime(),
-                    req.getCloseTime(),
-                    req.getIsClosed());
-        }
+        scheduleService.setWeek(merchantId, requests);
 
         return ResponseEntity.ok(Map.of(
             "message", "Schedule updated successfully",

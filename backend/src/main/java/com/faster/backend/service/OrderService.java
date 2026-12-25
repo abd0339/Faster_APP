@@ -25,6 +25,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -1450,19 +1451,30 @@ public class OrderService {
 
         // A driver who comes online after the first waves would otherwise
         // never hear about an order that is still waiting.
+        //
+        // Orders whose waves may still be running are left alone. Each driver
+        // gets at most one order per run, the oldest first: several at once
+        // would hide each other on their screen.
         @Scheduled(fixedDelayString = "${dispatch.reoffer-every-ms:30000}")
         @Transactional(readOnly = true)
         public void reofferWaitingOrders() {
-                LocalDateTime oldest = LocalDateTime.now()
-                                .minusMinutes(dispatchProperties.getReofferMaxAgeMinutes());
+                LocalDateTime now = LocalDateTime.now();
+                LocalDateTime oldest = now.minusMinutes(dispatchProperties.getReofferMaxAgeMinutes());
+                LocalDateTime newest = now.minusSeconds(
+                                dispatchProperties.getGiveUpAfterSeconds() + 10);
+                Set<Long> alreadyServed = new HashSet<>();
                 for (Order order : orderRepository
-                                .findByStatusAndDriverIsNullAndCreatedAtAfterOrderByCreatedAtAsc(
-                                                Order.OrderStatus.PENDING, oldest)) {
+                                .findByStatusAndDriverIsNullAndCreatedAtBetweenOrderByCreatedAtAsc(
+                                                Order.OrderStatus.PENDING, oldest, newest)) {
                         if (order.getPickupLat() == null || order.getPickupLng() == null)
                                 continue;
                         try {
-                                dispatchService.reoffer(buildOffer(order, order.getPickupLat(),
-                                                order.getPickupLng(), order.getOrderType()));
+                                alreadyServed.addAll(dispatchService.reoffer(
+                                                buildOffer(order, order.getPickupLat(),
+                                                                order.getPickupLng(), order.getOrderType()),
+                                                alreadyServed,
+                                                () -> orderRepository.existsByIdAndStatusAndDriverIsNull(
+                                                                order.getId(), Order.OrderStatus.PENDING)));
                         } catch (RuntimeException e) {
                                 log.error("Re-offering order {} failed: {}", order.getId(), e.getMessage());
                         }

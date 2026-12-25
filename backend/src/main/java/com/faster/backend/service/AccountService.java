@@ -177,8 +177,8 @@ public class AccountService {
         userRepository.delete(user);
         userRepository.flush();
 
+        menuCacheService.evictMenuCache(userId);
         afterCommit(() -> {
-            menuCacheService.evictMenuCache(userId);
             publicImages.stream().filter(Objects::nonNull)
                     .forEach(fileStorageService::deleteImage);
             documents.stream().filter(Objects::nonNull)

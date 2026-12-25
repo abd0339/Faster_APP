@@ -15,6 +15,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /**
  * Offers a new order to nearby drivers in timed waves (by default 3 km to 5
@@ -77,7 +79,9 @@ public class DispatchService {
 
     /** Starts the waves. Call after the order has been committed. */
     public void start(Offer offer) {
-        redis.opsForValue().set(ACTIVE_PREFIX + offer.orderId(), "1", STATE_TTL);
+        // Expires soon after the give-up: if the server restarts, the waves are
+        // lost and the order must become free to be offered again.
+        redis.opsForValue().set(ACTIVE_PREFIX + offer.orderId(), "1", activeTtl());
         Instant started = Instant.now();
         List<DispatchProperties.Wave> waves = properties.getWaves();
         for (int i = 0; i < waves.size(); i++) {
@@ -93,17 +97,32 @@ public class DispatchService {
      * Offers a still-waiting order again, to nearby drivers who have not had
      * it yet (they came online after the waves ran). Does nothing while the
      * waves are running.
+     *
+     * <p>Drivers who came online a moment ago are left for the next run: their
+     * app may not be listening yet, and an order is offered to them only once.
+     *
+     * @param skip         drivers who must not get this one
+     * @param stillWaiting asks the database whether the order is still open
+     * @return the drivers it was offered to
      */
-    public void reoffer(Offer offer) {
-        if (isActive(offer.orderId())) {
-            return;
+    public List<Long> reoffer(Offer offer, Set<Long> skip, BooleanSupplier stillWaiting) {
+        String activeKey = ACTIVE_PREFIX + offer.orderId();
+        if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(activeKey, "1", activeTtl()))) {
+            return List.of();
         }
-        List<DispatchProperties.Wave> waves = properties.getWaves();
-        redis.opsForValue().set(ACTIVE_PREFIX + offer.orderId(), "1", STATE_TTL);
         try {
-            runWave(offer, waves.get(waves.size() - 1));
+            // Asked after marking it active, so an accept is never missed: an
+            // earlier one shows here, a later one removes the mark and the
+            // wave withdraws its offers.
+            if (!stillWaiting.getAsBoolean()) {
+                return List.of();
+            }
+            List<DispatchProperties.Wave> waves = properties.getWaves();
+            Instant settled = Instant.now().minusSeconds(properties.getReofferSettleSeconds());
+            return runWave(offer, waves.get(waves.size() - 1),
+                    c -> !skip.contains(c.driverId()) && !c.onlineSince().isAfter(settled));
         } finally {
-            redis.delete(ACTIVE_PREFIX + offer.orderId());
+            redis.delete(activeKey);
         }
     }
 
@@ -120,9 +139,14 @@ public class DispatchService {
 
     // ─── One wave ─────────────────────────────────────
     void runWave(Offer offer, DispatchProperties.Wave wave) {
+        runWave(offer, wave, c -> true);
+    }
+
+    private List<Long> runWave(Offer offer, DispatchProperties.Wave wave,
+            Predicate<LocationService.Candidate> allowed) {
         try {
             if (!isActive(offer.orderId())) {
-                return;
+                return List.of();
             }
             Set<String> alreadyOffered = redis.opsForSet()
                     .members(NOTIFIED_PREFIX + offer.orderId());
@@ -132,6 +156,7 @@ public class DispatchService {
                     .stream()
                     .filter(c -> alreadyOffered == null
                             || !alreadyOffered.contains(Long.toString(c.driverId())))
+                    .filter(allowed)
                     .filter(c -> c.debt().compareTo(properties.getMaxDriverDebt()) <= 0)
                     .filter(c -> offer.vehicle() == null
                             || offer.vehicle().isServedBy(c.vehicleType()))
@@ -139,7 +164,7 @@ public class DispatchService {
                     .map(LocationService.Candidate::driverId)
                     .toList();
             if (chosen.isEmpty()) {
-                return;
+                return List.of();
             }
 
             String notifiedKey = NOTIFIED_PREFIX + offer.orderId();
@@ -156,7 +181,7 @@ public class DispatchService {
                         "/topic/driver/" + driverId,
                         Map.of("type", "OFFER_WITHDRAWN", "orderId", offer.orderId(),
                                 "message", "This order is no longer available.")));
-                return;
+                return List.of();
             }
             Map<String, String> data = new HashMap<>();
             offer.message().forEach((key, value) -> data.put(key, String.valueOf(value)));
@@ -166,8 +191,10 @@ public class DispatchService {
                     Duration.ofSeconds(properties.getOfferExpirySeconds()));
             log.info("📡 Order {}: offered to {} driver(s) within {} km",
                     offer.orderId(), chosen.size(), wave.getRadiusKm());
+            return chosen;
         } catch (RuntimeException e) {
             log.error("Dispatch wave failed for order {}: {}", offer.orderId(), e.getMessage());
+            return List.of();
         }
     }
 
@@ -203,6 +230,10 @@ public class DispatchService {
             messagingTemplate.convertAndSend("/topic/driver/" + driverId,
                     Map.of("type", type, "orderId", orderId, "message", message));
         }
+    }
+
+    private Duration activeTtl() {
+        return Duration.ofSeconds(properties.getGiveUpAfterSeconds() + 60);
     }
 
     private boolean isActive(long orderId) {

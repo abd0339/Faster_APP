@@ -34,7 +34,7 @@ class ProfilePhotoServiceTest {
     private User user(User.Role role, String photo) {
         User u = User.builder().id(5L).fullName("Karim").role(role).build();
         u.setPhotoUrl(photo);
-        when(userRepository.findById(5L)).thenReturn(Optional.of(u));
+        when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(u));
         return u;
     }
 

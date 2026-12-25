@@ -71,7 +71,8 @@ public class NameService {
     }
 
     private User find(Long userId) {
-        return userRepository.findById(userId)
+        // Locked, like every other change to a user that must not race.
+        return userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
     }
 }

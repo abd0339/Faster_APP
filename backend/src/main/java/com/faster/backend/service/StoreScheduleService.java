@@ -1,5 +1,6 @@
 package com.faster.backend.service;
 
+import com.faster.backend.dto.StoreScheduleRequest;
 import com.faster.backend.entity.StoreSchedule;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
@@ -66,6 +67,17 @@ public class StoreScheduleService {
             isClosed != null ? isClosed : false);
 
         return scheduleRepository.save(schedule);
+    }
+
+    // ─── Set several days at once ─────────────────────
+    // One transaction: if one day is refused, none of them changes.
+    @Transactional
+    public void setWeek(Long merchantId, List<StoreScheduleRequest> days) {
+        for (StoreScheduleRequest day : days) {
+            if (day.getDayOfWeek() == null) continue;
+            setSchedule(merchantId, day.getDayOfWeek(), day.getOpenTime(),
+                    day.getCloseTime(), day.getIsClosed());
+        }
     }
 
     // ─── Get full weekly schedule ─────────────────────
