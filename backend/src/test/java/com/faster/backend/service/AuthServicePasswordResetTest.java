@@ -246,7 +246,6 @@ class AuthServicePasswordResetTest {
 
     @Test
     void aDifferentlyCasedEmailIsAlreadyRegistered() {
-        when(userRepository.existsByPhone("+96170000009")).thenReturn(false);
         when(userRepository.existsByEmail(EMAIL)).thenReturn(true);
         com.faster.backend.dto.RegisterRequest request = new com.faster.backend.dto.RegisterRequest();
         request.setFullName("Rana");

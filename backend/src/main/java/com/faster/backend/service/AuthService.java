@@ -12,6 +12,7 @@ import com.faster.backend.repository.UserRepository;
 import com.faster.backend.security.JwtUtil;
 import com.faster.backend.security.LiveSessions;
 import com.faster.backend.util.AfterCommit;
+import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -54,7 +55,8 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request) {
 
-        if (userRepository.existsByPhone(request.getPhone())) {
+        String phone = PhoneNumbers.normalize(request.getPhone());
+        if (findByPhone(request.getPhone()).isPresent()) {
             throw new BusinessException("Phone number is already registered");
         }
         // Stored in lower case, so it must be compared in lower case.
@@ -65,7 +67,7 @@ public class AuthService {
 
         User user = User.builder()
                 .fullName(request.getFullName())
-                .phone(request.getPhone())
+                .phone(phone)
                 .email(email)
                 .password(passwordEncoder.encode(request.getPassword()))
                 .role(User.Role.valueOf(request.getRole().toUpperCase()))
@@ -110,7 +112,7 @@ public class AuthService {
     @Transactional(noRollbackFor = BusinessException.class)
     public AuthResponse verifyOtp(String phone, String code) {
 
-        User user = userRepository.findByPhone(phone)
+        User user = findByPhone(phone)
                 .orElseThrow(() -> new NotFoundException(
                         "No account found with this phone number"));
 
@@ -151,7 +153,8 @@ public class AuthService {
     public void sendPasswordResetCode(String phone) {
         Optional<User> user = findResettable(phone);
         if (user.isEmpty()) {
-            otpRateLimitService.checkAndRecord(phone, resolveClientIp());
+            otpRateLimitService.checkAndRecord(
+                    PhoneNumbers.parse(phone).orElse(phone), resolveClientIp());
             return;
         }
         otpRepository.deleteAllByUserId(user.get().getId());
@@ -232,8 +235,15 @@ public class AuthService {
                 .filter(user -> !Boolean.FALSE.equals(user.getIsActive()));
     }
 
+    // Accounts made before every number was stored in one spelling are
+    // still found with the spelling they were made with.
+    private Optional<User> findByPhone(String phone) {
+        return PhoneNumbers.parse(phone).flatMap(userRepository::findByPhone)
+                .or(() -> userRepository.findByPhone(phone));
+    }
+
     private Optional<User> findResettable(String phone) {
-        return userRepository.findByPhone(phone)
+        return findByPhone(phone)
                 .filter(user -> user.getRole() != User.Role.ADMIN)
                 .filter(user -> !Boolean.FALSE.equals(user.getIsActive()));
     }
@@ -286,7 +296,7 @@ public class AuthService {
     @Transactional
     public AuthResponse resendOtp(String phone, String channel) {
 
-        User user = userRepository.findByPhone(phone)
+        User user = findByPhone(phone)
                 .orElseThrow(() -> new NotFoundException(
                         "No account found with this phone number"));
 
@@ -331,7 +341,7 @@ public class AuthService {
                     .orElseThrow(() -> new NotFoundException(
                             "No account found with this email address"));
         } else {
-            user = userRepository.findByPhone(request.getPhone())
+            user = findByPhone(request.getPhone())
                     .orElseThrow(() -> new NotFoundException(
                             "No account found with this phone number"));
         }

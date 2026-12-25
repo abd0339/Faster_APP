@@ -30,9 +30,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // Used during login to check if the phone exists
     Optional<User> findByPhone(String phone);
 
-    // ─── Check if a phone number is already taken ───
-    boolean existsByPhone(String phone);
-
     // Check if email is already taken during registration
     boolean existsByEmail(String email);
 

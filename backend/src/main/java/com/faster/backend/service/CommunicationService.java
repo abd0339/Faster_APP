@@ -6,6 +6,7 @@ import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -348,7 +349,7 @@ public class CommunicationService {
                 String url = String.format(TWILIO_MESSAGES_URL, twilioAccountSid);
 
                 MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-                form.add("To", normalizePhone(toPhone));
+                form.add("To", PhoneNumbers.normalize(toPhone));
                 form.add("MessagingServiceSid", twilioMessagingServiceSid);
                 form.add("Body", body);
 
@@ -369,7 +370,7 @@ public class CommunicationService {
                 String url = String.format(TWILIO_MESSAGES_URL, twilioAccountSid);
 
                 MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-                form.add("To", "whatsapp:" + normalizePhone(toPhone));
+                form.add("To", "whatsapp:" + PhoneNumbers.normalize(toPhone));
                 form.add("MessagingServiceSid", twilioMessagingServiceSid);
                 form.add("Body", body);
 
@@ -448,15 +449,5 @@ public class CommunicationService {
                         // is blocked by Meta for new contacts).
                         return Channel.SMS;
                 }
-        }
-
-        private String normalizePhone(String phone) {
-                if (phone == null)
-                        return "";
-                phone = phone.trim().replaceAll("\\s+", "");
-                if (!phone.startsWith("+")) {
-                        return "+" + phone;
-                }
-                return phone;
         }
 }

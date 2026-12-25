@@ -11,6 +11,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.AfterCommit;
+import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -351,6 +352,8 @@ public class OrderService {
                         String customerNotes) {
 
                 User customer = getUser(customerId);
+                recipientPhone = recipientPhone == null || recipientPhone.isBlank()
+                                ? null : PhoneNumbers.normalize(recipientPhone);
                 requirePlace(pickupLat, pickupLng, "pickup point");
                 requirePlace(deliveryLat, deliveryLng, "destination");
 
@@ -598,6 +601,7 @@ public class OrderService {
                         String customerNotes) {
 
                 User customer = getUser(customerId);
+                recipientPhone = PhoneNumbers.normalize(recipientPhone);
                 requirePlace(pickupLat, pickupLng, "pickup point");
                 requirePlace(deliveryLat, deliveryLng, "delivery address");
 
@@ -707,6 +711,7 @@ public class OrderService {
                         Double deliveryLng) {
 
                 User merchant = getUser(merchantId);
+                offlinePhone = PhoneNumbers.normalize(offlinePhone);
 
                 // FIX: this used to feed the raw client-supplied
                 // pickupLat/pickupLng straight into the fee calculation
@@ -1399,9 +1404,7 @@ public class OrderService {
                 // arbitrary orderId and move somebody else's delivery to
                 // their own location — redirecting a stranger's parcel and
                 // altering what that person is charged.
-                if (order.getOfflineCustomerPhone() == null
-                                || recipientPhone == null
-                                || !order.getOfflineCustomerPhone().equals(recipientPhone)) {
+                if (!PhoneNumbers.same(order.getOfflineCustomerPhone(), recipientPhone)) {
                         throw new ForbiddenException(
                                         "This delivery is not addressed to you");
                 }

@@ -6,6 +6,7 @@ import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.security.DriverLookupSupport;
 import com.faster.backend.service.CommunicationService;
+import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -95,6 +96,7 @@ public class CommunicationController {
                     .body(Map.of("message", "Message text is required"));
         }
 
+        phone = PhoneNumbers.normalize(phone);
         communicationService.sendPlatformAnnouncement(phone, message);
 
         // NEW (Phase 4) — push, additive alongside the
@@ -159,7 +161,7 @@ public class CommunicationController {
         return ResponseEntity.ok(
                 messageLogRepository
                         .findByRecipientPhoneOrderByCreatedAtDesc(
-                                phone)
+                                PhoneNumbers.parse(phone).orElse(phone))
         );
     }
 

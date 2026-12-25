@@ -97,14 +97,54 @@ class _PhoneInputFieldState extends State<PhoneInputField> {
     super.dispose();
   }
 
-  void _emit() {
-    var national = _numberCtrl.text.trim();
-    // Users habitually write the national trunk prefix ("03 123456").
-    // It must not appear in E.164.
-    while (national.startsWith('0')) {
-      national = national.substring(1);
+  // Users habitually write the national trunk prefix ("03 123456").
+  // It must not appear in E.164.
+  String get _national =>
+      _numberCtrl.text.trim().replaceFirst(RegExp('^0+'), '');
+
+  // Numbers are at most one digit shorter than the country's longest, such
+  // as 03 123 456 in Lebanon.
+  bool get _isComplete =>
+      _national.length >= _selected.maxDigits - 1 &&
+      _national.length <= _selected.maxDigits;
+
+  void _emit() =>
+      widget.onChanged(_isComplete ? '${_selected.dial}$_national' : '');
+
+  int _longest(String number) =>
+      _selected.maxDigits + (number.startsWith('0') ? 1 : 0);
+
+  /// Keeps the digits of what was typed or pasted. A country code in it picks
+  /// the country instead of becoming part of the number.
+  TextEditingValue _clean(TextEditingValue old, TextEditingValue value) {
+    final digits = StringBuffer();
+    for (final unit in value.text.codeUnits) {
+      if (unit >= 0x30 && unit <= 0x39) digits.writeCharCode(unit);
+      // Arabic keyboards.
+      if (unit >= 0x660 && unit <= 0x669) digits.write(unit - 0x660);
+      if (unit >= 0x6F0 && unit <= 0x6F9) digits.write(unit - 0x6F0);
     }
-    widget.onChanged(national.isEmpty ? '' : '${_selected.dial}$national');
+    var number = digits.toString();
+    final hasPlus = value.text.trimLeft().startsWith('+');
+    final hasZeros = !hasPlus && number.startsWith('00');
+    if (hasZeros) number = number.substring(2);
+    final isInternational = hasPlus || hasZeros;
+    if (isInternational || number.length > _longest(number)) {
+      final country = [_selected, if (isInternational) ..._countries]
+          .where((c) => number.startsWith(c.dial.substring(1)))
+          .firstOrNull;
+      if (country != null) {
+        number = number.substring(country.dial.length - 1);
+        if (country != _selected) setState(() => _selected = country);
+      }
+    }
+    final longest = _longest(number);
+    if (number.length > longest) number = number.substring(0, longest);
+    if (number == value.text) return value;
+    return TextEditingValue(
+      text: number,
+      selection: TextSelection.collapsed(offset: number.length),
+    );
   }
 
   void _pickCountry() {
@@ -187,13 +227,12 @@ class _PhoneInputFieldState extends State<PhoneInputField> {
                 child: TextField(
                   controller: _numberCtrl,
                   keyboardType: TextInputType.phone,
-                  onChanged: (_) => _emit(),
+                  onChanged: (_) => setState(_emit),
                   // Digits only, capped at the country's length.
                   // Removes the whole class of malformed-number
                   // failures at the source.
                   inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(_selected.maxDigits + 1),
+                    TextInputFormatter.withFunction(_clean),
                   ],
                   style: AppTextStyles.bodyMedium
                       .copyWith(color: AppColors.textPrimary),
@@ -210,6 +249,11 @@ class _PhoneInputFieldState extends State<PhoneInputField> {
             ),
           ],
         ),
+        if (_national.isNotEmpty && !_isComplete)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('Enter the full number', style: AppTextStyles.caption),
+          ),
       ],
     );
   }

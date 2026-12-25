@@ -2,6 +2,7 @@ package com.faster.backend.controller;
 
 import com.faster.backend.entity.User;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -39,8 +40,8 @@ public class MerchantCustomerController {
     public ResponseEntity<?> lookupCustomer(@RequestParam String phone) {
 
         // Normalize / basic sanity check to avoid partial-match probing.
-        String normalized = phone == null ? "" : phone.trim();
-        if (!normalized.matches("^\\+?[0-9]{7,15}$")) {
+        String normalized = PhoneNumbers.parse(phone).orElse(null);
+        if (normalized == null) {
             return ResponseEntity.badRequest()
                     .body(Map.of("message", "Invalid phone format"));
         }
