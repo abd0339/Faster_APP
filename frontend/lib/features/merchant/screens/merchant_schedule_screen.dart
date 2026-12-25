@@ -8,6 +8,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/map_picker_screen.dart';
 
@@ -53,6 +54,9 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
   // Schedule state: day → {isClosed, openTime, closeTime}
   final Map<String, Map<String, dynamic>> _schedule = {};
   bool _isLoading = true;
+  // The hours below are only defaults until a load succeeds: never show or
+  // save them as if they were the store's own.
+  bool _loadFailed = false;
   bool _isSaving = false;
   Map<String, dynamic>? _storeStatus;
 
@@ -84,7 +88,10 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
   // ─── LOAD ─────────────────────────────────────────
   Future<void> _loadSchedule() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _loadFailed = false;
+    });
     try {
       final results = await Future.wait([
         ApiService.instance.get(ApiConstants.schedule),
@@ -116,12 +123,14 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
         _storeStatus = results[1].data as Map<String, dynamic>?;
         _storeLat = (location?['storeLatitude'] as num?)?.toDouble();
         _storeLng = (location?['storeLongitude'] as num?)?.toDouble();
-        _storeAddress = (location?['storeAddress'] as String?)?.isNotEmpty == true
-            ? location!['storeAddress'] as String
-            : null;
+        _storeAddress =
+            (location?['storeAddress'] as String?)?.isNotEmpty == true
+                ? location!['storeAddress'] as String
+                : null;
       });
     } catch (e) {
       if (!mounted) return;
+      _loadFailed = true;
       _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -231,7 +240,12 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
             child: _isLoading
                 ? const Center(
                     child: CircularProgressIndicator(color: AppColors.primary))
-                : _buildBody(),
+                : _loadFailed
+                    ? AppErrorState(
+                        message: "Couldn't load your store hours",
+                        onRetry: _loadSchedule,
+                      )
+                    : _buildBody(),
           ),
         ],
       ),
@@ -249,23 +263,24 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Store Hours', style: AppTextStyles.displayMedium),
-                Row(children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    margin: const EdgeInsets.only(right: 6),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isOpen ? AppColors.accent : AppColors.error,
+                if (!_loadFailed)
+                  Row(children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isOpen ? AppColors.accent : AppColors.error,
+                      ),
                     ),
-                  ),
-                  Text(
-                    isOpen ? 'Currently Open' : 'Currently Closed',
-                    style: AppTextStyles.bodyMedium.copyWith(
-                      color: isOpen ? AppColors.accent : AppColors.error,
+                    Text(
+                      isOpen ? 'Currently Open' : 'Currently Closed',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: isOpen ? AppColors.accent : AppColors.error,
+                      ),
                     ),
-                  ),
-                ]),
+                  ]),
               ],
             ),
           ),
@@ -343,8 +358,7 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
           const SizedBox(height: 12),
           if (hasLocation)
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: AppColors.glassWhite,
                 borderRadius: BorderRadius.circular(10),

@@ -22,19 +22,20 @@ class FakeHttpHeaders implements HttpHeaders {
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
-/// Fake [HttpClientResponse] that successfully yields [body] as its one
-/// chunk, with a 200 status.
+/// Fake [HttpClientResponse] that yields [body] as its one chunk, with a 200
+/// status unless another one is given.
 class FakeHttpClientResponse extends Stream<List<int>>
     implements HttpClientResponse {
-  FakeHttpClientResponse(String body) : _bytes = utf8.encode(body);
+  FakeHttpClientResponse(String body, {this.statusCode = 200})
+      : _bytes = utf8.encode(body);
 
   final List<int> _bytes;
 
   @override
-  int get statusCode => 200;
+  final int statusCode;
 
   @override
-  String get reasonPhrase => 'OK';
+  String get reasonPhrase => statusCode == 200 ? 'OK' : 'Error';
 
   @override
   bool get isRedirect => false;

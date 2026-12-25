@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -34,11 +35,7 @@ public class MerchantLocationController {
         User merchant = locationService.setLocation(
                 merchantId, req.getLatitude(), req.getLongitude(), req.getAddress());
 
-        return ResponseEntity.ok(Map.of(
-                "storeLatitude", merchant.getStoreLatitude(),
-                "storeLongitude", merchant.getStoreLongitude(),
-                "storeAddress", merchant.getStoreAddress() != null
-                        ? merchant.getStoreAddress() : ""));
+        return ResponseEntity.ok(place(merchant));
     }
 
     // ─── GET /api/merchant/location ───────────────────
@@ -47,10 +44,16 @@ public class MerchantLocationController {
         Long merchantId = authResolver.resolveId(auth);
         User merchant = locationService.getLocation(merchantId);
 
-        return ResponseEntity.ok(Map.of(
-                "storeLatitude", merchant.getStoreLatitude(),
-                "storeLongitude", merchant.getStoreLongitude(),
-                "storeAddress", merchant.getStoreAddress() != null
-                        ? merchant.getStoreAddress() : ""));
+        return ResponseEntity.ok(place(merchant));
+    }
+
+    // A new store has no pin yet, and Map.of() refuses null values.
+    private static Map<String, Object> place(User merchant) {
+        Map<String, Object> place = new LinkedHashMap<>();
+        place.put("storeLatitude", merchant.getStoreLatitude());
+        place.put("storeLongitude", merchant.getStoreLongitude());
+        place.put("storeAddress", merchant.getStoreAddress() != null
+                ? merchant.getStoreAddress() : "");
+        return place;
     }
 }
