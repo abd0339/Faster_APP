@@ -172,6 +172,7 @@ class ApiConstants {
   static String orderAccept(int id) => '/api/orders/$id/accept';
   static String orderStatus(int id) => '/api/orders/$id/status';
   static String driverPosition(int id) => '/api/orders/$id/driver-location';
+  static String orderRoute(int id) => '/api/orders/$id/route';
   static String itemToggle(int id) => '/api/merchant/items/$id/toggle';
   static String itemSnooze(int id) => '/api/merchant/items/$id/snooze';
   static String itemUnsnooze(int id) => '/api/merchant/items/$id/unsnooze';

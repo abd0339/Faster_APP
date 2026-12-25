@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:latlong2/latlong.dart' show LatLng;
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_motion.dart';
 import '../../../core/constants/app_text_styles.dart';
@@ -11,7 +12,9 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/driver_offers.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/websocket_service.dart';
+import '../../../core/services/trip_route.dart';
 import '../../../core/constants/api_constants.dart';
+import '../widgets/driver_trip_view.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
@@ -101,6 +104,18 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   static const Duration _locationHeartbeat = Duration(seconds: 60);
   Timer? _heartbeatTimer;
   ({double lat, double lng})? _lastLocation;
+
+  // At road speed the phone reports more than once a second. The driver's own
+  // map shows all of it; the server gets one position every few seconds.
+  static const Duration _sendEvery = Duration(seconds: 3);
+  DateTime _sentAt = DateTime(0);
+  Timer? _sendTimer;
+
+  // Where this driver is, for the trip map.
+  final _position = ValueNotifier<DriverPosition?>(null);
+
+  // The active order's map covers the dashboard.
+  bool _mapOpen = false;
   int? _driverId;
 
   // Offers waiting for an answer. The first is on screen; the server sends
@@ -134,6 +149,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     _stopLocationStream();
     // Then disconnect WebSocket
     WebSocketService.instance.disconnect();
+    _position.dispose();
     super.dispose();
   }
 
@@ -197,6 +213,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                   o?['status'] == 'PICKED_UP',
               orElse: () => null,
             );
+        if (_activeOrder == null) _mapOpen = false;
       });
       // While an order is carried the GPS also works with the phone locked,
       // and only then.
@@ -310,8 +327,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     _streamIsForDelivery = _isDelivering;
     _locationSub = LocationService.instance
         .getLiveLocationStream(delivering: _streamIsForDelivery)
-        .listen((position) => _sendLocation(
-            position.latitude, position.longitude),
+        .listen((position) => _onGps(position.latitude, position.longitude),
             // A GPS error must not end the session: the heartbeat keeps
             // the driver available at their last known position.
             onError: (_) {});
@@ -333,10 +349,32 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     await _sendLocation(location.lat, location.lng);
   }
 
+  void _onGps(double lat, double lng) {
+    if (_isLoggingOut || _disposed) return;
+    _setPosition(lat, lng);
+    final wait = _sendEvery - DateTime.now().difference(_sentAt);
+    if (wait <= Duration.zero) {
+      _sendLocation(lat, lng);
+    } else {
+      // The newest position still goes out, also when the driver stops here.
+      _sendTimer ??= Timer(wait, () {
+        _sendTimer = null;
+        final last = _lastLocation;
+        if (last != null) _sendLocation(last.lat, last.lng);
+      });
+    }
+  }
+
+  void _setPosition(double lat, double lng) {
+    _lastLocation = (lat: lat, lng: lng);
+    _position.value = DriverPosition(LatLng(lat, lng), DateTime.now());
+  }
+
   Future<void> _sendLocation(double lat, double lng) async {
     // Guard: don't send GPS if logging out or disposed
     if (_isLoggingOut || _disposed) return;
     _lastLocation = (lat: lat, lng: lng);
+    _sentAt = DateTime.now();
 
     // PRIMARY: Send GPS via WebSocket (no auth overhead per packet)
     // This is the main channel — fast, lightweight, real-time.
@@ -362,7 +400,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     _locationSub = null;
     _heartbeatTimer?.cancel();
     _heartbeatTimer = null;
+    _sendTimer?.cancel();
+    _sendTimer = null;
     _lastLocation = null;
+    _position.value = null;
   }
 
   // ─── TOGGLE ONLINE / OFFLINE ──────────────────────
@@ -414,7 +455,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
           ApiConstants.driverOnline,
           data: {'mode': _currentMode, 'lat': lat, 'lng': lng},
         );
-        _lastLocation = (lat: lat, lng: lng);
+        _setPosition(lat, lng);
 
         // Step 3: Connect WebSocket
         _connectWebSocket();
@@ -503,12 +544,25 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
       // Busy now. If accepting failed, the next offer is shown instead.
       _offers.clear();
       await _loadData();
+      if (_activeOrder?['id'] == orderId) _openMap();
       if (mounted) _showSuccess('Order accepted!');
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted && !_disposed) setState(() => _isAcceptingOrder = false);
     }
+  }
+
+  // ─── TRIP MAP ─────────────────────────────────────
+  Future<void> _openMap() async {
+    if (_disposed || !mounted) return;
+    setState(() => _mapOpen = true);
+    if (_position.value != null) return;
+    // Offline, or no GPS update yet since the app was opened.
+    final here = await LocationService.instance.getCurrentPosition();
+    if (here == null || _disposed || _position.value != null) return;
+    _position.value = DriverPosition(
+        LatLng(here.latitude, here.longitude), DateTime.now());
   }
 
   // ─── UPDATE ORDER STATUS ──────────────────────────
@@ -532,21 +586,32 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   // ─── BUILD ────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Stack(children: [
-        IndexedStack(
-          index: _currentIndex,
-          children: [
-            _buildHomeTab(),
-            _buildOrdersTab(),
-            _buildEarningsTab(),
-          ],
-        ),
-        if (_offers.isNotEmpty && !_isAcceptingOrder)
-          _buildIncomingOrderOverlay(),
-      ]),
-      bottomNavigationBar: _buildBottomNav(),
+    final trip = _mapOpen ? _activeOrder : null;
+    return PopScope(
+      canPop: trip == null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) setState(() => _mapOpen = false);
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: Stack(children: [
+          Offstage(
+            offstage: trip != null,
+            child: IndexedStack(
+              index: _currentIndex,
+              children: [
+                _buildHomeTab(),
+                _buildOrdersTab(),
+                _buildEarningsTab(),
+              ],
+            ),
+          ),
+          if (trip != null) _buildTripView(trip),
+          if (_offers.isNotEmpty && !_isAcceptingOrder)
+            _buildIncomingOrderOverlay(),
+        ]),
+        bottomNavigationBar: trip == null ? _buildBottomNav() : null,
+      ),
     );
   }
 
@@ -901,11 +966,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
   // ACTIVE ORDER CARD
   // ═══════════════════════════════════════════════════
   Widget _buildActiveOrderCard(Map<String, dynamic> order) {
-    final orderId = order['id'] as int;
     final status = order['status'] as String? ?? '';
-    final stage = _nextStage(order);
     final hasStore = order['hasStore'] == true;
-    final storeNews = hasStore ? _storeNews[status] : null;
+    final note = _orderNote(order);
     final tracking = order['trackingCode'] as String? ?? '';
     final address = order['deliveryAddress'] ??
         order['offlineCustomerLandmark'] ??
@@ -965,30 +1028,66 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
         const SizedBox(height: 16),
         _buildStatusProgress(status, hasStore: hasStore),
         const SizedBox(height: 16),
-        if (storeNews != null) ...[
-          Text(storeNews, style: AppTextStyles.bodyMedium),
+        if (note != null) ...[
+          Text(note.text,
+              style: AppTextStyles.bodyMedium
+                  .copyWith(color: note.warning ? AppColors.warning : null)),
           const SizedBox(height: 12),
         ],
-        if (status == 'PICKED_UP' && !_isOnline) ...[
-          Text(
-            'You are offline, so the customer cannot follow you on the map. '
-            'Please go online.',
-            style:
-                AppTextStyles.bodyMedium.copyWith(color: AppColors.warning),
-          ),
+        AppButton(
+          label: 'Open map',
+          icon: Icons.map_rounded,
+          color: AppColors.glassWhite,
+          textColor: AppColors.textPrimary,
+          onPressed: _openMap,
+        ),
+        if (_nextStepButton(order) case final button?) ...[
           const SizedBox(height: 12),
+          button,
         ],
-        if (stage != null)
-          AppButton(
-            label: stage.nextLabel,
-            icon: stage.nextIcon,
-            color: status == 'PICKED_UP' ? AppColors.accent : AppColors.primary,
-            textColor: AppColors.background,
-            isLoading: _isUpdatingOrder,
-            onPressed: () => _updateOrderStatus(orderId, stage),
-          ),
       ]),
     );
+  }
+
+  Widget _buildTripView(Map<String, dynamic> order) {
+    final note = _orderNote(order);
+    return DriverTripView(
+      key: ValueKey('trip-${order['id']}'),
+      order: order,
+      position: _position,
+      note: note?.text,
+      noteIsWarning: note?.warning ?? false,
+      nextStep: _nextStepButton(order),
+      onClose: () => setState(() => _mapOpen = false),
+    );
+  }
+
+  Widget? _nextStepButton(Map<String, dynamic> order) {
+    final stage = _nextStage(order);
+    if (stage == null) return null;
+    return AppButton(
+      label: stage.nextLabel,
+      icon: stage.nextIcon,
+      color: order['status'] == 'PICKED_UP'
+          ? AppColors.accent
+          : AppColors.primary,
+      textColor: AppColors.background,
+      isLoading: _isUpdatingOrder,
+      onPressed: () => _updateOrderStatus(order['id'] as int, stage),
+    );
+  }
+
+  ({String text, bool warning})? _orderNote(Map<String, dynamic> order) {
+    final status = order['status'];
+    if (status == 'PICKED_UP' && !_isOnline) {
+      return (
+        text: 'You are offline, so the customer cannot follow you on the map. '
+            'Please go online.',
+        warning: true,
+      );
+    }
+    final news = order['hasStore'] == true ? _storeNews[status] : null;
+    return news == null ? null : (text: news, warning: false);
   }
 
   static const _storeNews = {
@@ -1078,7 +1177,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
     final address = order['deliveryAddress'] ??
         order['offlineCustomerLandmark'] ??
         'No address';
-    final pickup = order['pickupAddress'] ?? 'Store location';
+    final pickup = pickupText(order);
     final tracking = order['trackingCode'] ?? '';
 
     return GestureDetector(
@@ -1121,7 +1220,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen> {
                   padding: const EdgeInsets.all(20),
                   child: Column(children: [
                     _orderDetailRow(Icons.store_outlined, 'Pickup',
-                        pickup.toString(), AppColors.primary),
+                        pickup, AppColors.primary),
                     const SizedBox(height: 12),
                     _orderDetailRow(Icons.location_on_outlined, 'Delivery',
                         address.toString(), AppColors.accent),

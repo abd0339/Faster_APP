@@ -9,6 +9,7 @@ import 'package:faster_app/core/constants/api_constants.dart';
 import 'package:faster_app/core/services/driver_offers.dart';
 import 'package:faster_app/core/services/websocket_service.dart';
 import 'package:faster_app/features/driver/screens/driver_dashboard_screen.dart';
+import 'package:faster_app/features/driver/widgets/driver_trip_view.dart';
 import 'package:faster_app/shared/widgets/app_empty_state.dart';
 import 'package:faster_app/shared/widgets/app_error_state.dart';
 import 'package:faster_app/shared/widgets/app_skeleton_card.dart';
@@ -56,6 +57,11 @@ class _OrdersRouting {
     }
     if (url.path.endsWith('/accept')) {
       accepted.add(url.path);
+      return Future.value(
+        FakeHttpClientRequest(FakeHttpClientResponse('{}')),
+      );
+    }
+    if (url.path.endsWith('/status')) {
       return Future.value(
         FakeHttpClientRequest(FakeHttpClientResponse('{}')),
       );
@@ -492,13 +498,32 @@ void main() {
 
     for (final appWasClosed in [true, false]) {
       testWidgets(
-          'opened from a notification can be accepted '
+          'opened from a notification can be accepted and opens the map '
           '(${appWasClosed ? 'app was closed' : 'app was open'})',
           (tester) async {
         tester.view.physicalSize = const Size(1200, 2600);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
+        // The server's list holds the order once it is accepted.
+        routing.ordersResponder = (_) async =>
+            FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode([
+              if (routing.accepted.isNotEmpty)
+                {
+                  'id': 42,
+                  'trackingCode': 'ORD042',
+                  'status': 'ACCEPTED',
+                  'hasStore': true,
+                  'grandTotal': 21.56,
+                  'driverPaysMerchant': 18,
+                  'pickupAddress': 'Bakery street',
+                  'pickupLat': 33.8980,
+                  'pickupLng': 35.5690,
+                  'deliveryAddress': 'Sassine',
+                  'deliveryLat': 33.8886,
+                  'deliveryLng': 35.5230,
+                },
+            ])));
         if (appWasClosed) DriverOffers.instance.pending.value = offer;
         await tester.pumpWidget(_buildApp());
         await settle(tester);
@@ -513,6 +538,13 @@ void main() {
         await settle(tester);
         expect(routing.accepted, ['/api/orders/42/accept']);
 
+        expect(find.byType(DriverTripView), findsOneWidget);
+        expect(find.text('Go to the store'), findsOneWidget);
+        expect(find.text('Bakery street'), findsOneWidget);
+        expect(find.text('Pay the store \$18.00'), findsOneWidget);
+        expect(find.text('Navigate'), findsOneWidget);
+        expect(find.text('Mission Control'), findsNothing);
+
         await tester.pump(AppToast.displayDuration);
         await tester.pump();
       });
@@ -520,8 +552,11 @@ void main() {
   });
 
   group('the next step', () {
+    late String now;
+
     Future<void> show(WidgetTester tester, String status,
         {required bool hasStore}) async {
+      now = status;
       tester.view.physicalSize = const Size(1200, 2600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -530,7 +565,7 @@ void main() {
             {
               'id': 1,
               'trackingCode': 'ORD001',
-              'status': status,
+              'status': now,
               'hasStore': hasStore,
               'grandTotal': 12.5,
               'deliveryAddress': '123 Main St',
@@ -559,6 +594,46 @@ void main() {
       await show(tester, 'ACCEPTED', hasStore: false);
       expect(find.text('Picked Up'), findsOneWidget);
       expect(find.text('Prep'), findsNothing);
+    });
+
+    testWidgets('is on the map too, which follows the order to its end',
+        (tester) async {
+      await show(tester, 'PREPARING', hasStore: true);
+      expect(find.byType(DriverTripView), findsNothing);
+      await tester.tap(find.text('Open map'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Go to the store'), findsOneWidget);
+      expect(find.text('The store is preparing this order.'), findsOneWidget);
+
+      now = 'PICKED_UP';
+      await tester.tap(find.text('Picked Up'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Go to the customer'), findsOneWidget);
+      expect(find.text('Collect \$12.50'), findsOneWidget);
+      expect(find.textContaining('no exact place'), findsOneWidget);
+      expect(find.text('Navigate'), findsNothing);
+
+      // The phone's back button closes the map, not the app.
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(DriverTripView), findsNothing);
+      expect(find.text('Mission Control'), findsOneWidget);
+      await tester.tap(find.text('Open map'));
+      await tester.pump();
+
+      now = 'DELIVERED';
+      await tester.tap(find.text('Mark Delivered'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(DriverTripView), findsNothing);
+      expect(find.text('Mission Control'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      AppToast.debugReset();
+      await tester.pump(AppToast.displayDuration);
     });
 
     testWidgets('warns an offline driver that nobody sees them',

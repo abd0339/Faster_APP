@@ -7,6 +7,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/location_service.dart';
+import '../../../core/services/trip_route.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
@@ -234,6 +235,7 @@ class _CustomerOrderTrackingScreenState
       context,
       MaterialPageRoute(
         builder: (_) => LiveTrackingScreen(
+          orderId: widget.orderId,
           pickup: point('pickupLat', 'pickupLng'),
           destination: point('deliveryLat', 'deliveryLng'),
           pickupLabel: fromStore ? 'Store' : 'Pickup',
