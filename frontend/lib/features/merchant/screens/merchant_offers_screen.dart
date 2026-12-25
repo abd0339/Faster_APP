@@ -1044,6 +1044,19 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                               isEdit ? Icons.save_outlined : Icons.add_rounded,
                           onSave: () async {
                             if (!formKey.currentState!.validate()) return false;
+                            // Empty lists mean the whole store.
+                            if (scopeMode == 'categories' &&
+                                selectedCatIds.isEmpty) {
+                              _showError(
+                                  'Choose at least one category for this offer');
+                              return false;
+                            }
+                            if (scopeMode == 'items' &&
+                                selectedItemIds.isEmpty) {
+                              _showError(
+                                  'Choose at least one item for this offer');
+                              return false;
+                            }
 
                             final body = <String, dynamic>{
                               'title': titleCtrl.text.trim(),
@@ -1068,6 +1081,11 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                     .split('.')
                                     .first,
                               // Scope
+                              'scope': switch (scopeMode) {
+                                'categories' => 'CATEGORIES',
+                                'items' => 'ITEMS',
+                                _ => 'STORE',
+                              },
                               'categoryIds': scopeMode == 'categories'
                                   ? selectedCatIds.toList()
                                   : [],

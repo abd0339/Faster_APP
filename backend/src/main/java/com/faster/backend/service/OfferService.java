@@ -46,7 +46,10 @@ public class OfferService {
                              LocalDateTime endDate,
                              Integer usageLimit,
                              List<Long> categoryIds,
-                             List<Long> itemIds) {
+                             List<Long> itemIds,
+                             Offer.Scope scope) {
+
+        requireChoice(scope, categoryIds, itemIds);
 
         validateDiscount(offerType, discountPercent);
 
@@ -78,6 +81,17 @@ public class OfferService {
         }
 
         return offerRepository.save(offer);
+    }
+
+    // Empty lists mean the whole store, so a store that asked for certain items
+    // and ticked none would give the discount on everything.
+    private void requireChoice(Offer.Scope scope, List<Long> categoryIds, List<Long> itemIds) {
+        if (scope == Offer.Scope.CATEGORIES && (categoryIds == null || categoryIds.isEmpty())) {
+            throw new BusinessException("Choose at least one category for this offer");
+        }
+        if (scope == Offer.Scope.ITEMS && (itemIds == null || itemIds.isEmpty())) {
+            throw new BusinessException("Choose at least one item for this offer");
+        }
     }
 
     // Offers change what customers pay, so only accept ones that can be
@@ -139,7 +153,10 @@ public class OfferService {
                              LocalDateTime endDate,
                              Integer usageLimit,
                              List<Long> categoryIds,
-                             List<Long> itemIds) {
+                             List<Long> itemIds,
+                             Offer.Scope scope) {
+
+        requireChoice(scope, categoryIds, itemIds);
 
         Offer offer = offerRepository
                 .findByIdAndMerchantId(offerId, merchantId)

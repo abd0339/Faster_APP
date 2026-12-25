@@ -113,4 +113,12 @@ public class Offer {
         BUY_X_GET_Y,
         FREE_DELIVERY
     }
+
+    // What the store chose in the form. Not stored: it only tells "whole
+    // store" apart from "items, but none ticked".
+    public enum Scope {
+        STORE,
+        CATEGORIES,
+        ITEMS
+    }
 }

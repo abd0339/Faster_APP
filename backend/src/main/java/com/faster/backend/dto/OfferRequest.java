@@ -30,4 +30,7 @@ public class OfferRequest {
 
     private List<Long> categoryIds;
     private List<Long> itemIds;
+
+    // Older app versions do not send it.
+    private Offer.Scope scope;
 }

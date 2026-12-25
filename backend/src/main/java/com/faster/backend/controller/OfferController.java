@@ -39,7 +39,8 @@ public class OfferController {
                 req.getEndDate(),
                 req.getUsageLimit(),
                 req.getCategoryIds(),
-                req.getItemIds());
+                req.getItemIds(),
+                req.getScope());
 
         return ResponseEntity.ok(offer);
     }
@@ -63,7 +64,8 @@ public class OfferController {
                 req.getEndDate(),
                 req.getUsageLimit(),
                 req.getCategoryIds(),
-                req.getItemIds());
+                req.getItemIds(),
+                req.getScope());
 
         return ResponseEntity.ok(offer);
     }
