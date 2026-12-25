@@ -65,6 +65,11 @@ public class PushNotificationService {
     @Autowired
     private PushNotificationService self;
 
+    /** Whether the person uses the app on a device that gets pushes. */
+    public boolean canReach(Long userId) {
+        return deviceTokenRepository.existsByUserId(userId);
+    }
+
     /**
      * Sends a push to every device the given user is
      * registered on. [data] is optional extra payload the

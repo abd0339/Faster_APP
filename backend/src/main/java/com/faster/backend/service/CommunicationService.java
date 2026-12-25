@@ -7,6 +7,7 @@ import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.PhoneNumbers;
+import com.faster.backend.util.SmsText;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,7 +18,6 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestTemplate;
 
-import java.time.format.DateTimeFormatter;
 import java.util.Map;
 
 // ─────────────────────────────────────────────────────
@@ -140,7 +140,8 @@ public class CommunicationService {
                 var existingUser = userRepository
                                 .findByPhone(order.getOfflineCustomerPhone());
 
-                if (existingUser.isPresent()) {
+                if (existingUser.isPresent()
+                                && pushNotificationService.canReach(existingUser.get().getId())) {
                         User recipient = existingUser.get();
 
                         // Wording deliberately says "confirm" as an
@@ -157,20 +158,9 @@ public class CommunicationService {
                                                         "orderId", String.valueOf(order.getId()),
                                                         "trackingCode", order.getTrackingCode()));
 
-                        // Logged like any other message so the admin
-                        // audit trail still shows the recipient was
-                        // contacted — just on a different channel.
-                        messageLogRepository.save(MessageLog.builder()
-                                        .recipientPhone(order.getOfflineCustomerPhone())
-                                        .messageType(MessageLog.MessageType.O2O_TRACKING_LINK)
-                                        .provider("fcm")
-                                        .channel("PUSH")
-                                        .messageBody("Incoming delivery push for "
-                                                        + order.getTrackingCode())
-                                        .status(MessageLog.DeliveryStatus.SENT)
-                                        .relatedOrderId(order.getId())
-                                        .trackingCode(order.getTrackingCode())
-                                        .build());
+                        logPush(order.getOfflineCustomerPhone(),
+                                        MessageLog.MessageType.O2O_TRACKING_LINK,
+                                        "Incoming delivery push for " + order.getTrackingCode(), order);
 
                         log.info("✅ O2O recipient is a registered user - sent FREE "
                                         + "push instead of SMS (saved ~$0.36)");
@@ -199,16 +189,18 @@ public class CommunicationService {
                                 : "vehicle";
                 String plate = order.getDriver().getVehiclePlate() != null
                                 ? order.getDriver().getVehiclePlate()
-                                : "N/A";
+                                : "";
 
                 var existingUser = userRepository
                                 .findByPhone(order.getOfflineCustomerPhone());
 
-                if (existingUser.isPresent()) {
+                if (existingUser.isPresent()
+                                && pushNotificationService.canReach(existingUser.get().getId())) {
                         pushNotificationService.sendToUser(
                                         existingUser.get().getId(),
                                         "Your driver is on the way",
-                                        driverName + " (" + vehicleType + ", " + plate
+                                        driverName + " (" + vehicleType
+                                                        + (plate.isBlank() ? "" : ", " + plate)
                                                         + ") is heading to you.",
                                         Map.of("type", "driver_assigned",
                                                         "orderId", String.valueOf(order.getId()),
@@ -217,11 +209,10 @@ public class CommunicationService {
                         return;
                 }
 
-                // GSM-7, kept short — every ~153 chars adds a segment.
                 sendMessage(order.getOfflineCustomerPhone(),
-                                "Faster App: driver " + driverName + " (" + vehicleType
-                                                + ", " + plate + ") is on the way. Track: "
-                                                + trackingUrl,
+                                "Faster App: your driver" + before(" ", driverName, 30) + " ("
+                                                + vehicleType + before(", ", plate, 20)
+                                                + ") is on the way. Track: " + trackingUrl,
                                 MessageLog.MessageType.O2O_DRIVER_ASSIGNED,
                                 order.getId(), order.getTrackingCode(), defaultChannel());
         }
@@ -231,17 +222,45 @@ public class CommunicationService {
                 if (driver.getPhone() == null)
                         return;
 
-                // COST FIX: GSM-7 only. Note the old version also used
-                // bullet characters, which are outside GSM-7 too.
-                String message = "Faster App: hello " + driver.getFullName()
-                                + ", your outstanding commission is $" + amountDue
+                String debt = "your outstanding commission is $" + amountDue
                                 + ". Please settle via OMT or WishMoney, then send"
                                 + " your receipt to the admin on WhatsApp to"
                                 + " reactivate your account.";
 
+                if (pushNotificationService.canReach(driver.getId())) {
+                        pushNotificationService.sendToUser(driver.getId(), "Commission to pay",
+                                        "Hello " + driver.getFullName() + ", " + debt,
+                                        Map.of("type", "debt_notice"));
+                        logPush(driver.getPhone(),
+                                        MessageLog.MessageType.DRIVER_DEBT_NOTIFICATION, debt, null);
+                        return;
+                }
+
+                String message = "Faster App: hello" + before(" ", driver.getFullName(), 30) + ", " + debt;
+
                 sendMessage(driver.getPhone(), message,
                                 MessageLog.MessageType.DRIVER_DEBT_NOTIFICATION,
                                 null, null, defaultChannel());
+        }
+
+        private static String announcement(String text) {
+                return "Faster App: " + text + " - The Faster Team";
+        }
+
+        /** Refuses an announcement that could not be read as an SMS. */
+        public void checkAnnouncement(String phone, String text) {
+                var user = userRepository.findByPhone(phone);
+                if (user.isPresent() && pushNotificationService.canReach(user.get().getId())) {
+                        return; // A push can carry any language.
+                }
+                if (SmsText.losesWords(text)) {
+                        throw new BusinessException("This person gets an SMS, which can only use"
+                                        + " Latin letters. Please write the message in English or French.");
+                }
+                if (SmsText.parts(SmsText.clean(announcement(text))) > 2) {
+                        throw new BusinessException(
+                                        "This message is too long for an SMS. Please use at most 270 characters.");
+                }
         }
 
         @Async("communicationExecutor")
@@ -249,12 +268,16 @@ public class CommunicationService {
                 if (phone == null || phone.isBlank())
                         return;
 
-                // COST FIX: GSM-7 only. NOTE: announcementText itself
-                // is admin-supplied — if an admin types emoji into a
-                // broadcast, that message still goes UCS-2 and costs
-                // multiple segments. Worth warning admins in the UI.
-                String message = "Faster App: " + announcementText
-                                + " - The Faster Team";
+                var user = userRepository.findByPhone(phone);
+                if (user.isPresent() && pushNotificationService.canReach(user.get().getId())) {
+                        pushNotificationService.sendToUser(user.get().getId(), "Faster App",
+                                        announcementText, Map.of("type", "announcement"));
+                        logPush(phone, MessageLog.MessageType.PLATFORM_ANNOUNCEMENT,
+                                        announcementText, null);
+                        return;
+                }
+
+                String message = announcement(announcementText);
 
                 sendMessage(phone, message,
                                 MessageLog.MessageType.PLATFORM_ANNOUNCEMENT,
@@ -282,9 +305,10 @@ public class CommunicationService {
         // CORE SEND — routes to WhatsApp or SMS
         // ─────────────────────────────────────────────────
         private void sendMessage(
-                        String toPhone, String body, MessageLog.MessageType type,
+                        String toPhone, String text, MessageLog.MessageType type,
                         Long orderId, String trackingCode, Channel channel) {
 
+                String body = channel == Channel.SMS ? SmsText.clean(text) : text;
                 MessageLog msgLog = MessageLog.builder()
                                 .recipientPhone(toPhone)
                                 .messageType(type)
@@ -327,6 +351,20 @@ public class CommunicationService {
                         log.error("❌ Message failed via twilio/{} to {} | type={} | error={}",
                                         channel, toPhone, type, e.getMessage());
                 }
+        }
+
+        // So that the admin's list also shows who was reached without an SMS.
+        private void logPush(String phone, MessageLog.MessageType type, String body, Order order) {
+                messageLogRepository.save(MessageLog.builder()
+                                .recipientPhone(phone)
+                                .messageType(type)
+                                .provider("fcm")
+                                .channel("PUSH")
+                                .messageBody(body)
+                                .status(MessageLog.DeliveryStatus.SENT)
+                                .relatedOrderId(order == null ? null : order.getId())
+                                .trackingCode(order == null ? null : order.getTrackingCode())
+                                .build());
         }
 
         // What an admin sends on purpose is not limited.
@@ -407,34 +445,35 @@ public class CommunicationService {
         // MESSAGE BUILDER — O2O full message
         // ─────────────────────────────────────────────────
         private String buildO2OMessage(Order order, String trackingUrl) {
-                String merchantName = order.getMerchant() != null
-                                ? order.getMerchant().getFullName()
-                                : "Store";
-
-                String area = order.getDeliveryAddress() != null
+                String address = order.getDeliveryAddress() != null
                                 ? order.getDeliveryAddress()
-                                : order.getOfflineCustomerLandmark() != null
-                                                ? order.getOfflineCustomerLandmark()
-                                                : "Your location";
+                                : order.getOfflineCustomerLandmark();
 
-                String createdTime = order.getCreatedAt() != null
-                                ? order.getCreatedAt().format(DateTimeFormatter.ofPattern("hh:mm a"))
-                                : "just now";
-
-                // COST FIX: this was by far the most expensive message
-                // on the platform — multiple emoji PLUS box-drawing
-                // characters (─), all outside GSM-7, forcing UCS-2 at
-                // 67 chars/segment on a ~380 character message. That
-                // billed as roughly SIX segments (~$2.16 to Lebanon)
-                // for every single O2O order placed. This GSM-7
-                // version fits in about two segments.
-                return "Faster App: your order from " + merchantName
-                                + " was placed at " + createdTime + ". Order "
-                                + order.getTrackingCode() + ". Delivery to " + area
+                return "Faster App: " + whatIsComing(order)
+                                + before(" to ", address, 40)
+                                + ". Order " + order.getTrackingCode()
                                 + ". Total to pay: $" + order.getGrandTotal()
-                                + " cash. We are finding the nearest driver -"
-                                + " you will get another message when the driver"
-                                + " is on the way. Track: " + trackingUrl;
+                                + " cash. You will get a message when a driver takes it."
+                                + " Track: " + trackingUrl;
+        }
+
+        private static String whatIsComing(Order order) {
+                if (order.getMerchant() != null) {
+                        return "your order" + before(" from ", order.getMerchant().getFullName(), 30);
+                }
+                String sender = order.getCustomer() == null || order.getCustomer().getFullName() == null
+                                ? "" : order.getCustomer().getFullName().trim().split("\\s+")[0];
+                sender = SmsText.part(sender, 30);
+                String who = sender.isEmpty() ? "someone" : sender;
+                return order.getOrderType() == Order.OrderType.MOBILITY
+                                ? who + " booked a ride for you"
+                                : who + " is sending you a parcel";
+        }
+
+        // Nothing at all when the name cannot be written in an SMS.
+        private static String before(String words, String name, int max) {
+                String part = SmsText.part(name, max);
+                return part.isEmpty() ? "" : words + part;
         }
 
         // ─────────────────────────────────────────────────
