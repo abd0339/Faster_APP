@@ -106,7 +106,10 @@ void main() async {
   // used the app before.
   final trackingCode = _extractPublicTrackingCode();
   if (trackingCode != null) {
-    runApp(_PublicTrackingApp(trackingCode: trackingCode));
+    runApp(_PublicTrackingApp(
+      trackingCode: trackingCode,
+      linkKey: Uri.base.queryParameters['k'],
+    ));
     return;
   }
 
@@ -138,7 +141,8 @@ String? _extractPublicTrackingCode() {
 // touch any auth machinery just to see their delivery status.
 class _PublicTrackingApp extends StatelessWidget {
   final String trackingCode;
-  const _PublicTrackingApp({required this.trackingCode});
+  final String? linkKey;
+  const _PublicTrackingApp({required this.trackingCode, this.linkKey});
 
   @override
   Widget build(BuildContext context) {
@@ -146,7 +150,7 @@ class _PublicTrackingApp extends StatelessWidget {
       title: 'Faster — Track Your Order',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      home: PublicTrackingScreen(trackingCode: trackingCode),
+      home: PublicTrackingScreen(trackingCode: trackingCode, linkKey: linkKey),
     );
   }
 }

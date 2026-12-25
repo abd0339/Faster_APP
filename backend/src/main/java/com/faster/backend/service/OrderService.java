@@ -1323,6 +1323,17 @@ public class OrderService {
                 order.setDistanceFlagReason(null);
         }
 
+        // Once the driver has the goods, a new place would change the trip and
+        // the price the driver agreed to.
+        private void rejectIfOnTheWay(Order order) {
+                switch (order.getStatus()) {
+                        case PENDING, ACCEPTED, PREPARING, READY_FOR_PICKUP -> {
+                        }
+                        default -> throw new BusinessException(
+                                        "The delivery place can no longer be changed");
+                }
+        }
+
         // ─────────────────────────────────────────────────
         // CONFIRM RECIPIENT LOCATION
         // ─────────────────────────────────────────────────
@@ -1354,12 +1365,7 @@ public class OrderService {
                 }
                 rejectIfRide(order);
 
-                if (order.getStatus() == Order.OrderStatus.DELIVERED
-                                || order.getStatus() == Order.OrderStatus.CANCELLED) {
-                        throw new BusinessException(
-                                        "This order is " + order.getStatus()
-                                                        + " — location can no longer be updated");
-                }
+                rejectIfOnTheWay(order);
 
                 // Flag (don't reject) when the reported location is beyond the
                 // configured delivery-distance cap — see flagIfExceedsDistance's
@@ -1413,9 +1419,7 @@ public class OrderService {
         // it at the flat fallback that PricingService uses when
         // no coordinates are available yet at order creation.
         //
-        // Only allowed before the order is DELIVERED/CANCELLED —
-        // recalculating money after that point doesn't make sense
-        // and could interfere with commission already recorded.
+        // Only allowed before pickup, see rejectIfOnTheWay.
         // ─────────────────────────────────────────────────
         @Transactional
         public Order updateTrackingLocation(
@@ -1433,12 +1437,7 @@ public class OrderService {
                                                 "Order not found. Check your tracking code."));
                 rejectIfRide(order);
 
-                if (order.getStatus() == Order.OrderStatus.DELIVERED
-                                || order.getStatus() == Order.OrderStatus.CANCELLED) {
-                        throw new BusinessException(
-                                        "This order is " + order.getStatus()
-                                                        + " — location can no longer be updated");
-                }
+                rejectIfOnTheWay(order);
 
                 // Flag (don't reject) when the reported location is beyond the
                 // configured delivery-distance cap — see flagIfExceedsDistance's

@@ -68,13 +68,11 @@ public class CommunicationService {
         // instead of paid SMS. See sendO2OTrackingLink.
         private final UserRepository userRepository;
         private final PushNotificationService pushNotificationService;
+        private final TrackingLinks trackingLinks;
 
         public enum Channel {
                 WHATSAPP, SMS
         }
-
-        @Value("${app.base.url:http://localhost:8080}")
-        private String baseUrl;
 
         @Value("${twilio.default-channel:SMS}")
         private String defaultChannelName;
@@ -135,8 +133,7 @@ public class CommunicationService {
                                 || order.getOfflineCustomerPhone().isBlank())
                         return;
 
-                String trackingUrl = baseUrl + "/tracking/public/"
-                                + order.getTrackingCode();
+                String trackingUrl = trackingLinks.urlFor(order.getTrackingCode());
 
                 var existingUser = userRepository
                                 .findByPhone(order.getOfflineCustomerPhone());
@@ -193,8 +190,7 @@ public class CommunicationService {
                 if (order.getDriver() == null)
                         return;
 
-                String trackingUrl = baseUrl + "/tracking/public/"
-                                + order.getTrackingCode();
+                String trackingUrl = trackingLinks.urlFor(order.getTrackingCode());
                 String driverName = order.getDriver().getFullName();
                 String vehicleType = order.getDriver().getVehicleType() != null
                                 ? order.getDriver().getVehicleType()

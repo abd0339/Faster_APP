@@ -29,6 +29,7 @@ import com.faster.backend.exception.GlobalExceptionHandler;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.security.AuthenticatedUserResolver;
 import com.faster.backend.service.OrderService;
+import com.faster.backend.service.TrackingLinks;
 
 /**
  * Hostile JSON POSTed through REAL Jackson deserialization and REAL
@@ -43,6 +44,11 @@ import com.faster.backend.service.OrderService;
  */
 @ExtendWith(MockitoExtension.class)
 class OrderControllerAdversarialTest {
+
+    private static final TrackingLinks LINKS =
+            new TrackingLinks("test-secret-test-secret-test-secret", "https://example.test");
+    private static final String KEY =
+            LINKS.urlFor("FST-TEST").split("k=")[1];
 
     @Mock
     private OrderService orderService;
@@ -59,7 +65,7 @@ class OrderControllerAdversarialTest {
     @BeforeEach
     void setUp() {
         OrderController controller =
-                new OrderController(orderService, orderRepository, authResolver);
+                new OrderController(orderService, orderRepository, authResolver, LINKS);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 // Standalone MockMvc does NOT wire up bean validation unless
                 // told to — without this, @Valid on OrderRequest's new
@@ -333,6 +339,19 @@ class OrderControllerAdversarialTest {
 
     // ───────────────────────── Tracking location update ─────────────────────────
 
+    // Drivers and stores see the code. Only the link sent to the recipient
+    // may move the delivery.
+    @Test
+    void theTrackingCodeAloneCannotMoveTheDelivery() throws Exception {
+        for (String key : new String[] { "", ", \"key\": \"WRONGKEY22\"" }) {
+            mockMvc.perform(patch("/api/tracking/public/{code}/location", "FST-TEST")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"lat\": 33.9, \"lng\": 35.5" + key + "}"))
+                    .andExpect(status().isForbidden());
+        }
+        org.mockito.Mockito.verifyNoInteractions(orderService);
+    }
+
     @Test
     void updateTrackingLocation_rejectsMalformedJsonBody_withoutServerError() throws Exception {
         mockMvc.perform(patch("/api/tracking/public/{code}/location", "FST-TEST")
@@ -351,7 +370,7 @@ class OrderControllerAdversarialTest {
 
         mockMvc.perform(patch("/api/tracking/public/{code}/location", "FST-TEST")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
+                        .content("{\"key\": \"" + KEY + "\"}"))
                 .andExpect(status().is4xxClientError())
                 .andExpect(result ->
                         assertThat(result.getResponse().getStatus()).isLessThan(500));
@@ -380,7 +399,7 @@ class OrderControllerAdversarialTest {
 
         mockMvc.perform(patch("/api/tracking/public/{code}/location", "FST-TEST")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lat\": 1e400, \"lng\": 35.5}"))
+                        .content("{\"lat\": 1e400, \"lng\": 35.5, \"key\": \"" + KEY + "\"}"))
                 .andExpect(result ->
                         assertThat(result.getResponse().getStatus()).isLessThan(500));
     }
@@ -406,7 +425,7 @@ class OrderControllerAdversarialTest {
 
         mockMvc.perform(patch("/api/tracking/public/{code}/location", "FST-TEST")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lat\": 33.5, \"lng\": 35.5}"))
+                        .content("{\"lat\": 33.5, \"lng\": 35.5, \"key\": \"" + KEY + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.distanceFlagged").value(true))
                 .andExpect(jsonPath("$.message").value(
@@ -420,7 +439,7 @@ class OrderControllerAdversarialTest {
 
         mockMvc.perform(patch("/api/tracking/public/{code}/location", "FST-TEST")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lat\": 33.5, \"lng\": 35.5}"))
+                        .content("{\"lat\": 33.5, \"lng\": 35.5, \"key\": \"" + KEY + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.distanceFlagged").value(false))
                 .andExpect(jsonPath("$.message").value("Location confirmed"));

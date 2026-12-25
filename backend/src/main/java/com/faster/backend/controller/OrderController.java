@@ -3,12 +3,15 @@ package com.faster.backend.controller;
 import com.faster.backend.dto.OrderQuoteResponse;
 import com.faster.backend.dto.OrderRequest;
 import com.faster.backend.dto.OrderStatusRequest;
+import com.faster.backend.dto.SharedLocationRequest;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
+import com.faster.backend.exception.ForbiddenException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.security.AuthenticatedUserResolver;
 import com.faster.backend.service.OrderService;
+import com.faster.backend.service.TrackingLinks;
 import com.faster.backend.util.UtcTimestampSerializer;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +31,7 @@ public class OrderController {
         private final OrderService orderService;
         private final OrderRepository orderRepository;
         private final AuthenticatedUserResolver authResolver;
+        private final TrackingLinks trackingLinks;
 
         // ─────────────────────────────────────────────────
         // POST /api/orders/quote
@@ -466,15 +470,20 @@ public class OrderController {
         // the real distance-based delivery fee instead of
         // leaving it at the flat fallback used at order
         // creation when no coordinates were available yet.
-        // Public — no auth — matches the existing GET above.
+        // Public — no auth. Drivers know the code, so the key from
+        // the recipient's own link is needed as well.
         // ─────────────────────────────────────────────────
         @PatchMapping("/api/tracking/public/{trackingCode}/location")
         public ResponseEntity<?> updateTrackingLocation(
                         @PathVariable String trackingCode,
-                        @RequestBody Map<String, Double> body) {
+                        @RequestBody SharedLocationRequest body) {
 
+                if (!trackingLinks.isKeyFor(trackingCode, body.key())) {
+                        throw new ForbiddenException(
+                                        "Please open the link from your message to share your location");
+                }
                 Order order = orderService.updateTrackingLocation(
-                                trackingCode, body.get("lat"), body.get("lng"));
+                                trackingCode, body.lat(), body.lng());
 
                 return ResponseEntity.ok(
                                 buildLocationConfirmationResponse(order, "Location confirmed"));

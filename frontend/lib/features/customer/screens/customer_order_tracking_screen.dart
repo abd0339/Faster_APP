@@ -18,6 +18,7 @@ import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../widgets/order_feedback_sheet.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/order_status.dart';
 import 'live_tracking_screen.dart';
 
 class CustomerOrderTrackingScreen extends StatefulWidget {
@@ -539,8 +540,7 @@ class _CustomerOrderTrackingScreenState
                             _order!['offlineCustomerPhone'] != null &&
                             _order!['deliveryLat'] == null &&
                             !_locationShared &&
-                            !isCancelled &&
-                            !isDelivered) ...[
+                            canChangePlace(_currentStatus)) ...[
                           if (_locationFlagged) ...[
                             GlassCard(
                               padding: const EdgeInsets.all(14),

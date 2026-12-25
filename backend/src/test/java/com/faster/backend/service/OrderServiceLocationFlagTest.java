@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -276,6 +277,25 @@ class OrderServiceLocationFlagTest {
         assertThrows(BusinessException.class, () -> orderService.updateTrackingLocation(
                 TRACKING_CODE, NEAR_LAT, NEAR_LNG));
 
+        verify(orderRepository, never()).save(any());
+    }
+
+    // The driver is already on the road: a new place would also be a new price.
+    @Test
+    void thePlaceCannotChangeOnceTheDriverHasTheGoods() {
+        for (Order.OrderStatus status : new Order.OrderStatus[] {
+                Order.OrderStatus.PICKED_UP, Order.OrderStatus.DISPUTED }) {
+            Order order = existingOrder();
+            order.setStatus(status);
+            lenient().when(orderRepository.findByTrackingCode(TRACKING_CODE))
+                    .thenReturn(Optional.of(order));
+            lenient().when(orderRepository.findById(99L)).thenReturn(Optional.of(order));
+
+            assertThrows(BusinessException.class, () -> orderService
+                    .updateTrackingLocation(TRACKING_CODE, NEAR_LAT, NEAR_LNG));
+            assertThrows(BusinessException.class, () -> orderService
+                    .confirmRecipientLocation(99L, RECIPIENT_PHONE, NEAR_LAT, NEAR_LNG));
+        }
         verify(orderRepository, never()).save(any());
     }
 

@@ -13,6 +13,7 @@ import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/order_status.dart';
 
 /// PublicTrackingScreen
 /// ────────────────────────────────────────────────────
@@ -36,7 +37,11 @@ import '../../../core/utils/money.dart';
 class PublicTrackingScreen extends StatefulWidget {
   final String trackingCode;
 
-  const PublicTrackingScreen({super.key, required this.trackingCode});
+  /// From the recipient's own link. Without it the page only shows the order.
+  final String? linkKey;
+
+  const PublicTrackingScreen(
+      {super.key, required this.trackingCode, this.linkKey});
 
   @override
   State<PublicTrackingScreen> createState() => _PublicTrackingScreenState();
@@ -128,6 +133,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
         data: {
           'lat': position.latitude,
           'lng': position.longitude,
+          'key': widget.linkKey,
         },
       );
 
@@ -337,8 +343,10 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
           // not look like success — show a distinct notice and keep
           // the retry button, instead of silently matching the
           // success card below (which hides the button entirely).
-          if (!hasDeliveryLocation && !_locationShared &&
-              !isCancelled && status != 'DELIVERED') ...[
+          if (!hasDeliveryLocation &&
+              !_locationShared &&
+              widget.linkKey != null &&
+              canChangePlace(status)) ...[
             if (_locationFlagged) ...[
               GlassCard(
                 padding: const EdgeInsets.all(14),

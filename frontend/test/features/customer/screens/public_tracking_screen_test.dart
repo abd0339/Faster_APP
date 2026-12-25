@@ -84,9 +84,9 @@ class _TrackingRouting {
   }
 }
 
-Widget _buildApp({MediaQueryData? mediaQueryData}) {
-  const app = MaterialApp(
-    home: PublicTrackingScreen(trackingCode: _trackingCode),
+Widget _buildApp({MediaQueryData? mediaQueryData, String? linkKey = 'KEY'}) {
+  final app = MaterialApp(
+    home: PublicTrackingScreen(trackingCode: _trackingCode, linkKey: linkKey),
   );
   if (mediaQueryData == null) return app;
   return MediaQuery(data: mediaQueryData, child: app);
@@ -122,8 +122,8 @@ void main() {
       'deliveryLat': null,
       'driverName': null,
     });
-    routing.dataResponder = (_) async =>
-        FakeHttpClientRequest(FakeHttpClientResponse(orderJson));
+    routing.dataResponder =
+        (_) async => FakeHttpClientRequest(FakeHttpClientResponse(orderJson));
 
     await tester.pumpWidget(_buildApp());
     await tester.pump();
@@ -147,6 +147,36 @@ void main() {
     // Dispose the screen (cancels its 8s poll Timer) before the test
     // ends, so no real Timer is left pending.
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('only the link from the message offers to share a location',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    for (final (key, status, offered) in [
+      ('KEY', 'PENDING', true),
+      (null, 'PENDING', false),
+      ('KEY', 'PICKED_UP', false),
+    ]) {
+      routing.dataResponder =
+          (_) async => FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode({
+                'status': status,
+                'trackingCode': _trackingCode,
+                'grandTotal': 10.0,
+                'deliveryFee': 2.0,
+              })));
+      await tester.pumpWidget(_buildApp(
+          linkKey: key,
+          mediaQueryData: const MediaQueryData(disableAnimations: true)));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Share My Location'),
+          offered ? findsOneWidget : findsNothing,
+          reason: '$key $status');
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
   });
 
   testWidgets(

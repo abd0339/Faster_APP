@@ -38,6 +38,7 @@ import com.faster.backend.service.LedgerService;
 import com.faster.backend.service.LocationService;
 import com.faster.backend.service.MenuCacheService;
 import com.faster.backend.service.OrderService;
+import com.faster.backend.service.TrackingLinks;
 import com.faster.backend.service.PricingService;
 import com.faster.backend.service.PushNotificationService;
 
@@ -76,6 +77,10 @@ class OrderControllerRealServiceAdversarialTest {
     private MockMvc mockMvc;
 
     private static final String TRACKING_CODE = "FST-REAL-TEST";
+    private static final TrackingLinks LINKS =
+            new TrackingLinks("test-secret-test-secret-test-secret", "https://example.test");
+    private static final String KEY =
+            LINKS.urlFor(TRACKING_CODE).split("k=")[1];
     private static final String RECIPIENT_PHONE = "+96170000000";
     private static final double VALID_LAT = 33.5;
     private static final double VALID_LNG = 36.3;
@@ -105,7 +110,7 @@ class OrderControllerRealServiceAdversarialTest {
                 new com.faster.backend.config.DispatchProperties());
 
         OrderController controller =
-                new OrderController(orderService, orderRepository, authResolver);
+                new OrderController(orderService, orderRepository, authResolver, LINKS);
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -146,7 +151,7 @@ class OrderControllerRealServiceAdversarialTest {
         // the order must never even be fetched.
         var result = mockMvc.perform(patch("/api/tracking/public/{code}/location", TRACKING_CODE)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lat\": 1e400, \"lng\": 35.5}"))
+                        .content("{\"lat\": 1e400, \"lng\": 35.5, \"key\": \"" + KEY + "\"}"))
                 .andReturn();
 
         int status = result.getResponse().getStatus();
@@ -163,7 +168,7 @@ class OrderControllerRealServiceAdversarialTest {
         // merely mis-flagging it — must be rejected outright.
         var result = mockMvc.perform(patch("/api/tracking/public/{code}/location", TRACKING_CODE)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lat\": 393.8938, \"lng\": 35.5}"))
+                        .content("{\"lat\": 393.8938, \"lng\": 35.5, \"key\": \"" + KEY + "\"}"))
                 .andReturn();
 
         int status = result.getResponse().getStatus();
@@ -187,7 +192,7 @@ class OrderControllerRealServiceAdversarialTest {
 
         var result = mockMvc.perform(patch("/api/tracking/public/{code}/location", TRACKING_CODE)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"lat\": 33.51, \"lng\": 36.31}"))
+                        .content("{\"lat\": 33.51, \"lng\": 36.31, \"key\": \"" + KEY + "\"}"))
                 .andReturn();
 
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
