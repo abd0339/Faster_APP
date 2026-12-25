@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.util.Map;
@@ -41,6 +43,9 @@ class CommunicationServiceTest {
     @Mock
     private PushNotificationService pushNotificationService;
 
+    @Mock
+    private MessageLimitService messageLimits;
+
     private final TrackingLinks links =
             new TrackingLinks("test-secret-test-secret-test-secret", "https://example.test");
     private CommunicationService service;
@@ -48,7 +53,8 @@ class CommunicationServiceTest {
     @BeforeEach
     void setUp() {
         service = new CommunicationService(messageLogRepository, restTemplate,
-                userRepository, pushNotificationService, links);
+                userRepository, pushNotificationService, links, messageLimits);
+        lenient().when(messageLimits.allowOrderMessage()).thenReturn(true);
         ReflectionTestUtils.setField(service, "twilioAccountSid", "test");
         ReflectionTestUtils.setField(service, "twilioAuthToken", "test");
         lenient().when(messageLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -78,5 +84,21 @@ class CommunicationServiceTest {
     void theRecipientGetsTheLinkWithTheKey() {
         service.sendO2OTrackingLink(parcel());
         assertThat(sentText()).contains(links.urlFor("FST-AAAABBBB22"));
+    }
+
+    @Test
+    void nothingIsSentOnceTheDailyLimitIsReached() {
+        when(messageLimits.allowOrderMessage()).thenReturn(false);
+        service.sendO2OTrackingLink(parcel());
+        verifyNoInteractions(restTemplate);
+    }
+
+    @Test
+    void codesAreCountedOnTheirOwn() {
+        service.sendOtpMessage("+96170000000", "123456");
+        verifyNoInteractions(restTemplate);
+        when(messageLimits.allowCode()).thenReturn(true);
+        service.sendOtpMessage("+96170000000", "123456");
+        assertThat(sentText()).contains("123456");
     }
 }

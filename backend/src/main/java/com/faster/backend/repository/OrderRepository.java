@@ -50,6 +50,10 @@ public interface OrderRepository
            "AND o.status NOT IN ('DELIVERED', 'CANCELLED')")
     boolean existsUnfinishedForUser(@Param("userId") Long userId);
 
+    @Query("SELECT COUNT(o) FROM Order o WHERE o.customer.id = :customerId " +
+           "AND o.status NOT IN ('DELIVERED', 'CANCELLED', 'DISPUTED')")
+    long countOpenByCustomer(@Param("customerId") Long customerId);
+
     // ─── Forget a deleted user's number ───────────────
     // Kept on unfinished orders: that delivery still needs it.
     @Modifying

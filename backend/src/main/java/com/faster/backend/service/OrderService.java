@@ -37,6 +37,8 @@ import java.util.stream.Collectors;
 @Slf4j
 public class OrderService {
 
+        private static final int MAX_OPEN_ORDERS = 5;
+
         private final OrderRepository orderRepository;
         private final UserRepository userRepository;
         private final LocationService locationService;
@@ -47,6 +49,7 @@ public class OrderService {
         private final PushNotificationService pushNotificationService;
         private final DispatchService dispatchService;
         private final com.faster.backend.config.DispatchProperties dispatchProperties;
+        private final MessageLimitService messageLimits;
 
         // This exact call was copy-pasted at all 4 order-creation call
         // sites plus both delivery-fee-recalculation call sites (6
@@ -222,6 +225,18 @@ public class OrderService {
                                 .build();
         }
 
+        // Every order rings the phones of nearby drivers, and one for somebody
+        // else also costs us an SMS.
+        private void limitOrders(User customer, String recipientPhone) {
+                if (orderRepository.countOpenByCustomer(customer.getId()) >= MAX_OPEN_ORDERS) {
+                        throw new BusinessException("You already have " + MAX_OPEN_ORDERS
+                                        + " open orders. Please wait until one is finished, or cancel it.");
+                }
+                if (recipientPhone != null && !recipientPhone.isBlank()) {
+                        messageLimits.checkSender(customer);
+                }
+        }
+
         // ─────────────────────────────────────────────────
         // CREATE STANDARD ORDER (LOGISTICS)
         // ─────────────────────────────────────────────────
@@ -288,6 +303,7 @@ public class OrderService {
                                 .customerNotes(customerNotes)
                                 .build();
 
+                limitOrders(customer, null);
                 Order saved = orderRepository.save(order);
 
                 pricingService.claimOffer(price.offer());
@@ -362,6 +378,7 @@ public class OrderService {
                                 .customerNotes(customerNotes)
                                 .build();
 
+                limitOrders(customer, recipientPhone);
                 Order saved = orderRepository.save(order);
 
                 // No-ops when recipientPhone is null/blank (the common
@@ -632,6 +649,7 @@ public class OrderService {
                                 .customerNotes(customerNotes)
                                 .build();
 
+                limitOrders(customer, recipientPhone);
                 Order saved = orderRepository.save(order);
 
                 // Tell the recipient their parcel is coming (push if
@@ -758,6 +776,7 @@ public class OrderService {
                                 .priceFlagReason(priceFlagReason)
                                 .build();
 
+                messageLimits.checkSender(merchant);
                 Order saved = orderRepository.save(order);
 
                 // No stock decrement here anymore — O2O is a manual

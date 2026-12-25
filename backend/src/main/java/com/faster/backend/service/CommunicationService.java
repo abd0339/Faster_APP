@@ -69,6 +69,7 @@ public class CommunicationService {
         private final UserRepository userRepository;
         private final PushNotificationService pushNotificationService;
         private final TrackingLinks trackingLinks;
+        private final MessageLimitService messageLimits;
 
         public enum Channel {
                 WHATSAPP, SMS
@@ -297,6 +298,12 @@ public class CommunicationService {
                                 .trackingCode(trackingCode)
                                 .build();
 
+                if (!allowed(type)) {
+                        msgLog.setStatus(MessageLog.DeliveryStatus.FAILED);
+                        msgLog.setErrorMessage("Not sent: daily limit reached");
+                        messageLogRepository.save(msgLog);
+                        return;
+                }
                 msgLog = messageLogRepository.save(msgLog);
 
                 try {
@@ -319,6 +326,16 @@ public class CommunicationService {
                         log.error("❌ Message failed via twilio/{} to {} | type={} | error={}",
                                         channel, toPhone, type, e.getMessage());
                 }
+        }
+
+        // What an admin sends on purpose is not limited.
+        private boolean allowed(MessageLog.MessageType type) {
+                return switch (type) {
+                        case OTP_VERIFICATION -> messageLimits.allowCode();
+                        case O2O_TRACKING_LINK, O2O_DRIVER_ASSIGNED ->
+                                messageLimits.allowOrderMessage();
+                        default -> true;
+                };
         }
 
         // ─────────────────────────────────────────────────

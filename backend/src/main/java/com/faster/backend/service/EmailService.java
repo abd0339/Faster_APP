@@ -96,6 +96,12 @@ public class EmailService {
                 "If you did not delete your account, contact support@faster-app.org.");
     }
 
+    @Async("emailExecutor")
+    public void sendAdminAlert(String to, String subject, String text) {
+        deliver(to, subject, "Hello", List.of(text), null, null,
+                "You get this email because you are an administrator of Faster.");
+    }
+
     // A paragraph starting with this is shown as a large code.
     private static final String CODE_MARK = "[[code]]";
 

@@ -63,7 +63,8 @@ class OrderServiceUpdateStatusTest {
         orderService = new OrderService(
                 orderRepository, userRepository, locationService,
                 messagingTemplate, ledgerService, communicationService,
-                pricingService, pushNotificationService, dispatchService, new com.faster.backend.config.DispatchProperties());
+                pricingService, pushNotificationService, dispatchService, new com.faster.backend.config.DispatchProperties(),
+                org.mockito.Mockito.mock(com.faster.backend.service.MessageLimitService.class));
     }
 
     private Order order(OrderStatus status) {
