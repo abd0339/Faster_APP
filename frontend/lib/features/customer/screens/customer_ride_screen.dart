@@ -84,6 +84,8 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   // quote is loading or has failed, so an outdated price is never shown.
   Map<String, double> _fares = {};
   bool _isQuoting = false;
+  // Why the server gives no fare for this trip, e.g. it is too long.
+  String? _fareProblem;
   // Lets a slow response for a previous trip be ignored.
   int _quoteRequestId = 0;
 
@@ -102,6 +104,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       _isQuoting = true;
     });
     var fares = <String, double>{};
+    String? problem;
     try {
       final res = await ApiService.instance.post(ApiConstants.quoteRide, data: {
         'pickupLat': _pickupLat,
@@ -111,12 +114,16 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       });
       fares = (res.data['fares'] as Map).map((vehicle, fare) =>
           MapEntry(vehicle as String, (fare as num).toDouble()));
-    } catch (_) {
+    } catch (e) {
       // Left empty: requesting a ride asks for the quote again.
+      if (e is dio.DioException && e.response?.statusCode == 422) {
+        problem = ApiService.getErrorMessage(e);
+      }
     }
     if (!mounted || requestId != _quoteRequestId) return;
     setState(() {
       _fares = fares;
+      _fareProblem = problem;
       _isQuoting = false;
     });
   }
@@ -371,7 +378,8 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     }
     if (_fare == null) {
       if (!_isQuoting) _fetchFares();
-      _showErr('Calculating your fare. Please try again in a moment.');
+      _showErr(_fareProblem ??
+          'Calculating your fare. Please try again in a moment.');
       return;
     }
     if (!mounted) return;
@@ -698,6 +706,12 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                   prefixIcon: Icons.note_outlined),
               const SizedBox(height: AppSpacing.xl),
 
+              if (_fareProblem case final problem?) ...[
+                Text(problem,
+                    style: AppTextStyles.bodyMedium
+                        .copyWith(color: AppColors.error)),
+                const SizedBox(height: AppSpacing.md),
+              ],
               AppButton(
                 label:
                     'Request ${(_vehicles.firstWhere((v) => v['value'] == _selectedVehicle)['label'] as String)} — ${_fareText(_selectedVehicle)}',

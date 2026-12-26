@@ -71,6 +71,9 @@ public class PricingService {
     // setScale, not before a compareTo-based bounds check.
     private static final int MAX_ABS_SCALE = 100;
 
+    // The same as the most a parcel can be worth; the database holds more.
+    private static final BigDecimal MAX_CART_TOTAL = new BigDecimal("50000");
+
     public void rejectIfScaleIsDangerous(BigDecimal value) {
         if (value != null && Math.abs(value.scale()) > MAX_ABS_SCALE) {
             throw new BusinessException(
@@ -164,6 +167,10 @@ public class PricingService {
     // not by this service — this method only answers the yes/no question.
     @Value("${delivery.max-distance-km:6.0}")
     private double maxDeliveryDistanceKm;
+
+    // Rides go further than deliveries, but not across the country.
+    @Value("${ride.max-distance-km:50.0}")
+    private double maxRideDistanceKm;
 
     // ─── Ride fee (MOBILITY) — distance-based ────────
     @Value("${pricing.ride.base-fee:1.50}")
@@ -299,6 +306,10 @@ public class PricingService {
 
         List<PricedLine> priced = priceLines(merchantId, lines);
         BigDecimal subtotal = sum(priced);
+        if (subtotal.compareTo(MAX_CART_TOTAL) > 0) {
+            throw new BusinessException("One order can be at most $"
+                    + MAX_CART_TOTAL.toPlainString() + ". Please make it smaller.");
+        }
 
         CartPrice best = new CartPrice(
                 subtotal, BigDecimal.ZERO, deliveryFee, BigDecimal.ZERO, null);
@@ -566,6 +577,11 @@ public class PricingService {
             RideVehicle vehicle,
             Double pickupLat, Double pickupLng,
             Double deliveryLat, Double deliveryLng) {
+        if (pickupLat != null && pickupLng != null && deliveryLat != null && deliveryLng != null
+                && haversineKm(pickupLat, pickupLng, deliveryLat, deliveryLng) > maxRideDistanceKm) {
+            throw new BusinessException("The longest ride is " + Math.round(maxRideDistanceKm)
+                    + " km. Please choose a closer destination.");
+        }
         return calculateDistanceFee(
                 pickupLat, pickupLng, deliveryLat, deliveryLng,
                 rideBaseFee, rideRatePerKm, rideMinFeeFor(vehicle));

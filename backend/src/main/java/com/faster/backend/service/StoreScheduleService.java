@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -78,6 +79,9 @@ public class StoreScheduleService {
     // One transaction: if one day is refused, none of them changes.
     @Transactional
     public void setWeek(Long merchantId, List<StoreScheduleRequest> days) {
+        if (days.size() > 7 || days.stream().anyMatch(Objects::isNull)) {
+            throw new BusinessException("Send each day of the week once");
+        }
         for (StoreScheduleRequest day : days) {
             if (day.getDayOfWeek() == null) continue;
             setSchedule(merchantId, day.getDayOfWeek(), day.getOpenTime(),

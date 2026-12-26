@@ -137,4 +137,17 @@ class PricingServiceOfferTest {
         assertThrows(BusinessException.class,
                 () -> pricing.claimOffer(offer(OfferType.PERCENTAGE, "20").build()));
     }
+
+    // More than the database can store ended in an error 500.
+    @Test
+    void aCartHasAHighestTotal() {
+        Item machine = item(3L, "25000.00", food);
+        when(itemRepository.findByIdAndMerchantId(3L, 7L)).thenReturn(Optional.of(machine));
+
+        assertEquals(new BigDecimal("50000.00"),
+                pricing.priceCart(7L, List.of(line(machine, 2)), FEE).itemsTotal());
+        BusinessException refused = assertThrows(BusinessException.class,
+                () -> pricing.priceCart(7L, List.of(line(machine, 2), line(cola, 1)), FEE));
+        assertEquals("One order can be at most $50000. Please make it smaller.", refused.getMessage());
+    }
 }

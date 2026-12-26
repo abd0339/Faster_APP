@@ -50,6 +50,7 @@ public class OfferService {
                              Offer.Scope scope) {
 
         requireChoice(scope, categoryIds, itemIds);
+        requireLimits(startDate, endDate, usageLimit);
 
         validateDiscount(offerType, discountPercent);
 
@@ -91,6 +92,16 @@ public class OfferService {
         }
         if (scope == Offer.Scope.ITEMS && (itemIds == null || itemIds.isEmpty())) {
             throw new BusinessException("Choose at least one item for this offer");
+        }
+    }
+
+    // Such an offer is saved but never works, and the store does not know why.
+    private void requireLimits(LocalDateTime start, LocalDateTime end, Integer usageLimit) {
+        if (start != null && end != null && !end.isAfter(start)) {
+            throw new BusinessException("The offer must end after it starts");
+        }
+        if (usageLimit != null && usageLimit < 1) {
+            throw new BusinessException("The usage limit must be at least 1");
         }
     }
 
@@ -157,6 +168,7 @@ public class OfferService {
                              Offer.Scope scope) {
 
         requireChoice(scope, categoryIds, itemIds);
+        requireLimits(startDate, endDate, usageLimit);
 
         Offer offer = offerRepository
                 .findByIdAndMerchantId(offerId, merchantId)

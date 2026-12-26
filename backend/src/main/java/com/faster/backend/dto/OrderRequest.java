@@ -1,11 +1,12 @@
 package com.faster.backend.dto;
 
-import jakarta.validation.constraints.Size;
-
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.RideVehicle;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -40,7 +41,8 @@ public class OrderRequest {
     // ─── Cart lines — required for standard LOGISTICS ─
     // (customer's own self-checkout cart). NOT used for
     // O2O (see totalPrice below) or MOBILITY.
-    private List<OrderItemLineRequest> items;
+    @Size(max = 50, message = "at most 50 different items in one order")
+    private List<@NotNull(message = "empty order line") @Valid OrderItemLineRequest> items;
 
     // ─── Manual price — O2O ONLY ──────────────────────
     // The merchant's own entered price for a phone order.

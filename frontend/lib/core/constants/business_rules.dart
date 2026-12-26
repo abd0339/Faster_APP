@@ -19,3 +19,7 @@
 /// still be rejected by the API; this constant only controls how
 /// early the user finds out.
 const double kMaxDeliveryDistanceKm = 6.0;
+
+/// The most pieces of one item in an order. The server refuses more
+/// (`OrderItemLineRequest`).
+const int kMaxPiecesPerItem = 100;

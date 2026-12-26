@@ -24,7 +24,8 @@ void main() {
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) {
       final legs = road;
       if (legs != null && url.path == ApiConstants.orderRoute(7)) {
-        return Future.value(FakeHttpClientRequest(FakeHttpClientResponse(legs)));
+        return Future.value(
+            FakeHttpClientRequest(FakeHttpClientResponse(legs)));
       }
       return Future.error(const SocketException('Connection refused'));
     }));
@@ -137,8 +138,7 @@ void main() {
     expect(refreshes, 2);
   });
 
-  testWidgets('works without a store or an address on the map',
-      (tester) async {
+  testWidgets('works without a store or an address on the map', (tester) async {
     await open(tester, store: null, home: null);
     expect(tester.takeException(), isNull);
     position.value = DriverPosition(_store, DateTime.now());

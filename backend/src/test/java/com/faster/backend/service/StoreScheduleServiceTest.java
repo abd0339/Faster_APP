@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -25,6 +26,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import com.faster.backend.dto.StoreScheduleRequest;
 import com.faster.backend.entity.StoreSchedule;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
@@ -132,5 +134,14 @@ class StoreScheduleServiceTest {
     void aStoreThatIsAlwaysClosedSaysOnlyThat() {
         assertEquals("This store is closed.",
                 told(List.of(hours(StoreSchedule.DayOfWeek.MONDAY, null, null)), "2026-12-21T12:00"));
+    }
+
+    @Test
+    void aWeekHasSevenDays() {
+        assertThrows(BusinessException.class,
+                () -> service.setWeek(1L, Collections.nCopies(8, new StoreScheduleRequest())));
+        assertThrows(BusinessException.class,
+                () -> service.setWeek(1L, Collections.singletonList(null)));
+        verify(scheduleRepository, never()).save(any());
     }
 }

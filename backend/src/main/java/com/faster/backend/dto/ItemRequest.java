@@ -18,6 +18,7 @@ public class ItemRequest {
     @NotNull(message = "Price is required")
     @DecimalMin(value = "0.01",
                 message = "Price must be greater than 0")
+    @DecimalMax(value = "50000", message = "Price is too high")
     private BigDecimal price;
 
     @NotNull(message = "Category ID is required")

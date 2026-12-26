@@ -1,3 +1,4 @@
+import '../../../core/constants/business_rules.dart';
 import '../models/cart_item.dart';
 
 class CartService {
@@ -30,8 +31,7 @@ class CartService {
     final existing = _items.indexWhere((i) => i.itemId == item.itemId);
 
     if (existing >= 0) {
-      _items[existing] =
-          _items[existing].copyWith(quantity: _items[existing].quantity + 1);
+      updateQuantity(item.itemId, _items[existing].quantity + 1);
     } else {
       _items.add(item);
     }
@@ -51,7 +51,7 @@ class CartService {
       return;
     }
     final idx = _items.indexWhere((i) => i.itemId == itemId);
-    if (idx >= 0) {
+    if (idx >= 0 && quantity <= kMaxPiecesPerItem) {
       _items[idx] = _items[idx].copyWith(quantity: quantity);
     }
   }

@@ -146,4 +146,20 @@ void main() {
     await tester.pump(AppToast.displayDuration);
     await settle(tester);
   });
+
+  // The screen said "Calculating your fare" again and again.
+  testWidgets('says why the server gives no fare', (tester) async {
+    const reason = 'The longest ride is 50 km. Please choose a closer '
+        'destination.';
+    quote = () async => FakeHttpClientRequest(FakeHttpClientResponse(
+        jsonEncode({'message': reason}),
+        statusCode: 422));
+    await open(tester);
+    expect(find.text(reason), findsOneWidget);
+
+    quote = () async => _fares(2.5, 5, 3);
+    await tester.tap(find.text('Home'));
+    await settle(tester);
+    expect(find.text(reason), findsNothing);
+  });
 }

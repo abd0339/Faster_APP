@@ -343,6 +343,7 @@ class PricingServiceDistanceTest {
         ReflectionTestUtils.setField(pricingService, "rideMinFeeMoto", new BigDecimal("2.50"));
         ReflectionTestUtils.setField(pricingService, "rideMinFeeCar", new BigDecimal("5.00"));
         ReflectionTestUtils.setField(pricingService, "rideMinFeeToktok", new BigDecimal("3.00"));
+        ReflectionTestUtils.setField(pricingService, "maxRideDistanceKm", 50.0);
     }
 
     @Test
@@ -365,5 +366,18 @@ class PricingServiceDistanceTest {
         // 0.1349 degrees of latitude is 15.0 km: 1.50 + 15 * 0.60
         assertEquals(new BigDecimal("10.50"), pricingService.calculateRideFee(
                 RideVehicle.MOTO, 33.8938, 35.5018, 34.0287, 35.5018));
+    }
+
+    // Tripoli to Tyre was accepted as one ride.
+    @Test
+    void calculateRideFee_refusesAVeryLongTrip() {
+        setRideRates();
+        // 0.44 and 0.46 degrees of latitude are 48.9 and 51.1 km.
+        assertEquals(new BigDecimal("30.86"), pricingService.calculateRideFee(
+                RideVehicle.CAR, 33.80, 35.5, 34.24, 35.5));
+        BusinessException refused = assertThrows(BusinessException.class,
+                () -> pricingService.calculateRideFee(RideVehicle.CAR, 33.80, 35.5, 34.26, 35.5));
+        assertEquals("The longest ride is 50 km. Please choose a closer destination.",
+                refused.getMessage());
     }
 }

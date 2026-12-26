@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -99,5 +100,44 @@ class OfferServiceTest {
 
         assertThat(create(Offer.Scope.ITEMS, List.of(), List.of(3L)).getAppliedToItems())
                 .containsExactly(cake);
+    }
+
+    private Offer create(LocalDateTime start, LocalDateTime end, Integer usageLimit) {
+        return service.createOffer(STORE, "Cake week", null, new BigDecimal("50"),
+                Offer.OfferType.PERCENTAGE, start, end, usageLimit, null, null, Offer.Scope.STORE);
+    }
+
+    @Test
+    void anOfferEndsAfterItStarts() {
+        LocalDateTime monday = LocalDateTime.of(2027, 1, 4, 0, 0);
+        assertThat(create(monday, monday.plusDays(1), null).getEndDate()).isNotNull();
+        assertThat(create(null, monday, null).getEndDate()).isNotNull();
+        for (LocalDateTime end : List.of(monday, monday.minusDays(1))) {
+            assertThatThrownBy(() -> create(monday, end, null))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("The offer must end after it starts");
+        }
+    }
+
+    @Test
+    void anOfferCanBeUsedAtLeastOnce() {
+        assertThat(create(null, null, 1).getUsageLimit()).isEqualTo(1);
+        for (Integer limit : List.of(0, -5)) {
+            assertThatThrownBy(() -> create(null, null, limit))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("The usage limit must be at least 1");
+        }
+    }
+
+    @Test
+    void anEditKeepsTheSameLimits() {
+        LocalDateTime monday = LocalDateTime.of(2027, 1, 4, 0, 0);
+
+        assertThatThrownBy(() -> service.updateOffer(STORE, 9L, null, null, null, null,
+                monday, monday.minusDays(1), null, null, null, null))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.updateOffer(STORE, 9L, null, null, null, null,
+                null, null, 0, null, null, null))
+                .isInstanceOf(BusinessException.class);
     }
 }
