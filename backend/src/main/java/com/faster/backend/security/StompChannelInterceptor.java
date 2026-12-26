@@ -121,7 +121,7 @@ public class StompChannelInterceptor implements ChannelInterceptor {
                 attributes.put(TOKEN, token);
                 attributes.put(CHECKED_AT, System.currentTimeMillis());
             }
-            liveSessions.bind(accessor.getSessionId(), auth.getName());
+            liveSessions.bind(accessor.getSessionId(), auth.getName(), token);
         } catch (JwtAuthenticationSupport.AuthRejected e) {
             throw new IllegalArgumentException(e.getMessage());
         }

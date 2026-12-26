@@ -3,6 +3,7 @@ package com.faster.backend.controller;
 import com.faster.backend.dto.AuthResponse;
 import com.faster.backend.dto.LoginRequest;
 import com.faster.backend.dto.RegisterRequest;
+import com.faster.backend.security.LiveSessions;
 import com.faster.backend.service.AuthService;
 import com.faster.backend.service.TokenBlacklistService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +23,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final TokenBlacklistService tokenBlacklistService;
+    private final LiveSessions liveSessions;
 
     // ─── POST /api/auth/register ──────────────────────
     // Returns requiresOtp=true, no token
@@ -124,7 +126,9 @@ public class AuthController {
     public ResponseEntity<?> logout(HttpServletRequest request) {
         String authHeader = request.getHeader("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            tokenBlacklistService.blacklist(authHeader.substring(7));
+            String token = authHeader.substring(7);
+            tokenBlacklistService.blacklist(token);
+            liveSessions.closeToken(token);
         }
         return ResponseEntity.ok(
                 java.util.Map.of("message", "Signed out successfully"));

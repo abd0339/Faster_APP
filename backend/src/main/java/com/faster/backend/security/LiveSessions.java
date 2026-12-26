@@ -13,8 +13,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The open live (WebSocket) connections and whose they are, so they can be
- * ended when a password is changed or an account is closed. Without this a
- * connection opened before kept receiving that user's order updates.
+ * ended on sign-out, when a password is changed, or when an account is blocked
+ * or closed. Without this a connection opened before kept receiving that
+ * user's order updates.
  */
 @Slf4j
 @Component
@@ -22,6 +23,7 @@ public class LiveSessions {
 
     private final Map<String, WebSocketSession> sockets = new ConcurrentHashMap<>();
     private final Map<String, String> owners = new ConcurrentHashMap<>();
+    private final Map<String, String> tokens = new ConcurrentHashMap<>();
 
     /** Wraps the WebSocket handler to see connections open and close. */
     public WebSocketHandler decorate(WebSocketHandler handler) {
@@ -37,15 +39,17 @@ public class LiveSessions {
                     throws Exception {
                 sockets.remove(session.getId());
                 owners.remove(session.getId());
+                tokens.remove(session.getId());
                 super.afterConnectionClosed(session, status);
             }
         };
     }
 
     /** Called once the connection has signed in. */
-    public void bind(String sessionId, String email) {
+    public void bind(String sessionId, String email, String token) {
         if (sessionId != null && email != null) {
             owners.put(sessionId, email.toLowerCase());
+            tokens.put(sessionId, token);
         }
     }
 
@@ -53,9 +57,17 @@ public class LiveSessions {
         if (email == null) {
             return;
         }
-        String owner = email.toLowerCase();
-        owners.forEach((sessionId, who) -> {
-            if (who.equals(owner)) {
+        closeWhere(owners, email.toLowerCase());
+    }
+
+    /** Only the connections of this sign-in: other phones stay connected. */
+    public void closeToken(String token) {
+        closeWhere(tokens, token);
+    }
+
+    private void closeWhere(Map<String, String> values, String wanted) {
+        values.forEach((sessionId, value) -> {
+            if (value.equals(wanted)) {
                 close(sessionId);
             }
         });

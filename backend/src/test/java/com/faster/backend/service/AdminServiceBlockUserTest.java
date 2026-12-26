@@ -55,6 +55,9 @@ class AdminServiceBlockUserTest {
     @Mock
     private FileStorageService fileStorageService;
 
+    @Mock
+    private com.faster.backend.security.LiveSessions liveSessions;
+
     private AdminService adminService;
 
     private static final long DRIVER_ID = 7L;
@@ -65,7 +68,7 @@ class AdminServiceBlockUserTest {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
                 orderService, messagingTemplate, driverService,
-                fileStorageService);
+                fileStorageService, liveSessions);
     }
 
     @Test
@@ -100,5 +103,18 @@ class AdminServiceBlockUserTest {
         adminService.deactivateUser(DRIVER_ID);
 
         verify(driverService, times(3)).removeFromDispatch(driver);
+    }
+
+    // A blocked store went on receiving its orders on the open connection.
+    @Test
+    void blockingAnyoneEndsTheirOpenConnections() {
+        User store = User.builder().id(MERCHANT_ID).email("shop@example.test")
+                .role(User.Role.MERCHANT).build();
+        when(userRepository.findById(MERCHANT_ID)).thenReturn(Optional.of(store));
+
+        adminService.blockUser(MERCHANT_ID);
+        adminService.deactivateUser(MERCHANT_ID);
+
+        verify(liveSessions, times(2)).closeAll("shop@example.test");
     }
 }

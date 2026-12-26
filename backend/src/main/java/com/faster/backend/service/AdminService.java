@@ -11,6 +11,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.security.LiveSessions;
 import com.faster.backend.util.AfterCommit;
 import com.faster.backend.util.BusinessDay;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,7 @@ public class AdminService {
     private final SimpMessagingTemplate messagingTemplate;
     private final DriverService driverService;
     private final FileStorageService fileStorageService;
+    private final LiveSessions liveSessions;
 
     // ─────────────────────────────────────────────────
     // PLATFORM STATS — Full dashboard overview
@@ -179,8 +181,15 @@ public class AdminService {
         // connected got no proactive signal; the block was only
         // discovered the next time they tried to accept an order.
         stopDriver(user, "Account paused. Pay your balance to continue.");
+        disconnect(user);
 
         return AdminUserResponse.from(user);
+    }
+
+    // An open app would otherwise go on receiving this user's orders.
+    private void disconnect(User user) {
+        String email = user.getEmail();
+        AfterCommit.run(() -> liveSessions.closeAll(email));
     }
 
     // Takes a driver who may no longer work out of dispatch and tells an
@@ -223,6 +232,7 @@ public class AdminService {
         user.setIsActive(false);
         userRepository.save(user);
         stopDriver(user, "Your account has been deactivated. Contact support.");
+        disconnect(user);
         return AdminUserResponse.from(user);
     }
 
@@ -253,6 +263,7 @@ public class AdminService {
                             + "catalog items, or ledger history. Use Block or "
                             + "Deactivate instead to preserve that history.");
         }
+        disconnect(user);
         // The picture is public and the documents are private papers: neither
         // may stay on the disk once the account is gone.
         AfterCommit.run(() -> {

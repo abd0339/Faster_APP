@@ -20,7 +20,7 @@ class LiveSessionsTest {
         WebSocketSession socket = mock(WebSocketSession.class);
         when(socket.getId()).thenReturn(id);
         handler.afterConnectionEstablished(socket);
-        sessions.bind(id, email);
+        sessions.bind(id, email, "token-" + id);
         return socket;
     }
 
@@ -45,5 +45,16 @@ class LiveSessionsTest {
         sessions.closeAll("rana@example.test");
 
         verify(phone, never()).close(any(CloseStatus.class));
+    }
+
+    @Test
+    void signingOutOnOnePhoneLeavesTheOtherConnected() throws Exception {
+        WebSocketSession phone = open("a", "rana@example.test");
+        WebSocketSession laptop = open("b", "rana@example.test");
+
+        sessions.closeToken("token-a");
+
+        verify(phone).close(any(CloseStatus.class));
+        verify(laptop, never()).close(any(CloseStatus.class));
     }
 }
