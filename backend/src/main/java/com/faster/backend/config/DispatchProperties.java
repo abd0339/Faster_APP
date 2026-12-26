@@ -33,8 +33,8 @@ public class DispatchProperties {
     /** Offers to one wave's drivers expire after this, if undelivered. */
     private long offerExpirySeconds = 600;
 
-    /** Waiting orders younger than this are still offered to drivers who come online. */
-    private long reofferMaxAgeMinutes = 30;
+    /** Until then drivers who come online still get a waiting order; then it is closed. */
+    private long closeAfterMinutes = 60;
 
     /** A driver gets waiting orders this long after going online, once their app is listening. */
     private long reofferSettleSeconds = 10;

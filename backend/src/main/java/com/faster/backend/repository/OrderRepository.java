@@ -228,6 +228,39 @@ public interface OrderRepository
             @Param("orderId") Long orderId,
             @Param("now") LocalDateTime now);
 
+    // ─── A driver leaves the order (atomic) ───────────
+    // Back to the search, as long as it has not been collected.
+    @Modifying
+    @Query("UPDATE Order o SET o.driver = null, " +
+           "o.status = 'PENDING', " +
+           "o.acceptedAt = null, " +
+           "o.updatedAt = :now " +
+           "WHERE o.id = :orderId AND o.driver.id = :driverId " +
+           "AND o.status IN ('ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP')")
+    int releaseToSearch(
+            @Param("orderId") Long orderId,
+            @Param("driverId") Long driverId,
+            @Param("now") LocalDateTime now);
+
+    // ─── Orders that nobody takes ─────────────────────
+    // A waiting order changes when it is made, when a driver leaves it and
+    // when its place is corrected: from then on somebody waits for it.
+    @Query("SELECT o.id FROM Order o WHERE o.status = 'PENDING' " +
+           "AND o.updatedAt < :before ORDER BY o.id")
+    List<Long> findUntaken(@Param("before") LocalDateTime before);
+
+    @Modifying
+    @Query("UPDATE Order o SET o.status = 'CANCELLED', " +
+           "o.cancelReason = :reason, " +
+           "o.updatedAt = :now " +
+           "WHERE o.id = :orderId " +
+           "AND o.status = 'PENDING' AND o.updatedAt < :before")
+    int closeIfUntaken(
+            @Param("orderId") Long orderId,
+            @Param("reason") String reason,
+            @Param("before") LocalDateTime before,
+            @Param("now") LocalDateTime now);
+
     // ─── Dispute order (atomic) ───────────────────────
     // Same atomicity guarantee as assignDriver/cancelIfPending —
     // disputeOrder's own pre-checks only reject an ALREADY
@@ -311,10 +344,10 @@ public interface OrderRepository
             @Param("merchantId") Long merchantId,
             @Param("before") LocalDateTime before);
 
-        /** Orders still waiting for a driver, created between the two times.
+        /** Orders waiting for a driver since a moment between the two times.
          * With their store, whose name the offer shows. */
         @EntityGraph(attributePaths = "merchant")
-        List<Order> findByStatusAndDriverIsNullAndCreatedAtBetweenOrderByCreatedAtAsc(
+        List<Order> findByStatusAndDriverIsNullAndUpdatedAtBetweenOrderByCreatedAtAsc(
                         Order.OrderStatus status, LocalDateTime from, LocalDateTime to);
 
         /** Asks the database, not the copy already loaded in this transaction. */

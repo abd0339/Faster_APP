@@ -11,9 +11,11 @@ import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.service.DriverService;
 import com.faster.backend.service.LocationService;
 import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
+import com.faster.backend.service.UntakenOrders;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -39,6 +41,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Starts the whole backend on a real PostgreSQL and Redis, with nothing that
@@ -71,6 +74,8 @@ class RealDatabaseTest {
     @Autowired private OfferRepository offers;
     @Autowired private TransactionTemplate transaction;
     @Autowired private OrderRequests orderRequests;
+    @Autowired private DriverService driverService;
+    @Autowired private UntakenOrders untakenOrders;
 
     // The start itself proves the rest: Hibernate compares every table with
     // the code and stops when a column is missing.
@@ -148,6 +153,35 @@ class RealDatabaseTest {
             assertEquals(winners.get(0), jdbc.queryForObject(
                     "SELECT status FROM orders WHERE id = ?", String.class, order));
         }
+    }
+
+    @Test
+    void waitingOrdersEndAfterAnHourAndAnOrderCanLoseItsDriver() {
+        Long driver = newDriver();
+        Order order = Order.builder().trackingCode("TEST-" + System.nanoTime())
+                .pickupLat(33.9).pickupLng(35.5).deliveryFee(BigDecimal.ONE)
+                .totalPrice(BigDecimal.TEN).build();
+        Long id = orders.save(order).getId();
+        orderService.acceptOrder(driver, id);
+        assertThrows(BusinessException.class, () -> driverService.goOffline(driver));
+
+        orderService.updateStatus(id, Order.OrderStatus.CANCELLED, driver, null);
+        assertEquals("PENDING", jdbc.queryForObject("SELECT status FROM orders WHERE id = ?"
+                + " AND driver_id IS NULL AND accepted_at IS NULL", String.class, id));
+        driverService.goOffline(driver);
+
+        untakenOrders.close();
+        assertEquals("PENDING", status(id));
+
+        jdbc.update("UPDATE orders SET updated_at = updated_at - interval '61 minutes' WHERE id = ?", id);
+        untakenOrders.close();
+        assertEquals("CANCELLED", status(id));
+        assertEquals("No driver was available.", jdbc.queryForObject(
+                "SELECT cancel_reason FROM orders WHERE id = ?", String.class, id));
+    }
+
+    private String status(Long order) {
+        return jdbc.queryForObject("SELECT status FROM orders WHERE id = ?", String.class, order);
     }
 
     // 25 drivers were read and the busy ones removed afterwards, so a free one

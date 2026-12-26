@@ -100,6 +100,14 @@ public class DispatchService {
                 started.plusSeconds(properties.getGiveUpAfterSeconds()));
     }
 
+    /** A driver left the order: everybody else nearby is asked again. */
+    public void searchAgain(Offer offer, long exceptDriver) {
+        String notifiedKey = NOTIFIED_PREFIX + offer.orderId();
+        redis.opsForSet().add(notifiedKey, Long.toString(exceptDriver));
+        redis.expire(notifiedKey, STATE_TTL);
+        start(offer);
+    }
+
     /**
      * Offers a still-waiting order again, to nearby drivers who have not had
      * it yet (they came online after the waves ran). Does nothing while the
@@ -234,16 +242,16 @@ public class DispatchService {
     }
 
     // ─── Nobody took it in time ───────────────────────
-    // The order stays open: drivers who come online can still see and take
-    // it, and the customer can cancel it.
+    // The order stays open for a while (see UntakenOrders): drivers who come
+    // online still get it, and the customer can cancel it.
     void giveUp(Offer offer) {
         try {
             if (Boolean.TRUE.equals(redis.delete(ACTIVE_PREFIX + offer.orderId()))) {
                 messagingTemplate.convertAndSend("/topic/order/" + offer.orderId(), Map.of(
                         "type", "NO_DRIVERS_AVAILABLE",
                         "orderId", offer.orderId(),
-                        "message", "No driver has accepted yet. Your order stays open"
-                                + " and drivers nearby can still take it."));
+                        "message", "No driver has accepted yet. We keep looking for up to "
+                                + properties.getCloseAfterMinutes() + " minutes."));
                 log.info("⌛ Order {}: no driver accepted in time", offer.orderId());
             }
         } catch (RuntimeException e) {

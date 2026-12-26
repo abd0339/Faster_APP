@@ -8,17 +8,20 @@ import org.springframework.transaction.annotation.Transactional;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.NotFoundException;
+import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 public class DriverService {
 
     private final UserRepository userRepository;
+    private final OrderRepository orderRepository;
     private final LocationService locationService;
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -73,7 +76,12 @@ public class DriverService {
     // ─── Driver goes offline ──────────────────────────
     @Transactional
     public User goOffline(Long driverId) {
-        User driver = getDriver(driverId);
+        // Locked, so an order accepted at the same moment is seen.
+        User driver = requireDriver(userRepository.findByIdForUpdate(driverId));
+        if (orderRepository.driverHasActiveOrder(driverId)) {
+            throw new BusinessException(
+                    "Finish your current order before you go offline.");
+        }
 
         removeFromDispatch(driver);
 
@@ -177,8 +185,11 @@ public class DriverService {
 
     // ─── Helper ───────────────────────────────────────
     private User getDriver(Long driverId) {
-        User driver = userRepository
-                .findById(driverId)
+        return requireDriver(userRepository.findById(driverId));
+    }
+
+    private static User requireDriver(Optional<User> found) {
+        User driver = found
                 .orElseThrow(() -> new NotFoundException("Driver not found"));
 
         if (driver.getRole() != User.Role.DRIVER) {

@@ -150,6 +150,22 @@ class CommunicationServiceTest {
         }
     }
 
+    // The recipient waited for something that never came.
+    @Test
+    void theRecipientHearsThatTheOrderWasCancelled() {
+        service.sendOrderCancelledNotification(parcel());
+        cheap(sentText());
+        assertThat(sentText()).contains("FST-AAAABBBB22").contains("cancelled");
+
+        clearInvocations(restTemplate);
+        when(userRepository.findByPhone("+96170000000"))
+                .thenReturn(Optional.of(person("Rana").build()));
+        when(pushNotificationService.canReach(9L)).thenReturn(true);
+        service.sendOrderCancelledNotification(parcel());
+        verify(pushNotificationService).sendToUser(eq(9L), anyString(), anyString(), any());
+        verifyNoInteractions(restTemplate);
+    }
+
     // A private parcel said "your order from Store", with the time in UTC.
     @Test
     void saysWhatIsComing() {

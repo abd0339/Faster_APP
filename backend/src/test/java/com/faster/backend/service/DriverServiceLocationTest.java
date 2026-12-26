@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -24,6 +25,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.faster.backend.entity.User;
+import com.faster.backend.exception.BusinessException;
+import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -31,6 +34,8 @@ class DriverServiceLocationTest {
 
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private OrderRepository orderRepository;
     @Mock
     private LocationService locationService;
     @Mock
@@ -40,7 +45,8 @@ class DriverServiceLocationTest {
 
     @BeforeEach
     void setUp() {
-        driverService = new DriverService(userRepository, locationService, messagingTemplate);
+        driverService = new DriverService(
+                userRepository, orderRepository, locationService, messagingTemplate);
     }
 
     private User.UserBuilder onlineDriver() {
@@ -109,5 +115,20 @@ class DriverServiceLocationTest {
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }
+    }
+
+    @Test
+    void aDriverWithAnOrderCannotGoOffline() {
+        User driver = onlineDriver().build();
+        when(userRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(driver));
+        when(orderRepository.driverHasActiveOrder(5L)).thenReturn(true, false);
+
+        assertThrows(BusinessException.class, () -> driverService.goOffline(5L));
+        assertTrue(driver.getIsOnline());
+        verify(locationService, never()).driverOffline(5L);
+
+        driverService.goOffline(5L);
+        assertFalse(driver.getIsOnline());
+        verify(locationService).driverOffline(5L);
     }
 }

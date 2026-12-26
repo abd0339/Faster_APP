@@ -217,6 +217,31 @@ public class CommunicationService {
                                 order.getId(), order.getTrackingCode(), defaultChannel());
         }
 
+        // The recipient knows from the first message that something is coming.
+        @Async("communicationExecutor")
+        public void sendOrderCancelledNotification(Order order) {
+                String phone = order.getOfflineCustomerPhone();
+                if (phone == null || phone.isBlank())
+                        return;
+
+                String text = "order " + order.getTrackingCode()
+                                + " was cancelled and will not come. You have nothing to pay.";
+                var existingUser = userRepository.findByPhone(phone);
+                if (existingUser.isPresent()
+                                && pushNotificationService.canReach(existingUser.get().getId())) {
+                        pushNotificationService.sendToUser(existingUser.get().getId(),
+                                        "Delivery cancelled", "The " + text,
+                                        Map.of("type", "incoming_delivery",
+                                                        "orderId", String.valueOf(order.getId()),
+                                                        "trackingCode", order.getTrackingCode()));
+                        logPush(phone, MessageLog.MessageType.O2O_TRACKING_LINK, text, order);
+                        return;
+                }
+                sendMessage(phone, "Faster App: " + text,
+                                MessageLog.MessageType.O2O_TRACKING_LINK,
+                                order.getId(), order.getTrackingCode(), defaultChannel());
+        }
+
         @Async("communicationExecutor")
         public void sendDriverDebtNotification(User driver, String amountDue) {
                 if (driver.getPhone() == null)

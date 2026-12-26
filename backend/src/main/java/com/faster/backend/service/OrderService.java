@@ -484,6 +484,7 @@ public class OrderService {
 
                 releaseReservations(saved);
                 afterCommit(() -> dispatchService.stop(orderId));
+                tellRecipientAboutCancellation(saved);
 
                 broadcast(
                                 "/topic/order/" + saved.getId(),
@@ -971,6 +972,9 @@ public class OrderService {
                 }
 
                 requireOwnStep(order, newStatus, isMerchant);
+                if (newStatus == Order.OrderStatus.CANCELLED && !isMerchant) {
+                        return leaveOrder(order, requesterId);
+                }
 
                 // Atomic write — the check above ran against a snapshot that a
                 // concurrent accept, cancel or dispute may have outdated.
@@ -1020,7 +1024,7 @@ public class OrderService {
                         // customer-initiated one (cancelOrderByCustomer) — give
                         // it back the same way.
                         releaseReservations(saved);
-                        tellOthersAboutCancellation(saved, isMerchant, requesterId);
+                        tellOthersAboutCancellation(saved);
                 }
 
                 broadcast(
@@ -1060,6 +1064,97 @@ public class OrderService {
                 }
 
                 return saved;
+        }
+
+        // ─────────────────────────────────────────────────
+        // A DRIVER LEAVES THE ORDER
+        // The customer still wants it, so the search starts again.
+        // ─────────────────────────────────────────────────
+        private Order leaveOrder(Order order, Long driverId) {
+                LocalDateTime now = LocalDateTime.now();
+                if (orderRepository.releaseToSearch(order.getId(), driverId, now) == 0) {
+                        throw new BusinessException(
+                                        "This order was just updated by someone else. "
+                                                        + "Refresh and try again.");
+                }
+                releaseDriver(order);
+                order.setDriver(null);
+                order.setStatus(Order.OrderStatus.PENDING);
+                order.setAcceptedAt(null);
+                order.setUpdatedAt(now);
+
+                if (order.getPickupLat() != null && order.getPickupLng() != null) {
+                        DispatchService.Offer offer = buildOffer(order, order.getPickupLat(),
+                                        order.getPickupLng(), order.getOrderType());
+                        afterCommit(() -> dispatchService.searchAgain(offer, driverId));
+                }
+                tellCustomerAndStore(order, "Looking for a new driver",
+                                "The driver of order " + order.getTrackingCode()
+                                                + " cannot come. We are looking for another driver.");
+                log.info("🔁 Order {}: driver {} left, searching again",
+                                order.getTrackingCode(), driverId);
+                return order;
+        }
+
+        // ─────────────────────────────────────────────────
+        // NOBODY TOOK THE ORDER
+        // Waiting since before the given time. Called by UntakenOrders.
+        // ─────────────────────────────────────────────────
+        @Transactional
+        public void closeUntaken(Long orderId, LocalDateTime before) {
+                Order order = orderRepository.findById(orderId)
+                                .orElseThrow(() -> new NotFoundException("Order not found"));
+                LocalDateTime waitingSince = order.getUpdatedAt();
+                LocalDateTime now = LocalDateTime.now();
+                String reason = "No driver was available.";
+                if (orderRepository.closeIfUntaken(orderId, reason, before, now) == 0) {
+                        return;
+                }
+                order.setStatus(Order.OrderStatus.CANCELLED);
+                order.setCancelReason(reason);
+                order.setUpdatedAt(now);
+
+                releaseReservations(order);
+                afterCommit(() -> dispatchService.stop(orderId));
+                log.info("⌛ Order {}: closed, no driver took it", order.getTrackingCode());
+
+                // Forgotten for days: a message now would only confuse.
+                if (waitingSince.isBefore(now.minusDays(1))) {
+                        return;
+                }
+                tellCustomerAndStore(order, "Order cancelled",
+                                "No driver took order " + order.getTrackingCode()
+                                                + ", so it was cancelled. You can order again.");
+                tellRecipientAboutCancellation(order);
+        }
+
+        // On the open screen, and by push for everybody else.
+        private void tellCustomerAndStore(Order order, String title, String text) {
+                Map<String, Object> update = buildStatusUpdate(order);
+                broadcast("/topic/order/" + order.getId(), update);
+                if (order.getCustomer() != null) {
+                        Long customerId = order.getCustomer().getId();
+                        afterCommit(() -> pushNotificationService.sendToUser(
+                                        customerId, title, text, pushData("order_status", order)));
+                }
+                if (order.getMerchant() != null) {
+                        Long merchantId = order.getMerchant().getId();
+                        broadcast("/topic/merchant/" + merchantId, update);
+                        afterCommit(() -> pushNotificationService.sendToUser(
+                                        merchantId, title, text, pushData("store_order", order)));
+                }
+        }
+
+        private static Map<String, String> pushData(String type, Order order) {
+                return Map.of("type", type,
+                                "orderId", String.valueOf(order.getId()),
+                                "trackingCode", order.getTrackingCode());
+        }
+
+        private void tellRecipientAboutCancellation(Order order) {
+                if (order.getOfflineCustomerPhone() != null) {
+                        afterCommit(() -> communicationService.sendOrderCancelledNotification(order));
+                }
         }
 
         // ─────────────────────────────────────────────────
@@ -1550,12 +1645,12 @@ public class OrderService {
         @Transactional(readOnly = true)
         public void reofferWaitingOrders() {
                 LocalDateTime now = LocalDateTime.now();
-                LocalDateTime oldest = now.minusMinutes(dispatchProperties.getReofferMaxAgeMinutes());
+                LocalDateTime oldest = now.minusMinutes(dispatchProperties.getCloseAfterMinutes());
                 LocalDateTime newest = now.minusSeconds(
                                 dispatchProperties.getGiveUpAfterSeconds() + 10);
                 Set<Long> alreadyServed = new HashSet<>();
                 for (Order order : orderRepository
-                                .findByStatusAndDriverIsNullAndCreatedAtBetweenOrderByCreatedAtAsc(
+                                .findByStatusAndDriverIsNullAndUpdatedAtBetweenOrderByCreatedAtAsc(
                                                 Order.OrderStatus.PENDING, oldest, newest)) {
                         if (order.getPickupLat() == null || order.getPickupLng() == null)
                                 continue;
@@ -1651,27 +1746,22 @@ public class OrderService {
                 return value != null ? value : "";
         }
 
-        // The customer is waiting and a driver may be on the way, so neither
-        // should find out by looking at the app.
-        private void tellOthersAboutCancellation(
-                        Order order, boolean byStore, Long cancelledBy) {
+        // The store cancelled. The customer is waiting and a driver may be on
+        // the way, so neither should find out by looking at the app.
+        private void tellOthersAboutCancellation(Order order) {
+                tellRecipientAboutCancellation(order);
                 String reason = order.getCancelReason() != null
                                 ? " Reason: " + order.getCancelReason() : "";
 
                 if (order.getCustomer() != null) {
                         Long customerId = order.getCustomer().getId();
-                        String title = byStore ? "The store cancelled your order"
-                                        : "Your order was cancelled";
                         String body = "Order " + order.getTrackingCode()
                                         + " will not be delivered." + reason;
-                        Map<String, String> data = Map.of("type", "order_status",
-                                        "orderId", String.valueOf(order.getId()),
-                                        "trackingCode", order.getTrackingCode());
                         afterCommit(() -> pushNotificationService.sendToUser(
-                                        customerId, title, body, data));
+                                        customerId, "The store cancelled your order",
+                                        body, pushData("order_status", order)));
                 }
-                if (order.getDriver() != null
-                                && !order.getDriver().getId().equals(cancelledBy)) {
+                if (order.getDriver() != null) {
                         String message = "Order " + order.getTrackingCode()
                                         + " was cancelled by the store. You don't need to pick it up.";
                         broadcast("/topic/driver/" + order.getDriver().getId(),

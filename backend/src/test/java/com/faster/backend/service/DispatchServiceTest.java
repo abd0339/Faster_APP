@@ -231,6 +231,16 @@ class DispatchServiceTest {
     }
 
     @Test
+    void theDriverWhoLeftIsNotAskedAgain() {
+        nearby(3, driver(7, 1.0, "CAR", "0"), driver(8, 2.0, "CAR", "0"));
+
+        dispatch.searchAgain(ride(RideVehicle.CAR), 7L);
+        scheduled.get(0).run();
+
+        assertEquals(List.of(8L), offeredInWave());
+    }
+
+    @Test
     void aWaitingOrderIsNotReofferedWhileItsWavesAreRunning() {
         active = true;
 

@@ -88,4 +88,76 @@ void main() {
     await tester.pump(AppToast.displayDuration);
     await tester.pump();
   });
+
+  void withOrder(String status) {
+    api.on('GET /api/driver/status',
+        {'driverId': 3, 'isOnline': true, 'mode': 'PACKAGE'});
+    api.on('GET /api/orders/driver', [
+      {
+        'id': 42,
+        'trackingCode': 'FST-TEST',
+        'status': status,
+        'hasStore': false,
+        'grandTotal': 12.5,
+        'deliveryFee': 1.5,
+        'deliveryAddress': 'Hamra',
+      }
+    ]);
+  }
+
+  // The app stopped sending the position although the driver was still online.
+  testWidgets('with an open order the driver stays online and on the map',
+      (tester) async {
+    withOrder('PICKED_UP');
+    api.on('POST /api/driver/offline',
+        {'message': 'Finish your current order before you go offline.'},
+        status: 422);
+    await open(tester);
+    await tester.ensureVisible(find.text('Go Offline'));
+    await tester.tap(find.text('Go Offline'));
+    await pumpFor(tester, const Duration(seconds: 1));
+
+    expect(find.text('Finish your current order before you go offline.'),
+        findsOneWidget);
+    expect(find.text('You are Online'), findsOneWidget);
+    final before = api.sent('POST /api/driver/location').length;
+    await tester.pump(const Duration(seconds: 61));
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(api.sent('POST /api/driver/location').length, greaterThan(before));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a driver who cannot come can give the order back',
+      (tester) async {
+    withOrder('ACCEPTED');
+    api.on('PATCH /api/orders/42/status', <String, dynamic>{});
+    await open(tester);
+    final leave = find.text("I can't do this order");
+    await tester.ensureVisible(leave);
+    await tester.tap(leave);
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    await tester.tap(find.text('Keep it'));
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    expect(api.sent('PATCH /api/orders/42/status'), isEmpty);
+
+    await tester.tap(leave);
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    api.on('GET /api/orders/driver', []);
+    await tester.tap(find.text('Give it back'));
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(api.sent('PATCH /api/orders/42/status').single.body,
+        {'status': 'CANCELLED'});
+    expect(leave, findsNothing);
+    await tester.pump(AppToast.displayDuration);
+    await tester.pump();
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('but not once it has been collected', (tester) async {
+    withOrder('PICKED_UP');
+    await open(tester);
+    expect(find.text('Mark Delivered'), findsOneWidget);
+    expect(find.text("I can't do this order"), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

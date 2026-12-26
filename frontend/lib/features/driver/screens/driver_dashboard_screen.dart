@@ -58,6 +58,12 @@ const _deliver = _StatusStage(
   nextIcon: Icons.check_circle_outline,
   successMsg: 'Delivered! Commission recorded.',
 );
+const _leave = _StatusStage(
+  next: 'CANCELLED',
+  nextLabel: 'Give it back',
+  nextIcon: Icons.undo_rounded,
+  successMsg: 'Order given back. We are looking for another driver.',
+);
 
 // The driver's next step. On a store order the store says when it is
 // preparing and when it is ready; until it starts, the driver has nothing to
@@ -432,7 +438,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
 
   // ─── TOGGLE ONLINE / OFFLINE ──────────────────────
   // Correct order of operations:
-  // GOING OFFLINE: stop GPS → call API → disconnect WS → update UI
+  // GOING OFFLINE: call API → stop GPS → disconnect WS → update UI
   // GOING ONLINE:  call API → connect WS → start GPS → update UI
   Future<void> _toggleOnlineStatus() async {
     if (_isTogglingStatus || _isLoggingOut || !mounted) return;
@@ -443,11 +449,12 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     try {
       if (_isOnline) {
         // ── GOING OFFLINE ───────────────────────────
-        // Step 1: Stop GPS immediately (no more location updates)
-        _stopLocationStream();
-
-        // Step 2: Tell backend driver is offline
+        // Step 1: Ask the backend. With an open order it refuses, and the
+        // customer must still see the driver on the map.
         await ApiService.instance.post(ApiConstants.driverOffline);
+
+        // Step 2: Stop GPS
+        _stopLocationStream();
 
         // Step 3: Disconnect WebSocket
         WebSocketService.instance.disconnect();
@@ -502,7 +509,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
       }
     } catch (e) {
       // On error: ensure consistent state
-      _stopLocationStream();
+      if (!_isOnline) _stopLocationStream();
       if (mounted && !_disposed) {
         _showError(ApiService.getErrorMessage(e));
       }
@@ -613,6 +620,34 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     } finally {
       if (mounted && !_disposed) setState(() => _isUpdatingOrder = false);
     }
+  }
+
+  // ─── GIVE AN ORDER BACK ───────────────────────────
+  // The search for a driver starts again on the server.
+  Future<void> _leaveOrder(int orderId) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title:
+            Text('Give this order back?', style: AppTextStyles.headlineMedium),
+        content: Text('We will look for another driver.',
+            style: AppTextStyles.bodyMedium),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep it'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Give it back',
+                style: TextStyle(color: AppColors.error)),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    await _updateOrderStatus(orderId, _leave);
   }
 
   // ─── BUILD ────────────────────────────────────────
@@ -1080,6 +1115,17 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
         if (_nextStepButton(order) case final button?) ...[
           const SizedBox(height: 12),
           button,
+        ],
+        if (status != 'PICKED_UP') ...[
+          const SizedBox(height: 4),
+          Center(
+            child: TextButton(
+              onPressed: _isUpdatingOrder
+                  ? null
+                  : () => _leaveOrder(order['id'] as int),
+              child: const Text("I can't do this order"),
+            ),
+          ),
         ],
       ]),
     );
