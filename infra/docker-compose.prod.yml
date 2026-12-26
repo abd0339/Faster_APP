@@ -20,9 +20,10 @@ services:
 
   # ── PostgreSQL ──────────────────────────────────────
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16.16-alpine
     container_name: faster_postgres
     restart: unless-stopped
+    mem_limit: 768m
     logging: *default-logging
     environment:
       POSTGRES_DB: faster_db
@@ -42,9 +43,11 @@ services:
 
   # ── Redis ───────────────────────────────────────────
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     container_name: faster_redis
     restart: unless-stopped
+    # Twice its own limit: it copies itself while it saves.
+    mem_limit: 512m
     logging: *default-logging
     # volatile-ttl: when full, what ends soonest goes first (menus, 5 minutes),
     # and sign-outs, which last days, go last.
@@ -86,6 +89,8 @@ services:
       dockerfile: Dockerfile
     container_name: faster_backend
     restart: unless-stopped
+    # Java may use 1 GB for its data (-Xmx below) and needs some more to run.
+    mem_limit: 1536m
     # Lets healthcheck.sh stop a backend that hangs.
     init: true
     # Time to send the messages that still wait (see AsyncConfig).
@@ -194,9 +199,10 @@ services:
 
   # ── Nginx (Reverse Proxy + SSL + Flutter Web) ───────
   nginx:
-    image: nginx:alpine
+    image: nginx:1.31.10-alpine
     container_name: faster_nginx
     restart: unless-stopped
+    mem_limit: 128m
     logging: *default-logging
     ports:
       - "80:80"

@@ -7,7 +7,9 @@
 # public key in backup-recipient.txt and uploads it with rclone (remote
 # "gdrive"). The private key is NOT on the server: it is kept offline by the
 # owner, so a copy of the server or of the Drive folder cannot be read.
-# Any failure is emailed to the support mailbox.
+# Any failure is emailed to the support mailbox. That needs this script to run:
+# with BACKUP_PING_URL in .env it also calls a watching service after every good
+# copy, and that service writes when the call does not come.
 #
 # Install on the server:
 #   apt-get install -y rclone age
@@ -17,9 +19,10 @@
 # Restore: see infra/backup/RESTORE.md
 set -uo pipefail
 
-BACKUP_DIR=/opt/faster-app/backups
-RECIPIENT=/opt/faster-app/scripts/backup-recipient.txt
-ENV_FILE=/opt/faster-app/.env
+ROOT=${ROOT:-/opt/faster-app}
+BACKUP_DIR=$ROOT/backups
+RECIPIENT=$ROOT/scripts/backup-recipient.txt
+ENV_FILE=$ROOT/.env
 REMOTE=gdrive:Faster-backups
 KEEP_DAYS=60
 VOLUMES="infra_uploads_data infra_private_uploads_data"
@@ -70,7 +73,7 @@ PACKAGE="faster_$STAMP.tar.age"
 
 cp "$LATEST" "$WORK/database.sql.gz" || fail "could not copy $LATEST"
 for volume in $VOLUMES; do
-    docker run --rm -v "$volume":/data:ro -v "$WORK":/out alpine \
+    docker run --rm -v "$volume":/data:ro -v "$WORK":/out alpine:3.24 \
         tar -czf "/out/$volume.tar.gz" -C /data . || fail "could not pack the $volume files"
 done
 
@@ -85,6 +88,11 @@ REMOTE_SIZE=$(rclone lsf --format s "$REMOTE/$PACKAGE" 2>/dev/null | tr -d '[:sp
 
 rclone delete "$REMOTE" --min-age "${KEEP_DAYS}d" --include "faster_*.tar.age" \
     || log "WARNING: could not remove copies older than $KEEP_DAYS days"
+
+PING=$(grep -E '^BACKUP_PING_URL=' "$ENV_FILE" | cut -d= -f2- | tr -d '"\r')
+if [ -n "$PING" ]; then
+    curl -fsS --max-time 30 --retry 3 -o /dev/null "$PING" || log "WARNING: could not tell the watching service"
+fi
 
 COUNT=$(rclone lsf "$REMOTE" --include "faster_*.tar.age" 2>/dev/null | wc -l)
 log "OK: $PACKAGE ($LOCAL_SIZE bytes, from $(basename "$LATEST")), $COUNT copies on Google Drive"

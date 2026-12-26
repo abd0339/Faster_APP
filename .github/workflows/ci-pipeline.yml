@@ -40,7 +40,7 @@ jobs:
     # An empty test database, for RealDatabaseTest.
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16.16-alpine
         env:
           POSTGRES_DB: test
           POSTGRES_USER: test
@@ -48,7 +48,7 @@ jobs:
         ports: [ "5432:5432" ]
         options: --health-cmd "pg_isready -U test" --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
-        image: redis:7-alpine
+        image: redis:7.4.12-alpine
         ports: [ "6379:6379" ]
         options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
@@ -69,8 +69,10 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
-      - name: Test the deploy script
-        run: bash infra/deploy-test.sh
+      - name: Test the server scripts
+        run: |
+          bash infra/deploy-test.sh
+          bash infra/backup/offsite-test.sh
 
       - name: Build and test
         working-directory: backend

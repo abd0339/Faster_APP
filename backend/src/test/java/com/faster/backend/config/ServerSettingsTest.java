@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
@@ -34,9 +35,30 @@ class ServerSettingsTest {
         Path compose = INFRA.resolve("docker-compose.prod.yml");
         Set<String> settable = names(compose, "\\$\\{([A-Z][A-Z0-9_]*)");
         settable.addAll(names(compose, "(?m)^      ([A-Z][A-Z0-9_]*):$"));
+        settable.addAll(names(INFRA.resolve("backup/backup-offsite.sh"), "'\\^([A-Z_]+)='"));
 
         assertThat(names(INFRA.resolve("env.example"), "(?m)^(?:# )?([A-Z][A-Z0-9_]*)="))
                 .containsExactlyInAnyOrderElementsOf(settable);
+    }
+
+    // A deploy must not bring a new nginx or Redis that no test has seen.
+    @Test
+    void everyImageHasAFixedVersion() throws IOException {
+        assertThat(names(INFRA.resolve("docker-compose.prod.yml"), "(?m)^    image: (\\S+)"))
+                .isNotEmpty()
+                .allMatch(image -> image.matches("\\S+:v?\\d+\\.\\d+(\\.\\d+)?(-\\w+)?"));
+    }
+
+    // The server has 3.9 GB. One container must not take what the others need.
+    @Test
+    void everyContainerHasAMemoryLimit() throws IOException {
+        String compose = Files.readString(INFRA.resolve("docker-compose.prod.yml"));
+        List<Integer> limits = Pattern.compile("(?m)^    mem_limit: (\\d+)m").matcher(compose).results()
+                .map(match -> Integer.valueOf(match.group(1))).toList();
+
+        assertThat(limits).hasSameSizeAs(names(INFRA.resolve("docker-compose.prod.yml"),
+                "(?m)^    container_name: (\\S+)"));
+        assertThat(limits.stream().mapToInt(Integer::intValue).sum()).isLessThanOrEqualTo(3500);
     }
 
     private static Set<String> names(Path file, String pattern) throws IOException {
