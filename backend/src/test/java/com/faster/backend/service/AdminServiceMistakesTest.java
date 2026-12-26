@@ -63,7 +63,7 @@ class AdminServiceMistakesTest {
     // Nobody could have let them in again.
     @Test
     void anAdminCannotLockThemselvesOut() {
-        assertThrows(BusinessException.class, () -> admins.blockUser(ADMIN, ADMIN));
+        assertThrows(BusinessException.class, () -> admins.blockUser(ADMIN, null, ADMIN));
         assertThrows(BusinessException.class, () -> admins.deactivateUser(ADMIN, ADMIN));
         assertThrows(BusinessException.class, () -> admins.deleteUser(ADMIN, ADMIN));
 

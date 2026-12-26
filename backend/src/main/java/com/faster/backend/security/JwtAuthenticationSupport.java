@@ -102,9 +102,7 @@ public class JwtAuthenticationSupport {
             // Forbidden, not unauthorized: the credentials are valid, the
             // account is barred. Treating it as unauthorized would make
             // clients retry the login loop pointlessly.
-            throw new AuthRejected(
-                    "Your account has been blocked. Please contact support.",
-                    true);
+            throw new AuthRejected(user.blockedText(), true);
         }
 
         return new UsernamePasswordAuthenticationToken(

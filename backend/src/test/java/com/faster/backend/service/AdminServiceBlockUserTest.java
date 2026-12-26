@@ -1,5 +1,8 @@
 package com.faster.backend.service;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -7,6 +10,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -79,7 +83,7 @@ class AdminServiceBlockUserTest {
         User driver = User.builder().id(DRIVER_ID).role(User.Role.DRIVER).build();
         when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver));
 
-        adminService.blockUser(DRIVER_ID, 1L);
+        adminService.blockUser(DRIVER_ID, null, 1L);
 
         verify(messagingTemplate, times(1))
                 .convertAndSend(eq("/topic/driver/" + DRIVER_ID), any(Object.class));
@@ -90,10 +94,48 @@ class AdminServiceBlockUserTest {
         User merchant = User.builder().id(MERCHANT_ID).role(User.Role.MERCHANT).build();
         when(userRepository.findById(MERCHANT_ID)).thenReturn(Optional.of(merchant));
 
-        adminService.blockUser(MERCHANT_ID, 1L);
+        adminService.blockUser(MERCHANT_ID, null, 1L);
 
         verify(messagingTemplate, never())
                 .convertAndSend(eq("/topic/driver/" + MERCHANT_ID), any(Object.class));
+    }
+
+    // Every blocked user was told to pay a commission, customers too.
+    @Test
+    void theReasonIsKeptUntilTheUserIsUnblocked() {
+        User customer = User.builder().id(MERCHANT_ID).role(User.Role.CUSTOMER).build();
+        when(userRepository.findById(MERCHANT_ID)).thenReturn(Optional.of(customer));
+
+        assertEquals("Three false orders", adminService
+                .blockUser(MERCHANT_ID, " Three false orders ", 1L).getBlockReason());
+        assertEquals("Your account has been paused. Reason: Three false orders."
+                + " Please contact support.", customer.blockedText());
+
+        adminService.unblockUser(MERCHANT_ID);
+        assertNull(customer.getBlockReason());
+    }
+
+    @Test
+    void withoutAReasonOnlySomebodyWithADebtHearsAboutMoney() {
+        User user = User.builder().id(DRIVER_ID).role(User.Role.DRIVER).build();
+        when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(user));
+
+        assertNull(adminService.blockUser(DRIVER_ID, "  ", 1L).getBlockReason());
+        assertEquals("Your account has been paused. Please contact support.", user.blockedText());
+
+        user.setDebtAmount(new BigDecimal("12.50"));
+        assertTrue(user.blockedText().contains("commission of $12.50"));
+    }
+
+    @Test
+    void theReasonOfARefusalIsKeptUntilTheApproval() {
+        User driver = User.builder().id(DRIVER_ID).role(User.Role.DRIVER).vehicleType("CAR").build();
+        when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver));
+
+        adminService.rejectDriver(DRIVER_ID, "Photo too dark");
+        assertEquals("Photo too dark", driver.getRejectionReason());
+        adminService.approveDriver(DRIVER_ID);
+        assertNull(driver.getRejectionReason());
     }
 
     @Test
@@ -101,7 +143,7 @@ class AdminServiceBlockUserTest {
         User driver = User.builder().id(DRIVER_ID).role(User.Role.DRIVER).build();
         when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver));
 
-        adminService.blockUser(DRIVER_ID, 1L);
+        adminService.blockUser(DRIVER_ID, null, 1L);
         adminService.rejectDriver(DRIVER_ID, "Too dark");
         adminService.deactivateUser(DRIVER_ID, 1L);
 
@@ -115,7 +157,7 @@ class AdminServiceBlockUserTest {
                 .role(User.Role.MERCHANT).build();
         when(userRepository.findById(MERCHANT_ID)).thenReturn(Optional.of(store));
 
-        adminService.blockUser(MERCHANT_ID, 1L);
+        adminService.blockUser(MERCHANT_ID, null, 1L);
         adminService.deactivateUser(MERCHANT_ID, 1L);
 
         verify(liveSessions, times(2)).closeAll("shop@example.test");

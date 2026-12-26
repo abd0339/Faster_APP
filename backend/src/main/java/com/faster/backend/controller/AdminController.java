@@ -106,12 +106,18 @@ public class AdminController {
                                                 User.Role.MERCHANT));
         }
 
+        // Older apps send no reason.
+        public record BlockRequest(@Size(max = 200) String reason) {
+        }
+
         // PATCH /api/admin/users/{id}/block
         @PatchMapping("/users/{id}/block")
         public ResponseEntity<?> blockUser(
                         @PathVariable Long id,
+                        @Valid @RequestBody(required = false) BlockRequest request,
                         Authentication auth) {
-                AdminUserResponse user = adminService.blockUser(id, authResolver.resolveId(auth));
+                AdminUserResponse user = adminService.blockUser(id,
+                                request != null ? request.reason() : null, authResolver.resolveId(auth));
                 return ResponseEntity.ok(Map.of(
                                 "message", "User blocked successfully",
                                 "user", user));

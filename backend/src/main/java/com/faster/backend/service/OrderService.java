@@ -856,9 +856,7 @@ public class OrderService {
 
                 if (Boolean.TRUE.equals(driver.getIsBlocked())) {
                         throw new BusinessException(
-                                        "Your account is blocked. " +
-                                                        "Settle your commission debt via OMT or WishMoney, " +
-                                                        "then contact admin to reactivate.");
+                                        driver.blockedText());
                 }
 
                 // FIX: only goOnline re-checked verificationStatus — once a

@@ -35,4 +35,19 @@ void main() {
     await pumpFor(tester, const Duration(milliseconds: 500));
     expect(find.byType(DriverDashboardScreen), findsOneWidget);
   });
+
+  testWidgets('a refused driver sees why', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    api.on('GET /api/driver/status', {
+      'driverId': 3,
+      'verificationStatus': 'REJECTED',
+      'rejectionReason': 'Photo too dark',
+    });
+    await tester
+        .pumpWidget(const MaterialApp(home: DriverVerificationScreen()));
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    expect(find.textContaining('Reason: Photo too dark'), findsOneWidget);
+  });
 }

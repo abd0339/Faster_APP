@@ -177,11 +177,12 @@ public class AdminService {
     // ─── Block user manually ──────────────────────────
     // Admin decides when to block — no auto-block in this system
     @Transactional
-    public AdminUserResponse blockUser(Long userId, Long adminId) {
+    public AdminUserResponse blockUser(Long userId, String reason, Long adminId) {
         requireSomebodyElse(userId, adminId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         user.setIsBlocked(true);
+        user.setBlockReason(reason == null || reason.isBlank() ? null : reason.trim());
         userRepository.save(user);
 
         // FIX: driver_dashboard_screen.dart already has a handler for a
@@ -190,7 +191,7 @@ public class AdminService {
         // ever sent one, so a driver blocked while already online and
         // connected got no proactive signal; the block was only
         // discovered the next time they tried to accept an order.
-        stopDriver(user, "Account paused. Pay your balance to continue.");
+        stopDriver(user, user.blockedText());
         disconnect(user);
 
         return AdminUserResponse.from(user);
@@ -227,6 +228,7 @@ public class AdminService {
                             + "Ask them to complete their profile first.");
         }
         driver.setVerificationStatus(User.DriverVerificationStatus.APPROVED);
+        driver.setRejectionReason(null);
         userRepository.save(driver);
         tellDriver(driver, "Your driver account is approved. Open the app and go"
                 + " online to get orders.");
@@ -243,6 +245,7 @@ public class AdminService {
         communicationService.checkAnnouncement(driver.getPhone(), text);
 
         driver.setVerificationStatus(User.DriverVerificationStatus.REJECTED);
+        driver.setRejectionReason(reason.trim());
         userRepository.save(driver);
         stopDriver(driver, "Your verification was rejected. Please update your documents.");
         tellDriver(driver, text);
@@ -264,6 +267,7 @@ public class AdminService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         user.setIsBlocked(false);
+        user.setBlockReason(null);
         userRepository.save(user);
         return AdminUserResponse.from(user);
     }

@@ -79,8 +79,23 @@ void main() {
     expect(api.sent('PATCH /api/admin/users/7/block'), isEmpty);
 
     await tap(tester, 'Block');
+    await tester.enterText(find.byType(TextField).last, 'Three false orders');
     await tap(tester, 'Block');
-    expect(api.sent('PATCH /api/admin/users/7/block'), hasLength(1));
+    expect(api.sent('PATCH /api/admin/users/7/block').single.body,
+        {'reason': 'Three false orders'});
+    await close(tester);
+  });
+
+  testWidgets('the admin sees why somebody is blocked', (tester) async {
+    api.on('GET /api/admin/drivers', [
+      {
+        ...driver('APPROVED'),
+        'isBlocked': true,
+        'blockReason': 'Three false orders',
+      }
+    ]);
+    await openTab(tester, 'Drivers');
+    expect(find.text('Reason: Three false orders'), findsOneWidget);
     await close(tester);
   });
 

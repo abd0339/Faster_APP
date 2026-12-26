@@ -744,7 +744,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                               style: AppTextStyles.headlineSmall
                                   .copyWith(color: AppColors.error)),
                           Text(
-                              'Pay ${money(debt)} via OMT or WishMoney then contact admin.',
+                              _debtInfo?['message'] as String? ??
+                                  'Please contact support.',
                               style: AppTextStyles.bodyMedium),
                         ],
                       ),

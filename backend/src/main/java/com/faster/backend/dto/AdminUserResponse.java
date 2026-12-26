@@ -21,6 +21,8 @@ public class AdminUserResponse {
     private User.Role role;
     private Boolean isActive;
     private Boolean isBlocked;
+    private String blockReason;
+    private String rejectionReason;
     private Boolean isEmailVerified;
     private BigDecimal debtAmount;
     private User.DriverMode driverMode;
@@ -51,6 +53,8 @@ public class AdminUserResponse {
                 .role(user.getRole())
                 .isActive(user.getIsActive())
                 .isBlocked(user.getIsBlocked())
+                .blockReason(user.getBlockReason())
+                .rejectionReason(user.getRejectionReason())
                 .isEmailVerified(user.getIsEmailVerified())
                 .debtAmount(user.getDebtAmount())
                 .driverMode(user.getDriverMode())

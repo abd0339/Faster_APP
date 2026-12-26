@@ -393,10 +393,7 @@ public class AuthService {
         }
 
         if (Boolean.TRUE.equals(user.getIsBlocked())) {
-            throw new BusinessException(
-                    "Your account has been paused by admin. "
-                            + "Please settle your outstanding commission "
-                            + "via OMT or WishMoney, then contact admin.");
+            throw new BusinessException(user.blockedText());
         }
 
         if (Boolean.FALSE.equals(user.getIsPhoneVerified())) {

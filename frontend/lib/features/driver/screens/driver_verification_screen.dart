@@ -72,6 +72,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
   // Submission
   bool _isSubmitting = false;
   String? _submittedStatus; // null | 'SUBMITTED' | 'APPROVED' | 'REJECTED'
+  String _rejectionReason = '';
   String? _errorMsg;
 
   static const _vehicles = [
@@ -184,6 +185,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
       final res = await ApiService.instance.get(ApiConstants.driverStatus);
       final data = res.data as Map<String, dynamic>?;
       final verStatus = data?['verificationStatus'] as String?;
+      _rejectionReason = data?['rejectionReason'] as String? ?? '';
 
       if (!mounted) return;
       setState(() {
@@ -1139,9 +1141,10 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             const SizedBox(height: 16),
             Text(
               isRejected
-                  ? 'Your application was not approved. We sent you a '
-                      'message with the reason. Please correct it and send '
-                      'your application again.'
+                  ? 'Your application was not approved. '
+                      '${_rejectionReason.isEmpty ? 'We sent you a message '
+                          'with the reason.' : 'Reason: $_rejectionReason'}\n\n'
+                      'Please correct it and send your application again.'
                   : 'Your application and documents are under '
                       "review. We'll notify you as soon as an "
                       'admin has reviewed them.',

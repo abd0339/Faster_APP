@@ -100,6 +100,12 @@ public class User {
     @Builder.Default
     private Boolean isBlocked = false;
 
+    // Written by an admin, for this user only: never part of an order.
+    @JsonIgnore
+    private String blockReason;
+    @JsonIgnore
+    private String rejectionReason;
+
     @Enumerated(EnumType.STRING)
     private DriverMode driverMode;
 
@@ -179,6 +185,20 @@ public class User {
     SUBMITTED,   // Driver uploaded docs, waiting admin
     APPROVED,    // Admin approved → can go online
     REJECTED     // Admin rejected → needs to resubmit
+    }
+
+    /** What a blocked user is told. */
+    public String blockedText() {
+        String paused = "Your account has been paused. ";
+        if (blockReason != null) {
+            return paused + "Reason: " + blockReason
+                    + (blockReason.matches(".*[.!?]") ? "" : ".") + " Please contact support.";
+        }
+        if (debtAmount != null && debtAmount.signum() > 0) {
+            return paused + "Please pay your commission of $" + debtAmount
+                    + " via OMT or WishMoney, then contact support.";
+        }
+        return paused + "Please contact support.";
     }
 
     /** The vehicles drivers can register: rides are matched by these. */

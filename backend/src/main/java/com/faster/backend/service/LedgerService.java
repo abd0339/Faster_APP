@@ -252,6 +252,7 @@ public class LedgerService {
         driver.setDebtAmount(newBalance);
         if (fullySettled) {
             driver.setIsBlocked(false);
+            driver.setBlockReason(null);
         }
         userRepository.save(driver);
         syncDebt(driverId, newBalance);
@@ -596,9 +597,7 @@ public class LedgerService {
                 "currency", "USD",
                 "paymentMethods", List.of("OMT", "WishMoney"),
                 "message", isBlocked
-                        ? "Account paused by admin. Pay $" + debt
-                                + " via OMT or WishMoney, "
-                                + "then contact admin to reactivate."
+                        ? driver.blockedText()
                         : "Account active. Accumulated commission: $"
                                 + debt);
     }

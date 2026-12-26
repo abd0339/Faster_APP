@@ -403,7 +403,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   Future<void> _rejectDriver(int id, String name) async {
-    final reason = await _showRejectDialog(name);
+    final reason = await _askReason(
+      title: 'Reject $name',
+      text: 'Give a reason for rejection:',
+      hint: 'e.g. Documents unclear',
+      action: 'Reject',
+    );
     if (reason == null || reason.isEmpty) return;
     try {
       await ApiService.instance.patch(
@@ -418,15 +423,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   Future<void> _blockUser(int id, String name) async {
-    final confirmed = await _confirm(
+    final reason = await _askReason(
       title: 'Block $name?',
-      message: 'They are signed out at once and cannot use the app until you '
-          'unblock them.',
+      text: 'They are signed out at once and cannot use the app until you '
+          'unblock them. They see the reason when they sign in. Leave it '
+          'empty for an unpaid commission.',
+      hint: 'e.g. Three false orders',
       action: 'Block',
     );
-    if (!confirmed || !mounted) return;
+    if (reason == null || !mounted) return;
     try {
-      await ApiService.instance.patch(ApiConstants.adminBlockUser(id));
+      await ApiService.instance
+          .patch(ApiConstants.adminBlockUser(id), data: {'reason': reason});
       await _refreshCurrentTab();
       if (mounted) _showSuccess('User blocked.');
     } catch (e) {
@@ -1106,6 +1114,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 _badge('OFFLINE', AppColors.textHint),
               _deleteIconButton(() => _deleteUser(id, name)),
             ]),
+            _reason(driver),
 
             const SizedBox(height: 12),
 
@@ -1520,6 +1529,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 _badge('ACTIVE', AppColors.accent),
               _deleteIconButton(() => _deleteUser(id, name)),
             ]),
+            _reason(merchant),
             if (hasDebt) ...[
               const SizedBox(height: 10),
               Container(
@@ -2088,23 +2098,28 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ─── DIALOGS ──────────────────────────────────────
-  Future<String?> _showRejectDialog(String name) async {
+  // Null when the admin changed their mind.
+  Future<String?> _askReason({
+    required String title,
+    required String text,
+    required String hint,
+    required String action,
+  }) async {
     final ctrl = TextEditingController();
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Reject $name', style: AppTextStyles.headlineMedium),
+        title: Text(title, style: AppTextStyles.headlineMedium),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Give a reason for rejection:',
-                style: AppTextStyles.bodyMedium),
+            Text(text, style: AppTextStyles.bodyMedium),
             const SizedBox(height: 12),
             AppInput(
               controller: ctrl,
-              hint: 'e.g. Documents unclear',
+              hint: hint,
               label: 'Reason',
               // With our own words it still fits into two SMS.
               maxLength: 170,
@@ -2121,12 +2136,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: Text('Reject',
+            child: Text(action,
                 style:
                     AppTextStyles.labelLarge.copyWith(color: AppColors.error)),
           ),
         ],
       ),
+    );
+  }
+
+  // Why somebody is blocked, or a driver was refused.
+  Widget _reason(Map<String, dynamic> user) {
+    final reason = user['isBlocked'] == true
+        ? user['blockReason']
+        : user['verificationStatus'] == 'REJECTED'
+            ? user['rejectionReason']
+            : null;
+    if (reason == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text('Reason: $reason',
+          style: AppTextStyles.caption.copyWith(color: AppColors.error)),
     );
   }
 

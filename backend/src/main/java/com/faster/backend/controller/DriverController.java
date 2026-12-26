@@ -121,7 +121,7 @@ public class DriverController {
         String mode = locationService.getDriverMode(driverId);
 
         // NOTE: Map.of() caps out at 10 key-value pairs (20 args).
-        // This response needs 11, so Map.ofEntries() is used instead —
+        // This response needs more, so Map.ofEntries() is used instead —
         // it has no such limit.
         return ResponseEntity.ok(Map.ofEntries(
                 Map.entry("driverId", driverId),
@@ -131,6 +131,9 @@ public class DriverController {
                         driver.getVerificationStatus() != null
                                 ? driver.getVerificationStatus().name()
                                 : "PENDING"),
+                Map.entry("rejectionReason",
+                        driver.getRejectionReason() != null
+                                ? driver.getRejectionReason() : ""),
                 Map.entry("vehicleType",
                         driver.getVehicleType() != null
                                 ? driver.getVehicleType() : ""),
