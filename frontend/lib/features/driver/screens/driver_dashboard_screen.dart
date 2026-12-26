@@ -25,6 +25,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
+import '../../../shared/widgets/wrap_row.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
@@ -280,8 +281,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
       // happened to manually refresh, even though the debt was just
       // cleared. _loadData() re-fetches _debtInfo, which drives that UI.
       _loadData();
-      _showSuccess(data['message'] as String? ?? 'Your account is active again.');
-    } else if (type == 'PARTIAL_PAYMENT_RECEIVED' || type == 'COMMISSION_RECORDED') {
+      _showSuccess(
+          data['message'] as String? ?? 'Your account is active again.');
+    } else if (type == 'PARTIAL_PAYMENT_RECEIVED' ||
+        type == 'COMMISSION_RECORDED') {
       // Also previously silently dropped — refresh the debt/earnings
       // figures this screen shows without implying the account is
       // unblocked (only ACCOUNT_REACTIVATED means that).
@@ -335,8 +338,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     if (orderId == null || at < 0) return;
     setState(() => _offers.removeAt(at));
     if (at > 0) return; // it was not on screen yet
-    AppToast.info(
-        context, data['message'] as String? ?? 'This order is no longer available.');
+    AppToast.info(context,
+        data['message'] as String? ?? 'This order is no longer available.');
   }
 
   // ─── GPS STREAM ───────────────────────────────────
@@ -589,8 +592,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     // Offline, or no GPS update yet since the app was opened.
     final here = await LocationService.instance.getCurrentPosition();
     if (here == null || _disposed || _position.value != null) return;
-    _position.value = DriverPosition(
-        LatLng(here.latitude, here.longitude), DateTime.now());
+    _position.value =
+        DriverPosition(LatLng(here.latitude, here.longitude), DateTime.now());
   }
 
   // ─── UPDATE ORDER STATUS ──────────────────────────
@@ -664,7 +667,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Mission Control', style: AppTextStyles.displayMedium),
+                  Expanded(
+                      child: Text('Mission Control',
+                          style: AppTextStyles.displayMedium)),
                   Row(children: [
                     const NotificationBellButton(),
                     const SizedBox(width: 8),
@@ -721,7 +726,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
+                      Expanded(
+                          child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -735,7 +741,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                             style: AppTextStyles.bodyMedium,
                           ),
                         ],
-                      ),
+                      )),
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 500),
                         width: 52,
@@ -1009,7 +1015,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
       borderColor: AppColors.accent.withValues(alpha: 0.5),
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
+        WrapRow(children: [
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
@@ -1022,7 +1028,6 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                     fontWeight: FontWeight.w800,
                     letterSpacing: 1)),
           ),
-          const Spacer(),
           StatusBadge(status: status),
         ]),
         const SizedBox(height: 12),
@@ -1096,9 +1101,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     return AppButton(
       label: stage.nextLabel,
       icon: stage.nextIcon,
-      color: order['status'] == 'PICKED_UP'
-          ? AppColors.accent
-          : AppColors.primary,
+      color:
+          order['status'] == 'PICKED_UP' ? AppColors.accent : AppColors.primary,
       textColor: AppColors.background,
       isLoading: _isUpdatingOrder,
       onPressed: () => _updateOrderStatus(order['id'] as int, stage),
@@ -1247,8 +1251,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                 GlassCard(
                   padding: const EdgeInsets.all(20),
                   child: Column(children: [
-                    _orderDetailRow(Icons.store_outlined, 'Pickup',
-                        pickup, AppColors.primary),
+                    _orderDetailRow(Icons.store_outlined, 'Pickup', pickup,
+                        AppColors.primary),
                     const SizedBox(height: 12),
                     _orderDetailRow(Icons.location_on_outlined, 'Delivery',
                         address.toString(), AppColors.accent),
@@ -1373,19 +1377,15 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(order['trackingCode'] ?? '',
-                                        style: AppTextStyles.labelLarge
-                                            .copyWith(
-                                                color: AppColors.primary)),
-                                    StatusBadge(
-                                      status: order['status'] ?? '',
-                                      isRide: order['orderType'] == 'MOBILITY',
-                                    ),
-                                  ]),
+                              WrapRow(children: [
+                                Text(order['trackingCode'] ?? '',
+                                    style: AppTextStyles.labelLarge
+                                        .copyWith(color: AppColors.primary)),
+                                StatusBadge(
+                                  status: order['status'] ?? '',
+                                  isRide: order['orderType'] == 'MOBILITY',
+                                ),
+                              ]),
                               const SizedBox(height: 8),
                               Text('Pickup: ${order['pickupAddress'] ?? 'N/A'}',
                                   style: AppTextStyles.bodyMedium,
@@ -1397,18 +1397,15 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 8),
-                              Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                        'Collect: ${money(order['grandTotal'] ?? 0)}',
-                                        style: AppTextStyles.price),
-                                    Text(
-                                        'Fee: ${money(order['commissionAmount'] ?? 0)}',
-                                        style: AppTextStyles.bodyMedium
-                                            .copyWith(color: AppColors.error)),
-                                  ]),
+                              WrapRow(children: [
+                                Text(
+                                    'Collect: ${money(order['grandTotal'] ?? 0)}',
+                                    style: AppTextStyles.price),
+                                Text(
+                                    'Fee: ${money(order['commissionAmount'] ?? 0)}',
+                                    style: AppTextStyles.bodyMedium
+                                        .copyWith(color: AppColors.error)),
+                              ]),
                             ],
                           ),
                         );
@@ -1478,7 +1475,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
           GlassCard(
             padding: const EdgeInsets.all(20),
             child: Column(children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              WrapRow(children: [
                 Text('Commission Due', style: AppTextStyles.headlineSmall),
                 Text(money(debt),
                     style: AppTextStyles.price.copyWith(
@@ -1495,7 +1492,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                 ),
               ),
               const SizedBox(height: 8),
-              Text('${money(debt)} accumulated', style: AppTextStyles.bodyMedium),
+              Text('${money(debt)} accumulated',
+                  style: AppTextStyles.bodyMedium),
               if (debt > 0) ...[
                 const SizedBox(height: 12),
                 const Divider(color: AppColors.glassBorder),

@@ -135,20 +135,14 @@ void main() {
     await tester.ensureVisible(find.text('Direct Delivery Order'));
     await tester.pump();
     await tester.tap(find.text('Direct Delivery Order'));
-    // The Direct Delivery sheet embeds GooglePlacesSearchField, which has
-    // a pre-existing (unrelated to this SnackBar->AppToast migration)
-    // overflow — drain it on every pump instead of pumpAndSettle (which
-    // would otherwise surface it as a test failure).
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
-      tester.takeException();
     }
 
     // Pickup is left empty — tap Place Order straight away.
     await tester.ensureVisible(find.text('Place Order'));
     await tester.tap(find.text('Place Order'));
     await tester.pump();
-    tester.takeException();
 
     expect(find.text('Set pickup location'), findsOneWidget);
     expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
@@ -156,7 +150,6 @@ void main() {
 
     await tester.pump(AppToast.displayDuration);
     await tester.pump();
-    tester.takeException();
   });
 
   testWidgets(

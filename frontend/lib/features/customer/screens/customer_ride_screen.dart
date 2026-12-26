@@ -15,6 +15,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/wrap_row.dart';
 import 'customer_order_tracking_screen.dart';
 
 // ─── Saved destination model ──────────────────────────
@@ -100,8 +101,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     });
     var fares = <String, double>{};
     try {
-      final res =
-          await ApiService.instance.post(ApiConstants.quoteRide, data: {
+      final res = await ApiService.instance.post(ApiConstants.quoteRide, data: {
         'pickupLat': _pickupLat,
         'pickupLng': _pickupLng,
         'deliveryLat': _dropoffLat,
@@ -407,6 +407,8 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // The vehicle cards grow with the text.
+    final card = MediaQuery.textScalerOf(context).scale(96);
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -427,14 +429,16 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                       child: const Icon(Icons.arrow_back_rounded,
                           color: AppColors.textPrimary, size: 20))),
               const SizedBox(width: AppSpacing.lg),
-              Text('Request a Ride', style: AppTextStyles.headlineMedium),
+              Expanded(
+                  child: Text('Request a Ride',
+                      style: AppTextStyles.headlineMedium)),
             ]),
           ),
           const SizedBox(height: AppSpacing.lg),
 
           // Vehicle selector
           SizedBox(
-            height: 96,
+            height: card,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
@@ -450,10 +454,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    width: 96,
-                    // sm, not md: avoids widening this card's pre-existing
-                    // vertical overflow (3-line label/fare content in a
-                    // fixed 96x96 box).
+                    width: card,
                     padding: const EdgeInsets.all(AppSpacing.sm),
                     decoration: BoxDecoration(
                         color: isSel
@@ -512,18 +513,25 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                     const Icon(Icons.payments_outlined,
                         color: AppColors.accent, size: 20),
                     const SizedBox(width: AppSpacing.md),
-                    Text('Cash fare: ', style: AppTextStyles.bodyMedium),
-                    Text(_fareText(_selectedVehicle),
-                        style: AppTextStyles.price),
-                    const Spacer(),
-                    Text('Pay driver on arrival', style: AppTextStyles.caption),
+                    Expanded(
+                        child: WrapRow(children: [
+                      Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text('Cash fare: ',
+                                style: AppTextStyles.bodyMedium),
+                            Text(_fareText(_selectedVehicle),
+                                style: AppTextStyles.price),
+                          ]),
+                      Text('Pay driver on arrival',
+                          style: AppTextStyles.caption),
+                    ])),
                   ])),
               const SizedBox(height: AppSpacing.xl),
 
               // Pickup
-              Row(children: [
+              WrapRow(children: [
                 Text('Pickup Location', style: AppTextStyles.headlineSmall),
-                const Spacer(),
                 GestureDetector(
                   onTap: _detectPickup,
                   child: Container(

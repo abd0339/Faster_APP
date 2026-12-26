@@ -52,11 +52,9 @@ void main() {
   });
   tearDown(AppToast.debugReset);
 
-  // The vehicle cards of the ride screen overflow a little in tests.
   Future<void> settle(WidgetTester tester, [int ms = 700]) async {
     for (var t = 0; t < ms; t += 50) {
       await tester.pump(const Duration(milliseconds: 50));
-      tester.takeException();
     }
   }
 

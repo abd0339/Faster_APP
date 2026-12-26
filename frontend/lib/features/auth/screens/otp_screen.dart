@@ -234,9 +234,10 @@ class _OtpScreenState extends State<OtpScreen>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: List.generate(6, (i) {
                         final isFilled = _controllers[i].text.isNotEmpty;
-                        return Container(
-                          width: 46,
-                          height: 56,
+                        return Flexible(
+                            child: Container(
+                          constraints: const BoxConstraints(maxWidth: 46),
+                          height: MediaQuery.textScalerOf(context).scale(56),
                           margin: const EdgeInsets.symmetric(horizontal: 4),
                           decoration: BoxDecoration(
                             color: isFilled
@@ -270,7 +271,7 @@ class _OtpScreenState extends State<OtpScreen>
                               contentPadding: EdgeInsets.zero,
                             ),
                           ),
-                        );
+                        ));
                       }),
                     ),
 

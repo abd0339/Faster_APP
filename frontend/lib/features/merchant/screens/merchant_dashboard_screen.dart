@@ -33,6 +33,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
+import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -790,7 +791,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
             Future<double?> resolveTotalPriceUsd() async {
               double totalPrice = price;
               if (priceCurrency == 'LBP') {
-                final rate = await ExchangeRateService.instance.getCurrentRate();
+                final rate =
+                    await ExchangeRateService.instance.getCurrentRate();
                 totalPrice = CurrencyConverter.lbpToUsd(price, rate);
               }
               if (totalPrice < 0.01) {
@@ -836,7 +838,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 final phone = phoneE164;
                 final landmark = landmarkCtrl.text.trim();
                 if (phone.isEmpty || landmark.isEmpty) {
-                  AppToast.error(context, 'Phone and delivery address required');
+                  AppToast.error(
+                      context, 'Phone and delivery address required');
                   setSheet(() => isCreatingOrder = false);
                   return;
                 }
@@ -972,12 +975,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 const SizedBox(height: 16),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Row(children: [
+                  child: WrapRow(children: [
                     Text('Create New Order',
                         style: AppTextStyles.headlineLarge),
-                    const Spacer(),
                     // O2O Toggle
-                    Row(children: [
+                    Row(mainAxisSize: MainAxisSize.min, children: [
                       Text('O2O',
                           style: AppTextStyles.caption.copyWith(
                               color: isO2O
@@ -1015,10 +1017,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                         const Icon(Icons.phone_outlined,
                             size: 14, color: AppColors.accent),
                         const SizedBox(width: 6),
-                        Text('Offline Customer Mode',
-                            style: AppTextStyles.caption.copyWith(
-                                color: AppColors.accent,
-                                fontWeight: FontWeight.w600)),
+                        Expanded(
+                            child: Text('Offline Customer Mode',
+                                style: AppTextStyles.caption.copyWith(
+                                    color: AppColors.accent,
+                                    fontWeight: FontWeight.w600))),
                       ]),
                     ),
                   ),
@@ -1035,10 +1038,9 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         // ── PICKUP ADDRESS ────────────────
-                        Row(children: [
+                        WrapRow(children: [
                           Text('Pickup Address',
                               style: AppTextStyles.headlineSmall),
-                          const Spacer(),
                           GestureDetector(
                             onTap: detectPickup,
                             child: Container(
@@ -1090,9 +1092,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                               const Icon(Icons.gps_fixed_rounded,
                                   color: AppColors.accent, size: 12),
                               const SizedBox(width: 4),
-                              Text('GPS coordinates stored for driver',
-                                  style: AppTextStyles.caption
-                                      .copyWith(color: AppColors.accent)),
+                              Expanded(
+                                  child: Text(
+                                      'GPS coordinates stored for driver',
+                                      style: AppTextStyles.caption
+                                          .copyWith(color: AppColors.accent))),
                             ]),
                           ),
 
@@ -1429,7 +1433,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                         : AppColors.primary,
                                   ),
                                   const SizedBox(width: 8),
-                                  Text(
+                                  Expanded(
+                                      child: Text(
                                     o2oDeliveryLat != null
                                         ? 'Location pinned on map'
                                         : 'Pick exact location on map',
@@ -1438,7 +1443,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                           ? AppColors.accent
                                           : AppColors.primary,
                                     ),
-                                  ),
+                                  )),
                                 ],
                               ),
                             ),
@@ -1456,8 +1461,10 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                   const Icon(Icons.chat_rounded,
                                       color: Color(0xFF25D366), size: 18),
                                   const SizedBox(width: 8),
-                                  Text('Does the customer have WhatsApp?',
-                                      style: AppTextStyles.headlineSmall),
+                                  Expanded(
+                                      child: Text(
+                                          'Does the customer have WhatsApp?',
+                                          style: AppTextStyles.headlineSmall)),
                                 ]),
                                 const SizedBox(height: 10),
                                 Row(children: [

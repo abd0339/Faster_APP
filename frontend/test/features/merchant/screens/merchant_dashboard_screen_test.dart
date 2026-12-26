@@ -111,20 +111,14 @@ void main() {
     }
 
     await tester.tap(find.text('New Order'));
-    // The sheet embeds GooglePlacesSearchField, which has a pre-existing
-    // (unrelated to this SnackBar->AppToast migration) overflow — drain it
-    // on every pump instead of pumpAndSettle (which would otherwise surface
-    // it as a test failure).
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
-      tester.takeException();
     }
 
     // Price is left empty — tap Create Order straight away.
     await tester.ensureVisible(find.text('Create Order'));
     await tester.tap(find.text('Create Order'));
     await tester.pump();
-    tester.takeException();
 
     expect(find.text('Enter a valid order price'), findsOneWidget);
     expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
@@ -132,7 +126,6 @@ void main() {
 
     await tester.pump(AppToast.displayDuration);
     await tester.pump();
-    tester.takeException();
   });
 
   testWidgets(
@@ -170,8 +163,8 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    routing.ordersResponder = (_) async =>
-        FakeHttpClientRequest(FakeHttpClientResponse('[]'));
+    routing.ordersResponder =
+        (_) async => FakeHttpClientRequest(FakeHttpClientResponse('[]'));
 
     await tester.pumpWidget(_buildApp());
     await tester.pump();
@@ -205,8 +198,8 @@ void main() {
         'deliveryAddress': '456 Oak Ave',
       },
     ]);
-    routing.ordersResponder = (_) async =>
-        FakeHttpClientRequest(FakeHttpClientResponse(orderJson));
+    routing.ordersResponder =
+        (_) async => FakeHttpClientRequest(FakeHttpClientResponse(orderJson));
 
     await tester.pumpWidget(
       _buildApp(
@@ -297,7 +290,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
   });
 
-  testWidgets('a tapped order notification opens the orders with their contents',
+  testWidgets(
+      'a tapped order notification opens the orders with their contents',
       (tester) async {
     tester.view.physicalSize = const Size(1200, 2600);
     tester.view.devicePixelRatio = 1.0;
@@ -347,8 +341,8 @@ void main() {
       'deliveryAddress': 'Hamra',
       'orderType': 'LOGISTICS',
     };
-    routing.ordersResponder = (_) async => FakeHttpClientRequest(
-        FakeHttpClientResponse(jsonEncode([
+    routing.ordersResponder = (_) async =>
+        FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode([
           order,
           {...order, 'id': 5, 'trackingCode': 'ORD005', 'status': 'PICKED_UP'},
         ])));
@@ -394,13 +388,13 @@ void main() {
           'deliveryAddress': 'Hamra',
           'orderType': 'LOGISTICS',
         };
-    routing.ordersResponder = (_) async => FakeHttpClientRequest(
-        FakeHttpClientResponse(jsonEncode([
-          order(1, 'PENDING'),
-          order(2, 'ACCEPTED'),
-          order(3, 'PREPARING'),
-          order(4, 'PICKED_UP'),
-        ])));
+    routing.ordersResponder =
+        (_) async => FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode([
+              order(1, 'PENDING'),
+              order(2, 'ACCEPTED'),
+              order(3, 'PREPARING'),
+              order(4, 'PICKED_UP'),
+            ])));
     routing.statusRequests.clear();
     await tester.pumpWidget(_buildApp());
     for (var i = 0; i < 15; i++) {

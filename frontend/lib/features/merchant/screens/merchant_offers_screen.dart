@@ -237,11 +237,13 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
       child: Row(
         children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Offers', style: AppTextStyles.displayMedium),
-            Text('Promotions & campaigns', style: AppTextStyles.bodyMedium),
-          ]),
-          const Spacer(),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text('Offers', style: AppTextStyles.displayMedium),
+                Text('Promotions & campaigns', style: AppTextStyles.bodyMedium),
+              ])),
           GestureDetector(
             onTap: _loadAll,
             child: Container(
@@ -455,24 +457,28 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                 const SizedBox(height: 4),
 
                 // ─── Dates + usage ──────────────
-                Row(children: [
-                  const Icon(Icons.calendar_today_outlined,
-                      size: 13, color: AppColors.textHint),
-                  const SizedBox(width: 4),
-                  Text(
-                    _formatDates(offer['startDate'], offer['endDate']),
-                    style: AppTextStyles.caption,
-                  ),
-                  if (offer['usageLimit'] != null) ...[
-                    const SizedBox(width: 12),
-                    const Icon(Icons.people_outline,
+                Wrap(spacing: 12, runSpacing: 4, children: [
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.calendar_today_outlined,
                         size: 13, color: AppColors.textHint),
                     const SizedBox(width: 4),
-                    Text(
-                      '${offer['usageCount'] ?? 0}/${offer['usageLimit']} used',
+                    Flexible(
+                        child: Text(
+                      _formatDates(offer['startDate'], offer['endDate']),
                       style: AppTextStyles.caption,
-                    ),
-                  ],
+                    )),
+                  ]),
+                  if (offer['usageLimit'] != null)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.people_outline,
+                          size: 13, color: AppColors.textHint),
+                      const SizedBox(width: 4),
+                      Flexible(
+                          child: Text(
+                        '${offer['usageCount'] ?? 0}/${offer['usageLimit']} used',
+                        style: AppTextStyles.caption,
+                      )),
+                    ]),
                 ]),
 
                 const SizedBox(height: 12),
@@ -880,8 +886,8 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                               final catId = cat['id'] as int;
                               final isSelected = selectedCatIds.contains(catId);
                               return GestureDetector(
-                                onTap: () =>
-                                    setSheet(() => toggleId(selectedCatIds, catId)),
+                                onTap: () => setSheet(
+                                    () => toggleId(selectedCatIds, catId)),
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 150),
                                   padding: const EdgeInsets.symmetric(
@@ -971,8 +977,8 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                   final isSel =
                                       selectedItemIds.contains(itemId);
                                   return GestureDetector(
-                                    onTap: () => setSheet(
-                                        () => toggleId(selectedItemIds, itemId)),
+                                    onTap: () => setSheet(() =>
+                                        toggleId(selectedItemIds, itemId)),
                                     child: Container(
                                       margin: const EdgeInsets.only(bottom: 8),
                                       padding: const EdgeInsets.all(12),
@@ -1074,8 +1080,13 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                     .first,
                               if (endDate != null)
                                 // The chosen end date is the offer's last day.
-                                'endDate': DateTime(endDate!.year,
-                                        endDate!.month, endDate!.day, 23, 59, 59)
+                                'endDate': DateTime(
+                                        endDate!.year,
+                                        endDate!.month,
+                                        endDate!.day,
+                                        23,
+                                        59,
+                                        59)
                                     .toIso8601String()
                                     .split('.')
                                     .first,

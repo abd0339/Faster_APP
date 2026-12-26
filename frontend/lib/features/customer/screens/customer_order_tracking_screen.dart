@@ -261,11 +261,10 @@ class _CustomerOrderTrackingScreenState
   void _openLiveMap() {
     final order = _order;
     if (order == null) return;
-    LatLng? point(String lat, String lng) =>
-        order[lat] is num && order[lng] is num
-            ? LatLng((order[lat] as num).toDouble(),
-                (order[lng] as num).toDouble())
-            : null;
+    LatLng? point(String lat, String lng) => order[lat] is num &&
+            order[lng] is num
+        ? LatLng((order[lat] as num).toDouble(), (order[lng] as num).toDouble())
+        : null;
     final fromStore = order['hasStore'] == true;
     Navigator.push(
       context,
@@ -393,7 +392,8 @@ class _CustomerOrderTrackingScreenState
                   ),
                 ),
                 const SizedBox(width: 14),
-                Column(
+                Expanded(
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Track Order', style: AppTextStyles.headlineMedium),
@@ -403,8 +403,7 @@ class _CustomerOrderTrackingScreenState
                           .copyWith(color: AppColors.primary),
                     ),
                   ],
-                ),
-                const Spacer(),
+                )),
                 GestureDetector(
                   onTap: _loadOrder,
                   child: Container(
@@ -686,9 +685,8 @@ class _CustomerOrderTrackingScreenState
   Widget _driverCard(Map driver) {
     final plate = driver['vehiclePlate'] as String?;
     final vehicle = driver['vehicleType'] as String?;
-    final details = [vehicle, plate]
-        .where((v) => v != null && v.isNotEmpty)
-        .join(' • ');
+    final details =
+        [vehicle, plate].where((v) => v != null && v.isNotEmpty).join(' • ');
     return GlassCard(
       padding: const EdgeInsets.all(16),
       child: Row(children: [
@@ -774,7 +772,8 @@ class _CustomerOrderTrackingScreenState
             ),
         ]),
         const SizedBox(width: 14),
-        Padding(
+        Expanded(
+            child: Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -793,7 +792,7 @@ class _CustomerOrderTrackingScreenState
                 ),
             ],
           ),
-        ),
+        )),
       ],
     );
   }

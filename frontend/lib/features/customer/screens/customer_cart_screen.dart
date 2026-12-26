@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/wrap_row.dart';
 import '../services/cart_service.dart';
 import 'customer_order_tracking_screen.dart';
 
@@ -309,7 +310,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.lg),
-                Column(
+                Expanded(
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Your Cart', style: AppTextStyles.headlineMedium),
@@ -319,7 +321,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           .copyWith(color: AppColors.primary),
                     ),
                   ],
-                ),
+                )),
               ]),
             ),
 
@@ -343,10 +345,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           const SizedBox(height: AppSpacing.xl),
 
                           // ─── Address ─────────────
-                          Row(children: [
+                          WrapRow(children: [
                             Text('Delivery Address',
                                 style: AppTextStyles.headlineSmall),
-                            const Spacer(),
                             // GPS detect button
                             GestureDetector(
                               onTap: _detectLocation,

@@ -15,6 +15,7 @@ import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/edit_name_dialog.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/wrap_row.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../../core/utils/money.dart';
@@ -287,7 +288,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   // On that specific rejection, show a confirmation dialog (old rate,
   // new rate, one sample conversion for each) and, if the admin
   // confirms, resubmit with confirm:true.
-  Future<void> _submitExchangeRate(double newRate, {required bool confirm}) async {
+  Future<void> _submitExchangeRate(double newRate,
+      {required bool confirm}) async {
     setState(() => _exchangeRateSaving = true);
     try {
       final res = await ApiService.instance.put(
@@ -427,8 +429,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       title: 'Change name',
       currentName: currentName,
       save: (name) async {
-        final res = await ApiService.instance.patch(ApiConstants.adminUserName(id),
-            data: {'fullName': name});
+        final res = await ApiService.instance
+            .patch(ApiConstants.adminUserName(id), data: {'fullName': name});
         return (res.data as Map)['fullName'] as String? ?? name;
       },
     );
@@ -596,20 +598,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
+  // Six tabs or two cards next to each other are then too much for a phone.
+  bool get _largeText => MediaQuery.textScalerOf(context).scale(10) > 13;
+
   // ─── HEADER ───────────────────────────────────────
   Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
       child: Row(
         children: [
-          Column(
+          Expanded(
+              child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Admin Panel', style: AppTextStyles.displayMedium),
               Text('Platform control center', style: AppTextStyles.bodyMedium),
             ],
-          ),
-          const Spacer(),
+          )),
           // Refresh
           GestureDetector(
             onTap: _refreshCurrentTab,
@@ -655,10 +660,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       (Icons.reviews_outlined, 'Feedback'),
     ];
 
+    final height = 28 + MediaQuery.textScalerOf(context).scale(20);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
       child: Container(
-        height: 48,
+        height: height,
         decoration: BoxDecoration(
           color: AppColors.glassWhite,
           borderRadius: BorderRadius.circular(14),
@@ -675,9 +681,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           unselectedLabelColor: AppColors.textHint,
           dividerColor: Colors.transparent,
           padding: const EdgeInsets.all(4),
-          labelPadding: EdgeInsets.zero,
+          isScrollable: _largeText,
+          tabAlignment: _largeText ? TabAlignment.start : null,
+          labelPadding: EdgeInsets.symmetric(horizontal: _largeText ? 12 : 0),
           tabs: tabs
               .map((t) => Tab(
+                    height: height - 10,
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -778,13 +787,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             const SizedBox(height: 16),
 
             // Stats grid
-            GridView.count(
+            GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              crossAxisCount: 2,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 1.5,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: _largeText ? 1 : 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                mainAxisExtent: 64 + MediaQuery.textScalerOf(context).scale(60),
+              ),
               children: [
                 _statCard('Total Orders', '${_stats!['totalOrders'] ?? 0}',
                     Icons.receipt_long_outlined, AppColors.primary),
@@ -816,7 +827,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     const Icon(Icons.today_rounded,
                         color: AppColors.primary, size: 18),
                     const SizedBox(width: 8),
-                    Text("Today's Summary", style: AppTextStyles.headlineSmall),
+                    Expanded(
+                        child: Text("Today's Summary",
+                            style: AppTextStyles.headlineSmall)),
                   ]),
                   const SizedBox(height: 16),
                   _summaryRow('Orders Today', '${_stats!['todayOrders'] ?? 0}',
@@ -845,8 +858,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     const Icon(Icons.currency_exchange_rounded,
                         color: AppColors.primary, size: 18),
                     const SizedBox(width: 8),
-                    Text('USD / LBP Exchange Rate',
-                        style: AppTextStyles.headlineSmall),
+                    Expanded(
+                        child: Text('USD / LBP Exchange Rate',
+                            style: AppTextStyles.headlineSmall)),
                   ]),
                   const SizedBox(height: 16),
                   if (_exchangeRateLoading)
@@ -918,7 +932,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: AppTextStyles.bodyMedium),
+          Expanded(child: Text(label, style: AppTextStyles.bodyMedium)),
           Text(value, style: AppTextStyles.labelLarge.copyWith(color: color)),
         ],
       ),
@@ -1015,25 +1029,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             const SizedBox(height: 12),
 
             // Info row
-            Row(children: [
-              if (mode.isNotEmpty) ...[
-                const Icon(Icons.directions_bike_outlined,
-                    size: 13, color: AppColors.textHint),
-                const SizedBox(width: 4),
-                Text(mode, style: AppTextStyles.caption),
-                const SizedBox(width: 16),
-              ],
-              const Icon(Icons.account_balance_wallet_outlined,
-                  size: 13, color: AppColors.warning),
-              const SizedBox(width: 4),
-              Text('Debt: ${money(debt)}',
-                  style: AppTextStyles.caption.copyWith(
-                    color:
-                        double.tryParse(debt) != null && double.parse(debt) > 0
-                            ? AppColors.warning
-                            : AppColors.textHint,
-                  )),
-              const Spacer(),
+            WrapRow(children: [
+              Wrap(spacing: 16, runSpacing: 4, children: [
+                if (mode.isNotEmpty)
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.directions_bike_outlined,
+                        size: 13, color: AppColors.textHint),
+                    const SizedBox(width: 4),
+                    Text(mode, style: AppTextStyles.caption),
+                  ]),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.account_balance_wallet_outlined,
+                      size: 13, color: AppColors.warning),
+                  const SizedBox(width: 4),
+                  Flexible(
+                      child: Text('Debt: ${money(debt)}',
+                          style: AppTextStyles.caption.copyWith(
+                            color: double.tryParse(debt) != null &&
+                                    double.parse(debt) > 0
+                                ? AppColors.warning
+                                : AppColors.textHint,
+                          ))),
+                ]),
+              ]),
               if (verStatus.isNotEmpty) _badge(verStatus, _verColor(verStatus)),
             ]),
 
@@ -1154,7 +1172,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       child: IconButton.outlined(
         tooltip: 'Change name',
         onPressed: () => _editUserName(id, name),
-        icon: const Icon(Icons.edit_outlined, color: AppColors.primary, size: 20),
+        icon:
+            const Icon(Icons.edit_outlined, color: AppColors.primary, size: 20),
       ),
     );
   }
@@ -1408,10 +1427,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   const Icon(Icons.account_balance_wallet_outlined,
                       color: AppColors.warning, size: 14),
                   const SizedBox(width: 6),
-                  Text('Commission owed: ${money(debt)}',
-                      style: AppTextStyles.caption.copyWith(
-                          color: AppColors.warning,
-                          fontWeight: FontWeight.w700)),
+                  Expanded(
+                      child: Text('Commission owed: ${money(debt)}',
+                          style: AppTextStyles.caption.copyWith(
+                              color: AppColors.warning,
+                              fontWeight: FontWeight.w700))),
                 ]),
               ),
             ],
@@ -1527,14 +1547,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              Text(tracking,
-                  style: AppTextStyles.labelLarge
-                      .copyWith(color: AppColors.primary)),
-              const Spacer(),
-              StatusBadge(
-                status: status,
-                isRide: order['orderType'] == 'MOBILITY',
-              ),
+              Expanded(
+                  child: WrapRow(children: [
+                Text(tracking,
+                    style: AppTextStyles.labelLarge
+                        .copyWith(color: AppColors.primary)),
+                StatusBadge(
+                  status: status,
+                  isRide: order['orderType'] == 'MOBILITY',
+                ),
+              ])),
               _deleteIconButton(() => _deleteOrder(id, tracking)),
             ]),
             const SizedBox(height: 8),
@@ -1844,28 +1866,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             ],
             if (driverStars != null || merchantStars != null) ...[
               const SizedBox(height: 8),
-              Row(children: [
-                if (driverStars != null) ...[
-                  const Icon(Icons.star_rounded,
-                      size: 14, color: AppColors.warning),
-                  const SizedBox(width: 4),
-                  Text('Driver: $driverStars/5', style: AppTextStyles.caption),
-                  const SizedBox(width: 14),
-                ],
-                if (merchantStars != null) ...[
-                  const Icon(Icons.star_rounded,
-                      size: 14, color: AppColors.warning),
-                  const SizedBox(width: 4),
-                  Text(
-                      '${merchantName ?? (merchantId != null ? "Store #$merchantId" : "Store")}: $merchantStars/5',
-                      style: AppTextStyles.caption),
-                ],
+              Wrap(spacing: 14, runSpacing: 4, children: [
+                for (final stars in [
+                  if (driverStars != null) 'Driver: $driverStars/5',
+                  if (merchantStars != null)
+                    '${merchantName ?? (merchantId != null ? "Store #$merchantId" : "Store")}: $merchantStars/5',
+                ])
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.star_rounded,
+                        size: 14, color: AppColors.warning),
+                    const SizedBox(width: 4),
+                    Flexible(child: Text(stars, style: AppTextStyles.caption)),
+                  ]),
               ]),
             ],
             const SizedBox(height: 8),
-            Row(children: [
+            WrapRow(children: [
               Text(dateStr, style: AppTextStyles.caption),
-              const Spacer(),
               if (isNegative && !resolved)
                 GestureDetector(
                   onTap: () => _resolveFeedback(id),
@@ -1894,7 +1911,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(children: [
-        Text(title, style: AppTextStyles.headlineSmall),
+        Flexible(child: Text(title, style: AppTextStyles.headlineSmall)),
         const SizedBox(width: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

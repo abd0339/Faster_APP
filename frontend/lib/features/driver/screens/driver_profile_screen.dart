@@ -185,14 +185,15 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                               : AppColors.textSecondary,
                         ),
                         const SizedBox(width: 8),
-                        Text(
+                        Flexible(
+                            child: Text(
                           v['label'],
                           style: AppTextStyles.labelLarge.copyWith(
                             color: isSelected
                                 ? AppColors.primary
                                 : AppColors.textSecondary,
                           ),
-                        ),
+                        )),
                       ],
                     ),
                   ),
@@ -278,17 +279,13 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                       : AppColors.error.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: _submitted
-                        ? AppColors.success
-                        : AppColors.error,
+                    color: _submitted ? AppColors.success : AppColors.error,
                   ),
                 ),
                 child: Text(
                   _statusMessage!,
                   style: AppTextStyles.bodyMedium.copyWith(
-                    color: _submitted
-                        ? AppColors.success
-                        : AppColors.error,
+                    color: _submitted ? AppColors.success : AppColors.error,
                   ),
                 ),
               ),

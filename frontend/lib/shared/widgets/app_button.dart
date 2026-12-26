@@ -50,9 +50,12 @@ class _AppButtonState extends State<AppButton> {
         scale: _isPressed ? 0.97 : 1.0,
         duration: AppMotion.microDuration,
         curve: AppMotion.microCurve,
-        child: SizedBox(
-          width: widget.isFullWidth ? double.infinity : null,
-          height: widget.height,
+        child: ConstrainedBox(
+          // Higher when large text needs two lines.
+          constraints: BoxConstraints(
+            minWidth: widget.isFullWidth ? double.infinity : 0,
+            minHeight: widget.height,
+          ),
           child: ElevatedButton(
             onPressed: widget.isLoading
                 ? null
@@ -87,10 +90,13 @@ class _AppButtonState extends State<AppButton> {
                         Icon(widget.icon, size: 20),
                         const SizedBox(width: 8),
                       ],
-                      Text(
-                        widget.label,
-                        style: AppTextStyles.button.copyWith(
-                          color: widget.textColor ?? AppColors.background,
+                      Flexible(
+                        child: Text(
+                          widget.label,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.button.copyWith(
+                            color: widget.textColor ?? AppColors.background,
+                          ),
                         ),
                       ),
                     ],
@@ -146,9 +152,11 @@ class _AppOutlineButtonState extends State<AppOutlineButton> {
         scale: _isPressed ? 0.97 : 1.0,
         duration: AppMotion.microDuration,
         curve: AppMotion.microCurve,
-        child: SizedBox(
-          width: double.infinity,
-          height: widget.height,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: double.infinity,
+            minHeight: widget.height,
+          ),
           child: OutlinedButton(
             onPressed: widget.onPressed == null
                 ? null
@@ -192,12 +200,15 @@ class _AppOutlineButtonState extends State<AppOutlineButton> {
                   ),
                   const SizedBox(width: 8),
                 ],
-                Text(
-                  widget.label,
-                  style: AppTextStyles.buttonOutline.copyWith(
-                    color: widget.onPressed == null
-                        ? resolvedTextColor.withValues(alpha: 0.4)
-                        : resolvedTextColor,
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    textAlign: TextAlign.center,
+                    style: AppTextStyles.buttonOutline.copyWith(
+                      color: widget.onPressed == null
+                          ? resolvedTextColor.withValues(alpha: 0.4)
+                          : resolvedTextColor,
+                    ),
                   ),
                 ),
               ],

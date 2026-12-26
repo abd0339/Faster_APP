@@ -647,7 +647,9 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
             Row(children: [
               Icon(icon, color: color, size: 14),
               const SizedBox(width: 4),
-              Text(label, style: AppTextStyles.caption.copyWith(color: color)),
+              Flexible(
+                  child: Text(label,
+                      style: AppTextStyles.caption.copyWith(color: color))),
             ]),
             const SizedBox(height: 4),
             Text(

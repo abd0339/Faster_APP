@@ -552,13 +552,15 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
         Icon(icon, size: 16, color: AppColors.textHint),
         const SizedBox(width: 8),
         Text(label, style: AppTextStyles.bodyMedium),
-        const Spacer(),
-        Text(
+        const SizedBox(width: 8),
+        Expanded(
+            child: Text(
           value,
+          textAlign: TextAlign.end,
           style: highlight
               ? AppTextStyles.headlineSmall.copyWith(color: AppColors.accent)
               : AppTextStyles.bodyMedium,
-        ),
+        )),
       ],
     );
   }

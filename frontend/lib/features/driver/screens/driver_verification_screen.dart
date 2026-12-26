@@ -124,9 +124,21 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
   // Document types shown, in order — label + required flag
   static const _docTypes = [
     {'type': 'PROFILE_PHOTO', 'label': 'Your Photo', 'required': true},
-    {'type': 'NATIONAL_ID', 'label': 'National ID / Passport', 'required': true},
-    {'type': 'LICENSE_FRONT', 'label': "Driver's License (front)", 'required': false},
-    {'type': 'LICENSE_BACK', 'label': "Driver's License (back)", 'required': false},
+    {
+      'type': 'NATIONAL_ID',
+      'label': 'National ID / Passport',
+      'required': true
+    },
+    {
+      'type': 'LICENSE_FRONT',
+      'label': "Driver's License (front)",
+      'required': false
+    },
+    {
+      'type': 'LICENSE_BACK',
+      'label': "Driver's License (back)",
+      'required': false
+    },
   ];
 
   @override
@@ -213,8 +225,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
         _uploadingDocType = docType;
       });
 
-      final filename =
-          picked.name.isNotEmpty ? picked.name : '$docType.jpg';
+      final filename = picked.name.isNotEmpty ? picked.name : '$docType.jpg';
 
       await ApiService.instance.uploadImageBytes(
         ApiConstants.driverDocumentUpload(docType),
@@ -262,8 +273,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             ListTile(
               leading: const Icon(Icons.photo_library_rounded,
                   color: AppColors.primary),
-              title: Text('Choose from gallery',
-                  style: AppTextStyles.bodyMedium),
+              title:
+                  Text('Choose from gallery', style: AppTextStyles.bodyMedium),
               onTap: () {
                 Navigator.pop(ctx);
                 _pickAndUploadDoc(docType, ImageSource.gallery);
@@ -407,8 +418,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
     if (_isCheckingStatus) {
       return const Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(
-            child: CircularProgressIndicator(color: AppColors.primary)),
+        body:
+            Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     }
 
@@ -488,8 +499,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             ),
           ),
           AccountButton(
-            onLogout: () =>
-                context.read<AuthBloc>().add(LogoutRequested()),
+            onLogout: () => context.read<AuthBloc>().add(LogoutRequested()),
           ),
         ],
       ),
@@ -728,7 +738,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                   color: AppColors.primary,
                 ),
                 const SizedBox(width: 16),
-                Column(
+                Expanded(
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -743,8 +754,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                           .copyWith(color: AppColors.accent),
                     ),
                   ],
-                ),
-                const Spacer(),
+                )),
                 GestureDetector(
                   onTap: _prevStep,
                   child: Text('Change',
@@ -806,8 +816,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                   "Next you'll upload your photo and ID "
                   'directly in the app — no need to send '
                   'anything separately.',
-                  style: AppTextStyles.caption
-                      .copyWith(color: AppColors.primary),
+                  style:
+                      AppTextStyles.caption.copyWith(color: AppColors.primary),
                 ),
               ),
             ]),
@@ -872,8 +882,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             const SizedBox(height: 10),
             Text(
               'Upload your photo and National ID to continue.',
-              style: AppTextStyles.caption
-                  .copyWith(color: AppColors.textHint),
+              style: AppTextStyles.caption.copyWith(color: AppColors.textHint),
               textAlign: TextAlign.center,
             ),
           ],
@@ -897,7 +906,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
         onTap: isUploading ? null : () => _showDocPickerSheet(docType),
         child: GlassCard(
           padding: const EdgeInsets.all(14),
-          borderColor: uploaded ? AppColors.accent.withValues(alpha: 0.4) : null,
+          borderColor:
+              uploaded ? AppColors.accent.withValues(alpha: 0.4) : null,
           child: Row(
             children: [
               // Thumbnail or placeholder icon
@@ -935,7 +945,9 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                   children: [
                     Row(
                       children: [
-                        Text(label, style: AppTextStyles.labelLarge),
+                        Flexible(
+                            child:
+                                Text(label, style: AppTextStyles.labelLarge)),
                         if (required) ...[
                           const SizedBox(width: 4),
                           Text('*',
@@ -951,9 +963,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                               ? 'Required'
                               : 'Optional',
                       style: AppTextStyles.caption.copyWith(
-                        color: uploaded
-                            ? AppColors.accent
-                            : AppColors.textHint,
+                        color: uploaded ? AppColors.accent : AppColors.textHint,
                       ),
                     ),
                   ],
@@ -1077,7 +1087,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
     final isRejected = _submittedStatus == 'REJECTED';
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -1092,16 +1102,12 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                     ? AppColors.error.withValues(alpha: 0.15)
                     : AppColors.warning.withValues(alpha: 0.15),
                 border: Border.all(
-                  color: isRejected
-                          ? AppColors.error
-                          : AppColors.warning,
+                  color: isRejected ? AppColors.error : AppColors.warning,
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: (isRejected
-                                ? AppColors.error
-                                : AppColors.warning)
+                    color: (isRejected ? AppColors.error : AppColors.warning)
                         .withValues(alpha: 0.3),
                     blurRadius: 30,
                     spreadRadius: 5,
@@ -1111,35 +1117,29 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
               child: Center(
                 child: Icon(
                   isRejected
-                          ? Icons.close_rounded
-                          : Icons.hourglass_top_rounded,
+                      ? Icons.close_rounded
+                      : Icons.hourglass_top_rounded,
                   size: 48,
-                  color: isRejected
-                          ? AppColors.error
-                          : AppColors.warning,
+                  color: isRejected ? AppColors.error : AppColors.warning,
                 ),
               ),
             ),
             const SizedBox(height: 32),
             Text(
-              isRejected
-                      ? 'Application Rejected'
-                      : 'Application Submitted!',
+              isRejected ? 'Application Rejected' : 'Application Submitted!',
               style: AppTextStyles.displayMedium.copyWith(
-                color: isRejected
-                        ? AppColors.error
-                        : AppColors.textPrimary,
+                color: isRejected ? AppColors.error : AppColors.textPrimary,
               ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             Text(
               isRejected
-                      ? 'Your application was not approved. '
-                          'Please contact support for more information.'
-                      : 'Your application and documents are under '
-                          "review. We'll notify you as soon as an "
-                          'admin has reviewed them.',
+                  ? 'Your application was not approved. '
+                      'Please contact support for more information.'
+                  : 'Your application and documents are under '
+                      "review. We'll notify you as soon as an "
+                      'admin has reviewed them.',
               style: AppTextStyles.bodyMedium,
               textAlign: TextAlign.center,
             ),

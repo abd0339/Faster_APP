@@ -24,6 +24,7 @@ import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
+import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
@@ -410,7 +411,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               // was typed in anything but dollars.
               double price = rawPrice;
               if (priceCurrency == 'LBP') {
-                final rate = await ExchangeRateService.instance.getCurrentRate();
+                final rate =
+                    await ExchangeRateService.instance.getCurrentRate();
                 price = CurrencyConverter.lbpToUsd(rawPrice, rate);
               }
               // Reject an amount that rounds away to (near) nothing
@@ -1086,8 +1088,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                           child: Builder(builder: (context) {
                             final entries = orderSections(_myOrders);
                             return ListView.separated(
-                              padding:
-                                  const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                              padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                               itemCount: entries.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: 12),
@@ -1203,24 +1204,26 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
         ),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          if (isMobility)
-            Container(
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.driverColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(4),
+        WrapRow(children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            if (isMobility)
+              Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.driverColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text('RIDE',
+                    style: AppTextStyles.caption.copyWith(
+                        color: AppColors.driverColor,
+                        fontWeight: FontWeight.w800)),
               ),
-              child: Text('RIDE',
-                  style: AppTextStyles.caption.copyWith(
-                      color: AppColors.driverColor,
-                      fontWeight: FontWeight.w800)),
-            ),
-          Text(tracking,
-              style:
-                  AppTextStyles.labelLarge.copyWith(color: AppColors.primary)),
-          const Spacer(),
+            Flexible(
+                child: Text(tracking,
+                    style: AppTextStyles.labelLarge
+                        .copyWith(color: AppColors.primary))),
+          ]),
           StatusBadge(
             status: status,
             isRide: order['orderType'] == 'MOBILITY',
@@ -1250,14 +1253,16 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
           ),
         if (isActive) ...[
           const SizedBox(height: 8),
-          Row(children: [
-            const Icon(Icons.touch_app_outlined,
-                size: 13, color: AppColors.primary),
-            const SizedBox(width: 4),
-            Text('Tap to track live',
-                style:
-                    AppTextStyles.caption.copyWith(color: AppColors.primary)),
-            const Spacer(),
+          WrapRow(children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.touch_app_outlined,
+                  size: 13, color: AppColors.primary),
+              const SizedBox(width: 4),
+              Flexible(
+                  child: Text('Tap to track live',
+                      style: AppTextStyles.caption
+                          .copyWith(color: AppColors.primary))),
+            ]),
             // Until a driver accepts. The server checks it again.
             if (order['status'] == 'PENDING')
               GestureDetector(
