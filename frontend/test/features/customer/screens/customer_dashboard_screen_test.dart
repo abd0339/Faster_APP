@@ -201,8 +201,8 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
-    routing.ordersResponder = (_) async =>
-        FakeHttpClientRequest(FakeHttpClientResponse('[]'));
+    routing.ordersResponder =
+        (_) async => FakeHttpClientRequest(FakeHttpClientResponse('[]'));
 
     await tester.pumpWidget(_buildApp());
     await tester.pump();
@@ -241,8 +241,8 @@ void main() {
         'orderType': 'LOGISTICS',
       },
     ]);
-    routing.ordersResponder = (_) async =>
-        FakeHttpClientRequest(FakeHttpClientResponse(orderJson));
+    routing.ordersResponder =
+        (_) async => FakeHttpClientRequest(FakeHttpClientResponse(orderJson));
 
     await tester.pumpWidget(
       _buildApp(
@@ -338,7 +338,8 @@ void main() {
   });
 
   group('cancel button', () {
-    Future<void> openOrders(WidgetTester tester, DateTime createdAt) async {
+    Future<void> openOrders(WidgetTester tester, DateTime createdAt,
+        {String status = 'PENDING'}) async {
       tester.view.physicalSize = const Size(1200, 2600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -348,7 +349,7 @@ void main() {
               {
                 'id': 1,
                 'trackingCode': 'ORD001',
-                'status': 'PENDING',
+                'status': status,
                 'grandTotal': 12.5,
                 'deliveryAddress': '123 Main St',
                 'orderType': 'LOGISTICS',
@@ -369,30 +370,14 @@ void main() {
       expect(find.text('ORD001'), findsOneWidget);
     }
 
-    testWidgets('is hidden on an order placed a moment ago', (tester) async {
+    testWidgets('is there from the first moment', (tester) async {
       await openOrders(tester, DateTime.now());
-      expect(find.text('Cancel'), findsNothing);
-    });
-
-    testWidgets('is shown once the order has waited 10 minutes',
-        (tester) async {
-      await openOrders(
-          tester, DateTime.now().subtract(const Duration(minutes: 11)));
       expect(find.text('Cancel'), findsOneWidget);
     });
 
-    testWidgets('appears by itself when the 10 minutes are up',
-        (tester) async {
-      const left = Duration(seconds: 2);
-      await openOrders(tester,
-          DateTime.now().subtract(const Duration(minutes: 10) - left));
+    testWidgets('is gone once a driver has accepted', (tester) async {
+      await openOrders(tester, DateTime.now(), status: 'ACCEPTED');
       expect(find.text('Cancel'), findsNothing);
-
-      // The screen compares against the real clock, while its timer runs on
-      // the test clock: let both pass the mark.
-      await tester.runAsync(() => Future<void>.delayed(left));
-      await tester.pump(left + const Duration(seconds: 1));
-      expect(find.text('Cancel'), findsOneWidget);
     });
   });
 }

@@ -86,8 +86,7 @@ class OrderServiceDisputeAndCancelTest {
         return User.builder().id(CUSTOMER_ID).build();
     }
 
-    // Past the 10-minute cancel window, still unaccepted — the state a
-    // customer actually needs to be in to cancel, per the current rule.
+    // No driver yet: the state in which a customer can cancel.
     private Order pendingOrder() {
         return Order.builder()
                 .id(ORDER_ID)
@@ -99,21 +98,18 @@ class OrderServiceDisputeAndCancelTest {
 
     // ───────────────────── cancelOrderByCustomer ─────────────────────
 
+    // At once, after 9 minutes and after an hour: only the driver counts.
     @Test
-    void cancelOrderByCustomer_throwsWhenStillWithinWindow() {
-        Order justPlaced = Order.builder()
-                .id(ORDER_ID)
-                .status(Order.OrderStatus.PENDING)
-                .customer(customer())
-                .createdAt(LocalDateTime.now())
-                .build();
-        when(orderRepository.findById(ORDER_ID))
-                .thenReturn(Optional.of(justPlaced));
+    void cancelOrderByCustomer_worksAnyTimeBeforeADriverAccepts() {
+        when(orderRepository.cancelIfPending(anyLong(), any())).thenReturn(1);
+        for (int minutes : new int[] {0, 9, 11, 60}) {
+            Order order = pendingOrder();
+            order.setCreatedAt(LocalDateTime.now().minusMinutes(minutes));
+            when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
-        assertThrows(BusinessException.class,
-                () -> orderService.cancelOrderByCustomer(ORDER_ID, CUSTOMER_ID));
-
-        verify(orderRepository, never()).cancelIfPending(anyLong(), any());
+            assertEquals(Order.OrderStatus.CANCELLED,
+                    orderService.cancelOrderByCustomer(ORDER_ID, CUSTOMER_ID).getStatus());
+        }
     }
 
     @Test

@@ -102,10 +102,6 @@ public class OrderService {
                 validateLongitude(lng);
         }
 
-        // How long to give dispatch a chance to find a driver before a
-        // customer can cancel (and only while no driver has accepted —
-        // see cancelOrderByCustomer below for why that rule never flips).
-        private static final int CANCEL_WINDOW_MINUTES = 10;
         private static final Duration STORE_ALERT_EXPIRY = Duration.ofHours(1);
 
         // ─────────────────────────────────────────────────
@@ -421,18 +417,8 @@ public class OrderService {
         // ─────────────────────────────────────────────────
         // CANCEL ORDER BY CUSTOMER
         //
-        // Two rules, BOTH enforced server-side (never trust the
-        // client's idea of whether the button should be enabled):
-        //
-        // 1. Only once CANCEL_WINDOW_MINUTES have passed since placing
-        // the order — this gives dispatch a window to find a driver
-        // before the customer can bail. Cancelling the instant an
-        // order is placed was the previous behavior; this is the
-        // intentional flip to "wait, then cancel if nobody's taking it".
-        // 2. Only while status is still PENDING — i.e. no driver
-        // has accepted yet.
-        //
-        // Rule 2 is the one that really matters and never flips: once a
+        // Any time while no driver has accepted (status PENDING), also when
+        // the cancel and the accept arrive at the same moment. Once a
         // driver has accepted, they may already be travelling to the
         // pickup. Letting a customer cancel at that point wastes the
         // driver's time and fuel with no compensation, which is
@@ -460,26 +446,12 @@ public class OrderService {
                         throw new BusinessException("This order is already cancelled");
                 }
 
-                // Rule 2 — a driver has already taken it
+                // A driver has already taken it
                 if (order.getStatus() != Order.OrderStatus.PENDING) {
                         throw new BusinessException(
                                         "A driver has already accepted this order, so it "
                                                         + "can no longer be cancelled. Please contact "
                                                         + "support if there is a problem.");
-                }
-
-                // Rule 1 — time window: must WAIT this long first, giving
-                // dispatch a chance to find a driver before offering a bail-out.
-                if (order.getCreatedAt() != null) {
-                        long minutesElapsed = java.time.Duration.between(
-                                        order.getCreatedAt(), LocalDateTime.now()).toMinutes();
-                        if (minutesElapsed < CANCEL_WINDOW_MINUTES) {
-                                throw new BusinessException(
-                                                "You can cancel this order once it's been "
-                                                                + "waiting " + CANCEL_WINDOW_MINUTES
-                                                                + " minutes without a driver. "
-                                                                + "Please wait a little longer.");
-                        }
                 }
 
                 // Atomic write — the checks above ran against a snapshot that

@@ -104,11 +104,41 @@ class RealDatabaseTest {
         }
     }
 
+    // A customer cancels while a driver accepts: one of them wins, never both.
+    @Test
+    void anOrderIsCancelledOrTakenButNotBoth() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            User customer = users.save(person(User.Role.CUSTOMER).build());
+            Long driver = newDriver();
+            Long order = orders.save(Order.builder().trackingCode("TEST-" + System.nanoTime())
+                    .customer(customer).totalPrice(BigDecimal.TEN).build()).getId();
+            List<String> winners = Collections.synchronizedList(new ArrayList<>());
+
+            atTheSameMoment(List.of(
+                    () -> {
+                        orderService.acceptOrder(driver, order);
+                        winners.add("ACCEPTED");
+                    },
+                    () -> {
+                        orderService.cancelOrderByCustomer(order, customer.getId());
+                        winners.add("CANCELLED");
+                    }));
+
+            assertEquals(1, winners.size());
+            assertEquals(winners.get(0), jdbc.queryForObject(
+                    "SELECT status FROM orders WHERE id = ?", String.class, order));
+        }
+    }
+
     private Long newDriver() {
-        long unique = System.nanoTime();
-        return users.save(User.builder().fullName("Driver").phone("+961" + unique)
-                .email(unique + "@test.invalid").password("x").role(User.Role.DRIVER)
+        return users.save(person(User.Role.DRIVER)
                 .verificationStatus(User.DriverVerificationStatus.APPROVED).build()).getId();
+    }
+
+    private static User.UserBuilder person(User.Role role) {
+        long unique = System.nanoTime();
+        return User.builder().fullName("Test").phone("+961" + unique)
+                .email(unique + "@test.invalid").password("x").role(role);
     }
 
     // Runs all of them together; one that is refused just stops.

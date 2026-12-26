@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -49,16 +48,6 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
   List<dynamic> _myOrders = [];
   bool _ordersLoading = false;
   bool _ordersLoadFailed = false;
-
-  // Fires when the next pending order becomes cancellable, so its button
-  // appears without the customer having to refresh.
-  Timer? _cancelWindowTimer;
-
-  @override
-  void dispose() {
-    _cancelWindowTimer?.cancel();
-    super.dispose();
-  }
 
   // Number of skeleton rows shown while the order list is loading — a
   // typical phone screen's worth, independent of how many orders will
@@ -1126,58 +1115,12 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
       final d = res.data;
       setState(() =>
           _myOrders = d is List ? d : (d as Map?)?['content'] as List? ?? []);
-      _scheduleCancelWindowRefresh();
     } catch (_) {
       // Recorded rather than rethrown: an empty list after a failed load
       // shows AppErrorState with a retry instead of "No orders yet".
       _ordersLoadFailed = true;
     }
     if (mounted) setState(() => _ordersLoading = false);
-  }
-
-  // ─── CANCEL RULES (mirror of the backend) ─────────
-  // Both conditions must hold for the button to show:
-  //   1. status is still PENDING (no driver has accepted)
-  //   2. at least 10 minutes since the order was placed — gives
-  //      dispatch a window to find a driver before offering a
-  //      bail-out, instead of letting the customer cancel instantly.
-  // The backend enforces both independently — this is only to
-  // avoid offering a button that would fail.
-  static const Duration _cancelWindow = Duration(minutes: 10);
-
-  bool _canCancel(Map<String, dynamic> order) {
-    if (order['status'] != 'PENDING') return false;
-    return _timeUntilCancellable(order) <= Duration.zero;
-  }
-
-  /// Time left before the cancel button appears; zero or negative means
-  /// the order can be cancelled now. The server sends createdAt in UTC
-  /// with an explicit offset, so the difference holds in any time zone.
-  Duration _timeUntilCancellable(Map<String, dynamic> order) {
-    final created = DateTime.tryParse(order['createdAt']?.toString() ?? '');
-    if (created == null) return Duration.zero;
-    return _cancelWindow - DateTime.now().difference(created);
-  }
-
-  void _scheduleCancelWindowRefresh() {
-    _cancelWindowTimer?.cancel();
-    _cancelWindowTimer = null;
-
-    final waits = _myOrders
-        .cast<Map<String, dynamic>>()
-        .where((o) => o['status'] == 'PENDING')
-        .map(_timeUntilCancellable)
-        .where((wait) => wait > Duration.zero)
-        .toList()
-      ..sort();
-    if (waits.isEmpty) return;
-
-    // One second of slack so the server's clock has passed the mark too.
-    _cancelWindowTimer = Timer(waits.first + const Duration(seconds: 1), () {
-      if (!mounted) return;
-      setState(() {});
-      _scheduleCancelWindowRefresh();
-    });
   }
 
   Future<void> _confirmCancel(Map<String, dynamic> order) async {
@@ -1315,12 +1258,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                 style:
                     AppTextStyles.caption.copyWith(color: AppColors.primary)),
             const Spacer(),
-            // Cancel button. Only rendered once BOTH rules hold: at
-            // least 10 minutes have passed since placing the order,
-            // and no driver has accepted yet (status still PENDING).
-            // The backend re-checks both regardless — this just
-            // avoids showing a button that would fail.
-            if (_canCancel(order))
+            // Until a driver accepts. The server checks it again.
+            if (order['status'] == 'PENDING')
               GestureDetector(
                 onTap: () => _confirmCancel(order),
                 child: Container(

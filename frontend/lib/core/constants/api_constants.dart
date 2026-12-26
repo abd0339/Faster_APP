@@ -80,10 +80,8 @@ class ApiConstants {
   // NEW — customer submits feedback after delivery confirmation
   static String orderFeedback(int orderId) => '/api/orders/$orderId/feedback';
 
-  // Customer cancels their own order. Allowed only once 10 minutes have
-  // passed AND only while no driver has accepted — both rules are
-  // enforced server-side, the UI just hides the button when it can't
-  // apply.
+  // Customer cancels their own order: any time until a driver accepts. The
+  // server enforces it, the app only hides the button.
   static String cancelOrder(int orderId) => '/api/orders/$orderId/cancel';
   // Takes a cancelled order off the caller's own list.
   static String hideOrder(int orderId) => '/api/orders/$orderId/hide';

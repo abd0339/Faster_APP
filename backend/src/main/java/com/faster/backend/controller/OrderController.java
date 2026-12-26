@@ -491,11 +491,8 @@ public class OrderController {
 
         // ─────────────────────────────────────────────────
         // PATCH /api/orders/{orderId}/cancel
-        // Customer cancels their own order. Both rules (10-minute
-        // window, and only before a driver accepts) are enforced in
-        // OrderService — never trust the client's view of whether
-        // the button should have been enabled.
-        // ─────────────────────────────────────────────────
+        // Customer cancels their own order: any time until a driver accepts.
+        // Enforced in the service, not here.
         @PatchMapping("/api/orders/{orderId}/cancel")
         public ResponseEntity<?> cancelOrder(
                         @PathVariable Long orderId,
