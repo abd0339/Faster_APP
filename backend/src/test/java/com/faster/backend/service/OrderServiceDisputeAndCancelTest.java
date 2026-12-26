@@ -1,7 +1,9 @@
 package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -11,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import com.faster.backend.entity.Order;
@@ -25,6 +29,8 @@ import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Full-codebase review fix round (2026-11) — covers the lost-update races
@@ -150,7 +156,7 @@ class OrderServiceDisputeAndCancelTest {
     @Test
     void disputeOrder_throwsWhenConcurrentChangeWinsTheRace() {
         when(orderRepository.findByIdWithDriver(ORDER_ID))
-                .thenReturn(Optional.of(pendingOrder()));
+                .thenReturn(Optional.of(takenOrder(Order.OrderStatus.ACCEPTED)));
         when(orderRepository.disputeIfNotTerminal(eq(ORDER_ID), any(), any()))
                 .thenReturn(0);
 
@@ -189,6 +195,78 @@ class OrderServiceDisputeAndCancelTest {
                 .sendToUser(eq(CUSTOMER_ID), any(), any(), any());
         verify(pushNotificationService, times(1))
                 .sendToUser(eq(DRIVER_ID), any(), any(), any());
+    }
+
+    private Order takenOrder(Order.OrderStatus status) {
+        Order order = pendingOrder();
+        order.setTrackingCode("FST-TEST");
+        order.setStatus(status);
+        order.setDriver(User.builder().id(DRIVER_ID).build());
+        return order;
+    }
+
+    // It would never end: nobody is told to deliver a disputed order.
+    @Test
+    void anOrderWithoutADriverIsCancelledInsteadOfDisputed() {
+        when(orderRepository.findByIdWithDriver(ORDER_ID)).thenReturn(Optional.of(pendingOrder()));
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> orderService.disputeOrder(ORDER_ID, "Too slow", CUSTOMER_ID));
+        assertTrue(e.getMessage().contains("cancel"));
+        verify(orderRepository, never()).disputeIfNotTerminal(any(), any(), any());
+    }
+
+    @Test
+    void aProblemCanBeReportedForThreeDaysAfterTheDelivery() {
+        Order order = takenOrder(Order.OrderStatus.DELIVERED);
+        when(orderRepository.findByIdWithDriver(ORDER_ID)).thenReturn(Optional.of(order));
+
+        order.setDeliveredAt(LocalDateTime.now().minusDays(3).minusMinutes(1));
+        assertThrows(BusinessException.class,
+                () -> orderService.disputeOrder(ORDER_ID, "Broken", CUSTOMER_ID));
+        verify(orderRepository, never()).disputeIfNotTerminal(any(), any(), any());
+
+        order.setDeliveredAt(LocalDateTime.now().minusDays(2));
+        when(orderRepository.disputeIfNotTerminal(eq(ORDER_ID), any(), any())).thenReturn(1);
+        assertEquals(Order.OrderStatus.DISPUTED,
+                orderService.disputeOrder(ORDER_ID, "Broken", CUSTOMER_ID).getStatus());
+    }
+
+    // ───────────────────── whom the driver can call ──────────────────
+
+    // As Spring sends it to the apps.
+    private static final ObjectMapper JSON = Jackson2ObjectMapperBuilder.json().build();
+
+    @Test
+    void theDriverSeesTheNumbersOnlyDuringTheDelivery() throws Exception {
+        Order order = takenOrder(Order.OrderStatus.PICKED_UP);
+        order.setCustomer(User.builder().id(CUSTOMER_ID).fullName("Rana Khalil")
+                .phone("+96170000001").build());
+        order.setOfflineCustomerPhone("+96170000002");
+        when(orderRepository.findByDriverIdOrderByCreatedAtDesc(DRIVER_ID))
+                .thenReturn(List.of(order));
+        when(pricingService.attachItems(any())).thenAnswer(call -> call.getArgument(0));
+
+        JsonNode now = JSON.valueToTree(orderService.getDriverOrders(DRIVER_ID).get(0));
+        assertEquals("Rana", now.get("customerName").asText());
+        assertEquals("+96170000001", now.get("customerPhone").asText());
+        assertEquals("+96170000002", now.get("offlineCustomerPhone").asText());
+
+        order.setStatus(Order.OrderStatus.DELIVERED);
+        String later = JSON.writeValueAsString(orderService.getDriverOrders(DRIVER_ID).get(0));
+        assertFalse(later.contains("+9617000000"), later);
+        assertFalse(later.contains("Rana"), later);
+        // Only hidden, not removed from the order.
+        assertEquals("+96170000002", order.getOfflineCustomerPhone());
+    }
+
+    // The store and the customer get the same order without it.
+    @Test
+    void nobodyElseGetsTheCustomersNumber() throws Exception {
+        Order order = takenOrder(Order.OrderStatus.PICKED_UP);
+        order.setCustomer(User.builder().id(CUSTOMER_ID).fullName("Rana Khalil")
+                .phone("+96170000001").build());
+        assertFalse(JSON
+                .writeValueAsString(order).contains("+96170000001"));
     }
 
     // ──────────────────────── resolveDispute ─────────────────────────

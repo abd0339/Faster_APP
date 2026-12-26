@@ -7,6 +7,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/trip_route.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/call_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/trip_map.dart';
 
@@ -17,6 +18,19 @@ String pickupText(Map<String, dynamic> order) {
       .whereType<String>()
       .where((text) => text.isNotEmpty && text != 'Store');
   return parts.isEmpty ? 'Store location' : parts.join(', ');
+}
+
+/// Whom the driver calls about the next stop: the sender of a parcel until it
+/// is collected, then whoever gets the order.
+({String name, String phone})? orderContact(Map<String, dynamic> order) {
+  final customer = order['customerPhone'],
+      recipient = order['offlineCustomerPhone'];
+  final atSender =
+      order['hasStore'] != true && DriverTripView.goesToPickup(order);
+  final phone = atSender ? customer ?? recipient : recipient ?? customer;
+  if (phone is! String || phone.isEmpty) return null;
+  final name = phone == customer ? order['customerName'] as String? : null;
+  return (name: name ?? 'the recipient', phone: phone);
 }
 
 /// The driver's working screen for one order: the road to the pickup and on to
@@ -175,6 +189,7 @@ class _DriverTripViewState extends State<DriverTripView> {
   Widget _panel() {
     final order = widget.order;
     final target = _target;
+    final contact = orderContact(order);
     final address = _toPickup
         ? (_hasStore ? pickupText(order) : order['pickupAddress'])
         : order['deliveryAddress'] ?? order['offlineCustomerLandmark'];
@@ -208,8 +223,8 @@ class _DriverTripViewState extends State<DriverTripView> {
                   builder: (_, __) => Text(
                     target == null
                         ? 'This address has no exact place on the map.'
-                        : distanceLeft(_route, widget.position.value?.point,
-                                target) ??
+                        : distanceLeft(
+                                _route, widget.position.value?.point, target) ??
                             'Waiting for your location...',
                     style: AppTextStyles.labelLarge.copyWith(
                         color: target == null
@@ -224,9 +239,15 @@ class _DriverTripViewState extends State<DriverTripView> {
               ],
             ),
           ),
-          if (target != null) ...[
+          if (target != null || contact != null) ...[
             const SizedBox(width: 12),
-            _navigateButton(target),
+            Column(children: [
+              if (target != null) _navigateButton(target),
+              if (contact != null) ...[
+                const SizedBox(height: 8),
+                CallButton(phone: contact.phone, label: 'Call ${contact.name}'),
+              ],
+            ]),
           ],
         ]),
         if (widget.note != null) ...[

@@ -85,8 +85,27 @@ public class Order {
 
         // ─── O2O Bridge (offline customer) ───────────────
         // Used when merchant creates order for phone customer
+        @JsonIgnore
         private String offlineCustomerPhone;
         private String offlineCustomerLandmark;
+
+        @JsonProperty("offlineCustomerPhone")
+        public String visibleOfflinePhone() {
+                return phonesHidden ? null : offlineCustomerPhone;
+        }
+
+        // ─── Whom the driver can call ─────────────────────
+        // Not columns: set only on the list the driver of this order gets,
+        // and only until the order has ended.
+        @Transient
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private String customerName;
+        @Transient
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private String customerPhone;
+        @Transient
+        @JsonIgnore
+        private boolean phonesHidden;
 
         // ─── O2O price review flag (M3 fix) ──────────────
         // O2O totalPrice is still manually entered by the

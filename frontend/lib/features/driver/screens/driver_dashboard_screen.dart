@@ -23,8 +23,10 @@ import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/call_button.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
+import '../../../shared/widgets/report_problem_button.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -1041,6 +1043,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     final status = order['status'] as String? ?? '';
     final hasStore = order['hasStore'] == true;
     final note = _orderNote(order);
+    final contact = orderContact(order);
     final tracking = order['trackingCode'] as String? ?? '';
     final address = order['deliveryAddress'] ??
         order['offlineCustomerLandmark'] ??
@@ -1096,6 +1099,16 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                 style: AppTextStyles.price.copyWith(color: AppColors.primary)),
           ]),
         ]),
+        if (contact != null) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: Text('Call ${contact.name}: ${contact.phone}',
+                  style: AppTextStyles.bodyMedium),
+            ),
+            CallButton(phone: contact.phone, label: 'Call ${contact.name}'),
+          ]),
+        ],
         const SizedBox(height: 16),
         _buildStatusProgress(status, hasStore: hasStore),
         const SizedBox(height: 16),
@@ -1125,6 +1138,12 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                   : () => _leaveOrder(order['id'] as int),
               child: const Text("I can't do this order"),
             ),
+          ),
+        ] else ...[
+          const SizedBox(height: 4),
+          Center(
+            child: ReportProblemButton(
+                orderId: order['id'] as int, onReported: _loadData),
           ),
         ],
       ]),

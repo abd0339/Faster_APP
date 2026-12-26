@@ -1185,8 +1185,10 @@ public class OrderService {
         // CANCELLED or already DISPUTED can't be disputed
         // again. DELIVERED orders CAN still be disputed
         // (e.g. customer complains after the fact) — that's
-        // intentional, not a gap.
+        // intentional, not a gap, but only for a few days.
         // ─────────────────────────────────────────────────
+        private static final int DISPUTE_DAYS = 3;
+
         @Transactional
         public Order disputeOrder(Long orderId,
                         String reason,
@@ -1220,6 +1222,16 @@ public class OrderService {
                         throw new BusinessException(
                                         "This order is " + order.getStatus()
                                                         + " and cannot be disputed");
+                }
+                if (order.getDriver() == null) {
+                        throw new BusinessException(
+                                        "No driver has taken this order yet. You can cancel it instead.");
+                }
+                if (order.getDeliveredAt() != null && order.getDeliveredAt()
+                                .isBefore(LocalDateTime.now().minusDays(DISPUTE_DAYS))) {
+                        throw new BusinessException(
+                                        "A problem can be reported until " + DISPUTE_DAYS
+                                                        + " days after the delivery. Please contact support.");
                 }
 
                 // Atomic write — same race this guards against as
@@ -1606,8 +1618,24 @@ public class OrderService {
         }
 
         public List<Order> getDriverOrders(Long driverId) {
-                return pricingService.attachItems(orderRepository
-                                .findByDriverIdOrderByCreatedAtDesc(driverId));
+                List<Order> orders = orderRepository
+                                .findByDriverIdOrderByCreatedAtDesc(driverId);
+                orders.forEach(OrderService::showPhonesWhileCarried);
+                return pricingService.attachItems(orders);
+        }
+
+        // At a closed door the driver has to be able to call. Afterwards the
+        // number is nobody's business any more.
+        private static void showPhonesWhileCarried(Order order) {
+                boolean carried = switch (order.getStatus()) {
+                        case ACCEPTED, PREPARING, READY_FOR_PICKUP, PICKED_UP -> true;
+                        default -> false;
+                };
+                order.setPhonesHidden(!carried);
+                User customer = carried ? order.getCustomer() : null;
+                order.setCustomerPhone(customer == null ? null : customer.getPhone());
+                order.setCustomerName(customer == null || customer.getFullName() == null
+                                ? null : customer.getFullName().trim().split("\\s+")[0]);
         }
 
         public List<Order> getActiveDriverOrders(Long driverId) {

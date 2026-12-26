@@ -14,8 +14,10 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/call_button.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/profile_avatar.dart';
+import '../../../shared/widgets/report_problem_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../widgets/order_feedback_sheet.dart';
@@ -115,6 +117,7 @@ class _CustomerOrderTrackingScreenState
           'ACCEPTED': 'Driver Assigned',
           'PICKED_UP': 'On the Way',
           'DELIVERED': 'Arrived',
+          'DISPUTED': 'Under Review',
         }
       : const {
           'PENDING': 'Order Placed',
@@ -123,6 +126,7 @@ class _CustomerOrderTrackingScreenState
           'READY_FOR_PICKUP': 'Ready',
           'PICKED_UP': 'On the Way',
           'DELIVERED': 'Delivered',
+          'DISPUTED': 'Under Review',
         };
 
   Map<String, IconData> get _statusIcons => _isRide
@@ -522,7 +526,7 @@ class _CustomerOrderTrackingScreenState
                             const SizedBox(height: 20),
 
                             // ─── Progress steps ───────
-                            if (!isCancelled)
+                            if (currentIdx >= 0)
                               GlassCard(
                                 padding: const EdgeInsets.all(20),
                                 child: Column(
@@ -660,6 +664,12 @@ class _CustomerOrderTrackingScreenState
                                 ),
                               ),
 
+                            if (_order != null && canReportProblem(_order!))
+                              ReportProblemButton(
+                                orderId: widget.orderId,
+                                onReported: _loadOrder,
+                              ),
+
                             if (isDelivered) ...[
                               const SizedBox(height: 20),
                               GlassCard(
@@ -718,9 +728,21 @@ class _CustomerOrderTrackingScreenState
             ],
           ),
         ),
+        if (driver['phone'] case final String phone
+            when _driverIsComing && phone.isNotEmpty) ...[
+          const SizedBox(width: 12),
+          CallButton(phone: phone, label: 'Call your driver'),
+        ],
       ]),
     );
   }
+
+  bool get _driverIsComing => const {
+        'ACCEPTED',
+        'PREPARING',
+        'READY_FOR_PICKUP',
+        'PICKED_UP',
+      }.contains(_currentStatus);
 
   Widget _buildAnimatedStep(int index, int currentIndex) {
     final step = _buildStep(index, currentIndex);

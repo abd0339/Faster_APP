@@ -34,6 +34,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
+import '../../../shared/widgets/report_problem_button.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
@@ -178,12 +179,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
         data: {'status': 'CANCELLED', 'cancelReason': reason},
       );
       if (mounted) {
-        // Phone customers have no app to be notified in.
         AppToast.success(
-            context,
-            order['offlineCustomerPhone'] != null
-                ? 'Order cancelled. Please call the customer to tell them.'
-                : 'Order cancelled. We are letting the customer know.');
+            context, 'Order cancelled. We are letting the customer know.');
       }
     } catch (e) {
       if (mounted) AppToast.error(context, ApiService.getErrorMessage(e));
@@ -540,6 +537,12 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                     style: AppTextStyles.bodyMedium
                         .copyWith(color: AppColors.error)),
               ),
+            )
+          else if (canReportProblem(order))
+            Align(
+              alignment: Alignment.centerRight,
+              child: ReportProblemButton(
+                  orderId: order['id'] as int, onReported: _loadData),
             ),
           if (order['status'] == 'CANCELLED')
             Align(

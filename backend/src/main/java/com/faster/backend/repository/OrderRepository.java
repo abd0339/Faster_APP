@@ -96,6 +96,7 @@ public interface OrderRepository
     // ─── All orders for a driver ──────────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "LEFT JOIN FETCH o.merchant " +
+           "LEFT JOIN FETCH o.customer " +
            "WHERE o.driver.id = :driverId " +
            "ORDER BY o.createdAt DESC")
     List<Order> findByDriverIdOrderByCreatedAtDesc(
@@ -272,7 +273,7 @@ public interface OrderRepository
            "o.disputeReason = :reason, " +
            "o.updatedAt = :now " +
            "WHERE o.id = :orderId " +
-           "AND o.status NOT IN ('CANCELLED', 'DISPUTED')")
+           "AND o.status NOT IN ('PENDING', 'CANCELLED', 'DISPUTED')")
     int disputeIfNotTerminal(
             @Param("orderId") Long orderId,
             @Param("reason") String reason,
