@@ -1477,7 +1477,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                                     'Collect: ${money(order['grandTotal'] ?? 0)}',
                                     style: AppTextStyles.price),
                                 Text(
-                                    'Fee: ${money(order['commissionAmount'] ?? 0)}',
+                                    'Your fee: ${money(order['deliveryFee'] ?? 0)}',
+                                    style: AppTextStyles.bodyMedium),
+                                Text(
+                                    'Commission: ${money(order['commissionAmount'] ?? 0)}',
                                     style: AppTextStyles.bodyMedium
                                         .copyWith(color: AppColors.error)),
                               ]),

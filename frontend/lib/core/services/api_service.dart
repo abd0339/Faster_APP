@@ -149,6 +149,13 @@ class ApiService {
     );
   }
 
+  /// What the server says about a request it understood but refuses, for
+  /// example an address that is too far away. Trying again will not help.
+  static String? refusal(Object error) =>
+      error is DioException && error.response?.statusCode == 422
+          ? getErrorMessage(error)
+          : null;
+
   // ─── Error message helper ─────────────────────────
   static String getErrorMessage(dynamic error) {
     if (error is DioException) {

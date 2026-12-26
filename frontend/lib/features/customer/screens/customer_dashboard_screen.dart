@@ -284,6 +284,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
     double? quotedFee;
     bool isQuotingFee = false;
     bool feeFailed = false;
+    String? feeRefusal; // for example: too far away
 
     showModalBottomSheet(
       context: context,
@@ -312,6 +313,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               isQuotingFee = true;
               quotedFee = null; // the fee of the places before
               feeFailed = false;
+              feeRefusal = null;
             });
             try {
               final res = await ApiService.instance.post(
@@ -333,7 +335,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                 quotedFee = fee is num ? fee.toDouble() : null;
                 isQuotingFee = false;
               });
-            } catch (_) {
+            } catch (e) {
               // Quote failed — leave the fee blank rather than
               // showing a wrong number. The order still works;
               // the real fee comes back on creation.
@@ -341,6 +343,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               setSheet(() {
                 isQuotingFee = false;
                 feeFailed = true;
+                feeRefusal = ApiService.refusal(e);
               });
             }
           }
@@ -787,6 +790,10 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                                           strokeWidth: 2,
                                           color: AppColors.primary),
                                     )
+                                  else if (feeRefusal != null)
+                                    Text(feeRefusal!,
+                                        style: AppTextStyles.caption
+                                            .copyWith(color: AppColors.error))
                                   else if (feeFailed)
                                     TextButton(
                                         onPressed: fetchDeliveryFee,

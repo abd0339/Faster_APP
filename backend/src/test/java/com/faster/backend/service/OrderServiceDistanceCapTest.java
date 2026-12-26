@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
@@ -112,6 +113,21 @@ class OrderServiceDistanceCapTest {
                 "notes", Order.OrderType.LOGISTICS));
 
         verifyNoSave();
+    }
+
+    // The cart showed a price for 22 km, and the order was refused at the end.
+    @Test
+    void aQuoteRefusesWhatTheOrderWouldRefuse() {
+        when(userRepository.findById(1L)).thenReturn(Optional.of(User.builder().id(1L)
+                .storeLatitude(33.5).storeLongitude(36.3).build()));
+        when(pricingService.exceedsMaxDeliveryDistance(33.5, 36.3, 34.5, 37.3)).thenReturn(true);
+
+        String cart = assertThrows(BusinessException.class, () -> orderService.quoteLogisticsOrder(
+                1L, List.<OrderItemLineRequest>of(), null, null, 34.5, 37.3)).getMessage();
+        String parcel = assertThrows(BusinessException.class,
+                () -> orderService.quoteDeliveryFee(33.5, 36.3, 34.5, 37.3)).getMessage();
+        assertEquals("This address is too far away. Please choose one that is nearer.", cart);
+        assertEquals(cart, parcel);
     }
 
     @Test

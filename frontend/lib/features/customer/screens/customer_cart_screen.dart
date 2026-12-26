@@ -232,22 +232,6 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
     }
     if (!mounted) return;
 
-    // NO client-side distance pre-check here (deliberately — see
-    // DistanceCalculator/kMaxDeliveryDistanceKm used by the other two
-    // order-creation screens for the pattern this would otherwise
-    // follow): this storefront checkout only has the CUSTOMER's
-    // delivery coordinates (_deliveryLat/_deliveryLng) client-side.
-    // The pickup point is the store's own location, which the
-    // backend resolves from the merchant's stored profile (see
-    // OrderService.quoteLogisticsOrder) but never exposes over the
-    // public store-menu/store-status endpoints this screen calls —
-    // so there is no pickup coordinate to compare against here yet.
-    // The backend's authoritative check (PricingService.
-    // exceedsMaxDeliveryDistance, Tasks 5/6) still runs server-side
-    // on submit regardless; this screen just can't front-run it with
-    // a local calculation the way the O2O/Direct-Delivery screens
-    // can. Revisit once the store-menu/store-status response (or a
-    // dedicated endpoint) carries the merchant's lat/lng.
     setState(() => _isPlacingOrder = true);
     try {
       final cart = CartService.instance;
@@ -296,8 +280,10 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
 
     final displayTotal =
         _serverSubtotal ?? _serverTotalPrice ?? localSubtotalEstimate;
-    final displayDeliveryFee = _serverDeliveryFee;
-    final displayGrandTotal = _serverGrandTotal;
+    // Without an address the server answers with the lowest fee.
+    final hasAddress = _deliveryLat != null && _deliveryLng != null;
+    final displayDeliveryFee = hasAddress ? _serverDeliveryFee : null;
+    final displayGrandTotal = hasAddress ? _serverGrandTotal : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -466,7 +452,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                   'Delivery fee',
                                   displayDeliveryFee != null
                                       ? '\$${displayDeliveryFee.toStringAsFixed(2)}'
-                                      : (_isQuoting ? 'Calculating…' : '—'),
+                                      : !hasAddress
+                                          ? 'Choose an address'
+                                          : (_isQuoting ? 'Calculating…' : '—'),
                                   AppColors.textHint),
                               if (_discount > 0) ...[
                                 const SizedBox(height: AppSpacing.sm),
@@ -482,7 +470,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                   'Total you pay',
                                   displayGrandTotal != null
                                       ? '\$${displayGrandTotal.toStringAsFixed(2)}'
-                                      : (_isQuoting ? 'Calculating…' : '—'),
+                                      : (hasAddress && _isQuoting
+                                          ? 'Calculating…'
+                                          : '—'),
                                   AppColors.accent,
                                   isBold: true),
                               if (_quoteError != null) ...[
@@ -510,7 +500,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                 child: Text(
                                   displayGrandTotal != null
                                       ? 'Pay \$${displayGrandTotal.toStringAsFixed(2)} cash to driver at your door.'
-                                      : 'Final price is confirmed by the store before your driver arrives.',
+                                      : 'Pay cash to the driver at your door.',
                                   style: AppTextStyles.caption
                                       .copyWith(color: AppColors.warning),
                                 ),

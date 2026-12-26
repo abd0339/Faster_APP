@@ -209,6 +209,8 @@ public class OrderService {
                 Double effectivePickupLng = merchant.getStoreLongitude() != null
                                 ? merchant.getStoreLongitude() : pickupLng;
 
+                refuseTooFar(effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng);
+
                 CartPrice price = pricingService.priceCart(merchantId, items,
                                 pricingService.calculateDeliveryFee(
                                                 effectivePickupLat, effectivePickupLng,
@@ -223,6 +225,15 @@ public class OrderService {
                                 .deliveryFee(price.deliveryFee())
                                 .grandTotal(price.grandTotal())
                                 .build();
+        }
+
+        private void refuseTooFar(Double pickupLat, Double pickupLng,
+                        Double deliveryLat, Double deliveryLng) {
+                if (pricingService.exceedsMaxDeliveryDistance(
+                                pickupLat, pickupLng, deliveryLat, deliveryLng)) {
+                        throw new BusinessException(
+                                        "This address is too far away. Please choose one that is nearer.");
+                }
         }
 
         // Without the point the price would be the minimum for any distance.
@@ -290,11 +301,7 @@ public class OrderService {
                 BigDecimal merchantCommission =
                                 pricingService.calculateMerchantCommission(price.itemsTotal());
 
-                if (pricingService.exceedsMaxDeliveryDistance(
-                                effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng)) {
-                        throw new BusinessException(
-                                        "Delivery distance exceeds the maximum allowed distance from pickup");
-                }
+                refuseTooFar(effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng);
 
                 Order order = Order.builder()
                                 .trackingCode(generateTrackingCode())
@@ -525,6 +532,7 @@ public class OrderService {
 
                 validateCoordinates(pickupLat, pickupLng);
                 validateCoordinates(deliveryLat, deliveryLng);
+                refuseTooFar(pickupLat, pickupLng, deliveryLat, deliveryLng);
 
                 return pricingService.calculateDeliveryFee(
                                 pickupLat, pickupLng, deliveryLat, deliveryLng);
@@ -611,11 +619,7 @@ public class OrderService {
                                 .add(actualDeliveryFee)
                                 .setScale(2, RoundingMode.HALF_UP);
 
-                if (pricingService.exceedsMaxDeliveryDistance(
-                                pickupLat, pickupLng, deliveryLat, deliveryLng)) {
-                        throw new BusinessException(
-                                        "Delivery distance exceeds the maximum allowed distance from pickup");
-                }
+                refuseTooFar(pickupLat, pickupLng, deliveryLat, deliveryLng);
 
                 Order order = Order.builder()
                                 .trackingCode(generateTrackingCode())
@@ -754,11 +758,7 @@ public class OrderService {
 
                 String trackingCode = generateTrackingCode();
 
-                if (pricingService.exceedsMaxDeliveryDistance(
-                                effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng)) {
-                        throw new BusinessException(
-                                        "Delivery distance exceeds the maximum allowed distance from pickup");
-                }
+                refuseTooFar(effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng);
 
                 Order order = Order.builder()
                                 .trackingCode(trackingCode)

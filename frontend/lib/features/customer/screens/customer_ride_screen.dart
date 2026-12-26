@@ -91,9 +91,13 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
 
   double? get _fare => _fares[_selectedVehicle];
 
+  bool get _hasTrip => _pickupLat != null && _dropoffLat != null;
+
   String _fareText(String vehicle) {
     final fare = _fares[vehicle];
-    return fare == null ? '—' : '\$${fare.toStringAsFixed(2)}';
+    if (fare == null) return '—';
+    // Until both places are known the server names the lowest fare.
+    return '${_hasTrip ? '' : 'from '}\$${fare.toStringAsFixed(2)}';
   }
 
   Future<void> _fetchFares() async {
@@ -116,9 +120,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
           MapEntry(vehicle as String, (fare as num).toDouble()));
     } catch (e) {
       // Left empty: requesting a ride asks for the quote again.
-      if (e is dio.DioException && e.response?.statusCode == 422) {
-        problem = ApiService.getErrorMessage(e);
-      }
+      problem = ApiService.refusal(e);
     }
     if (!mounted || requestId != _quoteRequestId) return;
     setState(() {
@@ -506,11 +508,14 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                                       ? AppColors.primary
                                       : AppColors.textPrimary,
                                   fontWeight: FontWeight.w700)),
-                          Text(_fareText(v['value'] as String),
-                              style: AppTextStyles.caption.copyWith(
-                                  color: isSel
-                                      ? AppColors.primary
-                                      : AppColors.textHint)),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(_fareText(v['value'] as String),
+                                style: AppTextStyles.caption.copyWith(
+                                    color: isSel
+                                        ? AppColors.primary
+                                        : AppColors.textHint)),
+                          ),
                         ]),
                   ),
                 );
@@ -721,7 +726,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               ],
               AppButton(
                 label:
-                    'Request ${(_vehicles.firstWhere((v) => v['value'] == _selectedVehicle)['label'] as String)} — ${_fareText(_selectedVehicle)}',
+                    'Request ${(_vehicles.firstWhere((v) => v['value'] == _selectedVehicle)['label'] as String)}${_hasTrip ? ' — ${_fareText(_selectedVehicle)}' : ''}',
                 icon: Icons.directions_car_rounded,
                 isLoading: _isRequesting,
                 color: AppColors.primary,

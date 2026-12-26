@@ -74,6 +74,11 @@ void main() {
     };
     api.on('POST /api/orders/quote', price);
     await open(tester, const Scaffold(body: CustomerCartScreen()));
+    // Without an address the server names the lowest fee, not the real one.
+    expect(find.textContaining('\$7.00'), findsNothing);
+    expect(find.text('\$2.00'), findsNothing);
+    expect(find.text('Choose an address'), findsOneWidget);
+    await choose(tester, 'Address');
     expect(find.textContaining('\$7.00'), findsWidgets);
 
     const reason = 'The delivery address is too far from the store.';
@@ -120,6 +125,33 @@ void main() {
     await tester.tap(find.text('No fee. Try again'));
     await pumpFor(tester, const Duration(milliseconds: 700));
     expect(find.text('\$3.00'), findsOneWidget);
+  });
+
+  testWidgets('parcel: too far is said before the order is sent',
+      (tester) async {
+    const reason = 'This address is too far away.';
+    api.on('POST /api/orders/quote-delivery-fee', {'message': reason},
+        status: 422);
+    await openParcel(tester);
+    await choose(tester, 'Pickup');
+    await choose(tester, 'Delivery Address');
+    expect(find.text(reason), findsOneWidget);
+    expect(find.text('No fee. Try again'), findsNothing);
+  });
+
+  testWidgets('ride: the lowest fare is not shown as the fare', (tester) async {
+    api.on('POST /api/orders/quote-ride', {
+      'fares': {'MOTO': 2.5, 'CAR': 5.0, 'TOKTOK': 3.0}
+    });
+    await open(tester, const CustomerRideScreen());
+    expect(find.text('\$2.50'), findsNothing);
+    expect(find.text('from \$2.50'), findsWidgets);
+    expect(find.text('Request Moto'), findsOneWidget);
+
+    await choose(tester, 'Pickup Point');
+    await choose(tester, 'Destination');
+    expect(find.text('\$2.50'), findsWidgets);
+    expect(find.text('from \$2.50'), findsNothing);
   });
 
   // The button turned for ever.

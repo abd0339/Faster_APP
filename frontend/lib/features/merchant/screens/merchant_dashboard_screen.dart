@@ -66,7 +66,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
   bool _isLoading = true;
   bool _loadFailed = false;
 
-  // Merchant's own location (auto-detected)
+  // Where orders start: the store, or this phone until the store has a place
   double? _merchantLat;
   double? _merchantLng;
   String _merchantAddress = '';
@@ -89,7 +89,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
         .addPostFrameCallback((_) => _openOrdersIfRequested());
     _loadData();
     _listenForOrders();
-    _detectMerchantLocation();
+    _loadStorePlace();
   }
 
   @override
@@ -195,6 +195,27 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
     if (!mounted || !StoreAlerts.instance.take()) return;
     setState(() => _currentIndex = 1);
     _loadData();
+  }
+
+  Future<void> _loadStorePlace() async {
+    try {
+      final res = await ApiService.instance.get(ApiConstants.merchantLocation);
+      final place = res.data as Map;
+      final lat = (place['storeLatitude'] as num?)?.toDouble();
+      final lng = (place['storeLongitude'] as num?)?.toDouble();
+      if (!mounted) return;
+      if (lat != null && lng != null) {
+        setState(() {
+          _merchantLat = lat;
+          _merchantLng = lng;
+          _merchantAddress = place['storeAddress'] as String? ?? '';
+        });
+        return;
+      }
+    } catch (_) {
+      // The form shows the place, so the store can correct it.
+    }
+    await _detectMerchantLocation();
   }
 
   // ─── Auto-detect merchant location on startup ─────
@@ -675,6 +696,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
     double? quotedFee;
     bool isQuotingFee = false;
     bool feeFailed = false;
+    String? feeRefusal; // for example: too far away
 
     showModalBottomSheet(
       context: context,
@@ -699,10 +721,13 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 o2oDeliveryLng == null) {
               return;
             }
+            final asked =
+                (pickupLat, pickupLng, o2oDeliveryLat, o2oDeliveryLng);
             setSheet(() {
               isQuotingFee = true;
               quotedFee = null; // the fee of the places before
               feeFailed = false;
+              feeRefusal = null;
             });
             try {
               final res = await ApiService.instance.post(
@@ -716,11 +741,16 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
               );
               final data = res.data as Map<String, dynamic>;
               final fee = data['deliveryFee'];
+              // Another place was chosen meanwhile: that is another price.
+              if (asked !=
+                  (pickupLat, pickupLng, o2oDeliveryLat, o2oDeliveryLng)) {
+                return;
+              }
               setSheet(() {
                 quotedFee = fee is num ? fee.toDouble() : null;
                 isQuotingFee = false;
               });
-            } catch (_) {
+            } catch (e) {
               // Quote failed — leave the fee blank rather than showing
               // a wrong number. The order still works; the real fee
               // comes back on creation.
@@ -728,6 +758,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
               setSheet(() {
                 isQuotingFee = false;
                 feeFailed = true;
+                feeRefusal = ApiService.refusal(e);
               });
             }
           }
@@ -1127,7 +1158,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                               const SizedBox(width: 4),
                               Expanded(
                                   child: Text(
-                                      'GPS coordinates stored for driver',
+                                      'The driver gets this place on the map',
                                       style: AppTextStyles.caption
                                           .copyWith(color: AppColors.accent))),
                             ]),
@@ -1733,6 +1764,10 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                           strokeWidth: 2,
                                           color: AppColors.primary),
                                     )
+                                  else if (feeRefusal != null)
+                                    Text(feeRefusal!,
+                                        style: AppTextStyles.caption
+                                            .copyWith(color: AppColors.error))
                                   else if (feeFailed)
                                     TextButton(
                                         onPressed: fetchDeliveryFee,
@@ -1817,7 +1852,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
       ),
       child: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (i) => setState(() => _currentIndex = i),
+        onTap: (i) {
+          // The place may have been changed there.
+          if (_currentIndex == 4) _loadStorePlace();
+          setState(() => _currentIndex = i);
+        },
         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.dashboard_outlined),

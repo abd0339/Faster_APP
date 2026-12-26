@@ -77,6 +77,21 @@ void main() {
     expect(body['deliveryLng'], 35.65);
   });
 
+  // It started where the phone was, for example at the owner's home.
+  testWidgets('an order starts at the store', (tester) async {
+    api.on('GET /api/merchant/location', {
+      'storeLatitude': 34.1,
+      'storeLongitude': 35.6,
+      'storeAddress': 'Main Street, Byblos',
+    });
+    await openForm(tester);
+    expect(find.text('Main Street, Byblos'), findsOneWidget);
+    final body = await fillAndSend(tester);
+    expect(body['pickupAddress'], 'Main Street, Byblos');
+    expect(body['pickupLat'], 34.1);
+    expect(body['pickupLng'], 35.6);
+  });
+
   // Web addresses end up in logs.
   testWidgets('the phone of a customer is looked up in the body',
       (tester) async {

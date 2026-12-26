@@ -72,6 +72,15 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> chooseTrip(WidgetTester tester) async {
+    await tester.enterText(find.byType(TextField).first, 'Down');
+    await settle(tester);
+    await tester.tap(find.text('Downtown'));
+    await settle(tester);
+    await tester.tap(find.text('Home'));
+    await settle(tester);
+  }
+
   tearDown(AppToast.debugReset);
 
   testWidgets(
@@ -105,6 +114,7 @@ void main() {
       (tester) async {
     quote = () async => _fares(10.5, 11, 10.75);
     await open(tester);
+    await chooseTrip(tester);
     expect(find.textContaining('Request Moto — \$10.50'), findsOneWidget);
 
     await tester.tap(find.text('Car'));
@@ -115,6 +125,7 @@ void main() {
   testWidgets('drops the old fare while a new destination is being priced',
       (tester) async {
     await open(tester);
+    await chooseTrip(tester);
     expect(find.textContaining('Request Moto — \$2.50'), findsOneWidget);
 
     final pending = Completer<HttpClientRequest>();
@@ -131,12 +142,7 @@ void main() {
   testWidgets('does not request a ride without a fare', (tester) async {
     quote = () => Future.error(const SocketException('Connection refused'));
     await open(tester);
-    await tester.enterText(find.byType(TextField).first, 'Down');
-    await settle(tester);
-    await tester.tap(find.text('Downtown'));
-    await settle(tester);
-    await tester.tap(find.text('Home'));
-    await settle(tester);
+    await chooseTrip(tester);
 
     await tester.tap(find.byIcon(Icons.directions_car_rounded));
     await settle(tester);

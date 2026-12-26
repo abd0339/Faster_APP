@@ -164,11 +164,18 @@ void main() {
         'trackingCode': 'FST-NEW',
         'status': 'DELIVERED',
         'deliveryFee': 3.0,
+        'commissionAmount': 0.6,
       }
     ]);
     api.on('GET /api/orders/summary',
         {'active': 0, 'delivered': 812, 'deliveryFees': 2150.5});
     await open(tester);
+    // "Fee: $0.60" looked like the pay for the order.
+    await tester.tap(find.text('Orders').last);
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    expect(find.text(r'Your fee: $3.00'), findsOneWidget);
+    expect(find.text(r'Commission: $0.60'), findsOneWidget);
+
     await tester.tap(find.text('Earnings').last);
     await pumpFor(tester, const Duration(milliseconds: 500));
     expect(find.text('812'), findsOneWidget);

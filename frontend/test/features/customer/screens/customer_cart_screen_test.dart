@@ -16,6 +16,16 @@ void main() {
 
   setUpAll(() {
     HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) async {
+      final place = switch (url.path) {
+        '/api/places/autocomplete' =>
+          '{"predictions":[{"description":"Downtown","place_id":"1"}]}',
+        '/api/places/details' =>
+          '{"result":{"geometry":{"location":{"lat":33.89,"lng":35.5}}}}',
+        _ => null,
+      };
+      if (place != null) {
+        return FakeHttpClientRequest(FakeHttpClientResponse(place));
+      }
       if (quote == null || url.path != '/api/orders/quote') {
         throw const SocketException('Connection refused');
       }
@@ -120,9 +130,17 @@ void main() {
 
     await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: CustomerCartScreen())));
-    for (var i = 0; i < 5; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
     }
+
+    await settle();
+    await tester.enterText(find.byType(TextField).first, 'Down');
+    await settle();
+    await tester.tap(find.text('Downtown'));
+    await settle();
 
     expect(find.text('Opening week'), findsOneWidget);
     expect(find.text('-\$2.00'), findsOneWidget);
