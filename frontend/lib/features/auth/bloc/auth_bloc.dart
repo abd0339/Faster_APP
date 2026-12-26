@@ -15,6 +15,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     on<RegisterRequested>(_onRegister);
     on<VerifyOtpRequested>(_onVerifyOtp);
     on<ResendOtpRequested>(_onResendOtp);
+    on<OtpCancelled>((_, emit) => emit(AuthLoggedOut(
+        message: 'Create the account again with the same email and password '
+            'and the right number.')));
     on<LogoutRequested>(_onLogout);
     on<CheckAuthStatus>(_onCheckAuth);
     on<NameChanged>(_onNameChanged);
@@ -161,10 +164,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final res = await ApiService.instance.post(
         ApiConstants.resendOtp,
-        data: {
-          'phone': event.phone,
-          if (event.channel != null) 'channel': event.channel,
-        },
+        data: {'phone': event.phone},
       );
       final data = res.data as Map<String, dynamic>;
 

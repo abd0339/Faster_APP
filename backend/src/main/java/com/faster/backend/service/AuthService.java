@@ -56,11 +56,18 @@ public class AuthService {
     public AuthResponse register(RegisterRequest request) {
 
         String phone = PhoneNumbers.normalize(request.getPhone());
-        if (findByPhone(request.getPhone()).isPresent()) {
-            throw new BusinessException("Phone number is already registered");
-        }
         // Stored in lower case, so it must be compared in lower case.
         String email = request.getEmail().trim().toLowerCase();
+        Optional<User> unfinished = unfinishedSignUp(email, request.getPassword());
+        if (findByPhone(request.getPhone())
+                .filter(owner -> unfinished.isEmpty()
+                        || !owner.getId().equals(unfinished.get().getId()))
+                .isPresent()) {
+            throw new BusinessException("Phone number is already registered");
+        }
+        if (unfinished.isPresent()) {
+            return correctSignUp(unfinished.get(), phone, request);
+        }
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException("Email address is already registered");
         }
@@ -88,7 +95,7 @@ public class AuthService {
         // attempts). Twilio SMS is proven 100% reliable for the
         // same numbers, so registration goes back to auto-sending
         // via Twilio directly — no more separate Firebase step.
-        sendOtp(user, resolveChannel(null));
+        sendOtp(user);
         emailVerificationService.sendWelcome(user);
 
         return AuthResponse.builder()
@@ -100,6 +107,42 @@ public class AuthService {
                 .isPhoneVerified(false)
                 .requiresOtp(true)
                 .message("Account created! Verifying your phone number...")
+                .build();
+    }
+
+    // Somebody who typed a wrong number can never confirm it. The same email
+    // and password may then sign up again with the right one.
+    private Optional<User> unfinishedSignUp(String email, String password) {
+        Optional<User> user = userRepository.findByEmail(email)
+                .filter(found -> !Boolean.TRUE.equals(found.getIsPhoneVerified()));
+        if (user.isEmpty()) {
+            return user;
+        }
+        Long id = user.get().getId();
+        loginThrottle.checkNotLocked(id);
+        if (!passwordEncoder.matches(password, user.get().getPassword())) {
+            loginThrottle.recordFailure(id);
+            return Optional.empty();
+        }
+        return user;
+    }
+
+    private AuthResponse correctSignUp(User user, String phone, RegisterRequest request) {
+        user.setFullName(request.getFullName());
+        user.setPhone(phone);
+        user.setRole(User.Role.valueOf(request.getRole().toUpperCase()));
+        userRepository.save(user);
+        otpRepository.deleteAllByUserId(user.getId());
+        sendOtp(user);
+        return AuthResponse.builder()
+                .role(user.getRole().name())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .isBlocked(user.getIsBlocked())
+                .isPhoneVerified(false)
+                .requiresOtp(true)
+                .message("We sent a code to your new number.")
                 .build();
     }
 
@@ -158,8 +201,7 @@ public class AuthService {
             return;
         }
         otpRepository.deleteAllByUserId(user.get().getId());
-        sendOtp(user.get(), CommunicationService.Channel.SMS,
-                "your password reset code is ");
+        sendOtp(user.get(), "your password reset code is ");
     }
 
     // ─────────────────────────────────────────────────
@@ -285,16 +327,11 @@ public class AuthService {
 
     // ─────────────────────────────────────────────────
     // RESEND OTP
-    // Accepts an explicit channel so the Flutter app can
-    // offer "Resend via SMS" (default, proven reliable) or
-    // "Resend via WhatsApp" if the customer prefers — though
-    // WhatsApp currently only works for numbers that have
-    // already messaged the business (Meta's Message Template
-    // requirement — see CommunicationService). Pass null to
-    // keep the default (SMS).
+    // Always by SMS: codes by WhatsApp do not arrive until its message
+    // template is approved. Older apps still ask for WhatsApp.
     // ─────────────────────────────────────────────────
     @Transactional
-    public AuthResponse resendOtp(String phone, String channel) {
+    public AuthResponse resendOtp(String phone) {
 
         User user = findByPhone(phone)
                 .orElseThrow(() -> new NotFoundException(
@@ -304,14 +341,8 @@ public class AuthService {
             throw new BusinessException("Phone number is already verified");
         }
 
-        CommunicationService.Channel resolvedChannel = resolveChannel(channel);
-
         otpRepository.deleteAllByUserId(user.getId());
-        sendOtp(user, resolvedChannel);
-
-        String channelLabel = resolvedChannel == CommunicationService.Channel.SMS
-                ? "SMS"
-                : "WhatsApp";
+        sendOtp(user);
 
         return AuthResponse.builder()
                 .role(user.getRole().name())
@@ -320,8 +351,7 @@ public class AuthService {
                 .phone(user.getPhone())
                 .isPhoneVerified(false)
                 .requiresOtp(true)
-                .message("New code sent via " + channelLabel + " to "
-                        + maskPhone(phone) + ".")
+                .message("New code sent via SMS to " + maskPhone(phone) + ".")
                 .build();
     }
 
@@ -367,8 +397,11 @@ public class AuthService {
         }
 
         if (Boolean.FALSE.equals(user.getIsPhoneVerified())) {
-            otpRepository.deleteAllByUserId(user.getId());
-            sendOtp(user, resolveChannel(null));
+            boolean onItsWay = hasUsableCode(user);
+            if (!onItsWay) {
+                otpRepository.deleteAllByUserId(user.getId());
+                sendOtp(user);
+            }
             return AuthResponse.builder()
                     .role(user.getRole().name())
                     .fullName(user.getFullName())
@@ -376,8 +409,8 @@ public class AuthService {
                     .phone(user.getPhone())
                     .isPhoneVerified(false)
                     .requiresOtp(true)
-                    .message("Please verify your phone number. "
-                            + "We sent a new code via SMS to "
+                    .message("Please verify your phone number. We sent "
+                            + (onItsWay ? "the" : "a new") + " code via SMS to "
                             + maskPhone(user.getPhone()) + ".")
                     .build();
         }
@@ -401,11 +434,20 @@ public class AuthService {
     // PRIVATE HELPERS
     // ─────────────────────────────────────────────────
 
-    private void sendOtp(User user, CommunicationService.Channel channel) {
-        sendOtp(user, channel, "your verification code is ");
+    // A code was sent a moment ago and there is time to type it.
+    private boolean hasUsableCode(User user) {
+        return otpRepository.findTopByUserIdAndIsUsedFalseOrderByCreatedAtDesc(user.getId())
+                .filter(otp -> otp.wasSentTo(OtpVerification.Channel.PHONE)
+                        && otp.getAttempts() < OTP_MAX_ATTEMPTS
+                        && otp.getExpiresAt().isAfter(LocalDateTime.now().plusMinutes(2)))
+                .isPresent();
     }
 
-    private void sendOtp(User user, CommunicationService.Channel channel, String purpose) {
+    private void sendOtp(User user) {
+        sendOtp(user, "your verification code is ");
+    }
+
+    private void sendOtp(User user, String purpose) {
         String code = createCode(user, OtpVerification.Channel.PHONE);
 
         // COST FIX: GSM-7 only — no emoji, no em dash, no curly
@@ -418,10 +460,10 @@ public class AuthService {
                 + code + ". It expires in " + OTP_EXPIRY_MINUTES
                 + " minutes. If you did not request this, ignore this message.";
 
-        communicationService.sendOtpMessage(user.getPhone(), message, channel);
+        communicationService.sendOtpMessage(
+                user.getPhone(), message, CommunicationService.Channel.SMS);
 
-        log.info("📲 OTP sent via {} to {} for user {}",
-                channel, maskPhone(user.getPhone()), user.getFullName());
+        log.info("📲 OTP sent to {} for user {}", maskPhone(user.getPhone()), user.getId());
     }
 
     // Saves a new code and counts it against the account's daily limit.
@@ -451,23 +493,6 @@ public class AuthService {
         otpRateLimitService.checkAndRecord(
                 user.getPhone(), resolveClientIp());
         return code;
-    }
-
-    // Accepts "SMS" / "WHATSAPP" (case-insensitive), defaults
-    // to SMS — the only channel proven reliable for Lebanese
-    // numbers (WhatsApp requires a Meta-approved Message
-    // Template we don't have yet; see CommunicationService).
-    // Never throws — an unrecognized value should never block
-    // a resend.
-    private CommunicationService.Channel resolveChannel(String channel) {
-        if (channel == null || channel.isBlank()) {
-            return CommunicationService.Channel.SMS;
-        }
-        try {
-            return CommunicationService.Channel.valueOf(channel.trim().toUpperCase());
-        } catch (IllegalArgumentException e) {
-            return CommunicationService.Channel.SMS;
-        }
     }
 
     private String maskPhone(String phone) {

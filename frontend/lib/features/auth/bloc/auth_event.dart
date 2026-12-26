@@ -44,14 +44,11 @@ class VerifyOtpRequested extends AuthEvent {
 /// User requests a new OTP (expired / not received)
 class ResendOtpRequested extends AuthEvent {
   final String phone;
-  // Optional — "SMS" (default) or "WHATSAPP". Lets the OTP
-  // screen offer both as equally visible buttons, since
-  // WhatsApp only works for numbers that have already
-  // messaged the business (Meta Message Template
-  // requirement — see CommunicationService on the backend).
-  final String? channel;
-  ResendOtpRequested({required this.phone, this.channel});
+  ResendOtpRequested({required this.phone});
 }
+
+/// The code went to a wrong number: back to the login.
+class OtpCancelled extends AuthEvent {}
 
 // ─── Session Events ───────────────────────────────────
 class LogoutRequested extends AuthEvent {}

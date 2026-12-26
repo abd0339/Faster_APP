@@ -7,29 +7,12 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
-import '../../../shared/widgets/tappable.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 
-/// OtpScreen — Twilio ONLY.
-/// ────────────────────────────────────────────────────
-/// FIX (Firebase Phone Auth removed): Firebase's real-SMS
-/// delivery proved unreliable specifically for Lebanese
-/// numbers (documented Google-side issue, error
-/// "auth/error-code:-39"). Twilio SMS is proven 100%
-/// reliable for the same numbers, so this screen is back
-/// to a single verification path: the code the backend
-/// sent via Twilio at registration/login.
-///
-/// The screen does NOT auto-send anything when it opens —
-/// the backend already auto-sent the code via Twilio SMS
-/// the moment registration (or an unverified login)
-/// succeeded. Resending offers TWO equally visible options:
-///   • Resend via SMS (default, proven reliable)
-///   • Resend via WhatsApp (works for numbers that have
-///     messaged the business before; new contacts need a
-///     Meta-approved Message Template — a future task)
+/// The code that the server sent by SMS at sign-up or at the first login.
+/// This screen sends nothing by itself when it opens.
 class OtpScreen extends StatefulWidget {
   final String phone;
   final String fullName;
@@ -46,9 +29,8 @@ class OtpScreen extends StatefulWidget {
 
 class _OtpScreenState extends State<OtpScreen>
     with SingleTickerProviderStateMixin {
-  final List<TextEditingController> _controllers =
-      List.generate(6, (_) => TextEditingController());
-  final List<FocusNode> _focusNodes = List.generate(6, (_) => FocusNode());
+  final _codeCtrl = TextEditingController();
+  final _codeFocus = FocusNode();
 
   int _resendSeconds = 60;
   Timer? _timer;
@@ -67,15 +49,15 @@ class _OtpScreenState extends State<OtpScreen>
     _animCtrl.forward();
     _startResendTimer();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _focusNodes[0].requestFocus();
+      _codeFocus.requestFocus();
     });
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    for (final c in _controllers) c.dispose();
-    for (final f in _focusNodes) f.dispose();
+    _codeCtrl.dispose();
+    _codeFocus.dispose();
     _animCtrl.dispose();
     super.dispose();
   }
@@ -97,25 +79,19 @@ class _OtpScreenState extends State<OtpScreen>
     });
   }
 
-  String get _code => _controllers.map((c) => c.text).join();
+  String get _code => _codeCtrl.text;
 
-  void _onDigitChanged(int index, String value) {
-    if (value.isEmpty) {
-      if (index > 0) _focusNodes[index - 1].requestFocus();
-      return;
-    }
-    if (value.length > 1) {
-      _controllers[index].text = value[value.length - 1];
-      _controllers[index].selection =
-          TextSelection.fromPosition(const TextPosition(offset: 1));
-    }
-    if (index < 5) {
-      _focusNodes[index + 1].requestFocus();
-    } else {
-      _focusNodes[index].unfocus();
+  void _clearCode() {
+    _codeCtrl.clear();
+    _codeFocus.requestFocus();
+  }
+
+  void _onCodeChanged(String value) {
+    setState(() {});
+    if (value.length == 6) {
+      _codeFocus.unfocus();
       _verify();
     }
-    setState(() {});
   }
 
   // ─── Submit code — single Twilio verify path ──────
@@ -130,15 +106,11 @@ class _OtpScreenState extends State<OtpScreen>
         );
   }
 
-  // ─── Resend via a chosen channel ──────────────────
-  void _resend(String channel) {
+  void _resend() {
     if (_resendSeconds > 0) return;
-    for (final c in _controllers) c.clear();
-    _focusNodes[0].requestFocus();
+    _clearCode();
     _startResendTimer();
-    context
-        .read<AuthBloc>()
-        .add(ResendOtpRequested(phone: widget.phone, channel: channel));
+    context.read<AuthBloc>().add(ResendOtpRequested(phone: widget.phone));
   }
 
   String get _maskedPhone {
@@ -152,8 +124,7 @@ class _OtpScreenState extends State<OtpScreen>
     return BlocConsumer<AuthBloc, AuthState>(
       listener: (context, state) {
         if (state is AuthFailure) {
-          for (final c in _controllers) c.clear();
-          _focusNodes[0].requestFocus();
+          _clearCode();
           AppToast.error(context, state.message);
         } else if (state is OtpRequired && state.message.isNotEmpty) {
           // A wrong/expired code re-emits OtpRequired (isError: true)
@@ -164,8 +135,7 @@ class _OtpScreenState extends State<OtpScreen>
           // confirmation ("New code sent") keeps the lighter accent
           // styling and leaves whatever's typed alone.
           if (state.isError) {
-            for (final c in _controllers) c.clear();
-            _focusNodes[0].requestFocus();
+            _clearCode();
             AppToast.error(context, state.message);
           } else {
             AppToast.success(context, state.message);
@@ -230,50 +200,30 @@ class _OtpScreenState extends State<OtpScreen>
 
                     const SizedBox(height: 40),
 
-                    // ─── 6 digit inputs ────────────
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: List.generate(6, (i) {
-                        final isFilled = _controllers[i].text.isNotEmpty;
-                        return Flexible(
-                            child: Container(
-                          constraints: const BoxConstraints(maxWidth: 46),
-                          height: MediaQuery.textScalerOf(context).scale(56),
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          decoration: BoxDecoration(
-                            color: isFilled
-                                ? AppColors.primary.withValues(alpha: 0.1)
-                                : AppColors.glassWhite,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isFilled
-                                  ? AppColors.primary
-                                  : AppColors.glassBorder,
-                              width: isFilled ? 2 : 1,
-                            ),
-                          ),
-                          child: TextField(
-                            controller: _controllers[i],
-                            focusNode: _focusNodes[i],
-                            onChanged: (v) => _onDigitChanged(i, v),
-                            keyboardType: TextInputType.number,
-                            textAlign: TextAlign.center,
-                            maxLength: 2,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            style: AppTextStyles.headlineLarge.copyWith(
-                              color: AppColors.primary,
-                              fontSize: 22,
-                            ),
-                            decoration: const InputDecoration(
-                              border: InputBorder.none,
-                              counterText: '',
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                          ),
-                        ));
-                      }),
+                    // One field: a pasted code and the one the phone reads
+                    // from the SMS fill it completely.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 320),
+                      child: TextField(
+                        controller: _codeCtrl,
+                        focusNode: _codeFocus,
+                        onChanged: _onCodeChanged,
+                        keyboardType: TextInputType.number,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        textAlign: TextAlign.center,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                          LengthLimitingTextInputFormatter(6),
+                        ],
+                        style: AppTextStyles.headlineLarge.copyWith(
+                          color: AppColors.primary,
+                          letterSpacing: 10,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: '6-digit code',
+                          floatingLabelAlignment: FloatingLabelAlignment.center,
+                        ),
+                      ),
                     ),
 
                     const SizedBox(height: 36),
@@ -292,35 +242,25 @@ class _OtpScreenState extends State<OtpScreen>
 
                     const SizedBox(height: 28),
 
-                    // ─── Resend — TWO equal options ─
                     Text(
                       _resendSeconds > 0
-                          ? "Didn't receive the code? Resend in ${_resendSeconds}s"
+                          ? "Didn't receive the code? You can ask for a new "
+                              'one in ${_resendSeconds}s'
                           : "Didn't receive the code?",
                       style: AppTextStyles.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _resendButton(
-                            icon: Icons.sms_rounded,
-                            label: 'Resend via SMS',
-                            enabled: canResend,
-                            onTap: () => _resend('SMS'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _resendButton(
-                            icon: Icons.chat_rounded,
-                            label: 'Resend via WhatsApp',
-                            enabled: canResend,
-                            onTap: () => _resend('WHATSAPP'),
-                          ),
-                        ),
-                      ],
+                    TextButton.icon(
+                      onPressed: canResend ? _resend : null,
+                      icon: const Icon(Icons.sms_rounded, size: 18),
+                      label: const Text('Send a new code'),
+                    ),
+                    TextButton(
+                      onPressed: isLoading
+                          ? null
+                          : () => context.read<AuthBloc>().add(OtpCancelled()),
+                      child: const Text('Wrong number? Go back'),
                     ),
 
                     const SizedBox(height: 32),
@@ -352,51 +292,6 @@ class _OtpScreenState extends State<OtpScreen>
           ),
         );
       },
-    );
-  }
-
-  Widget _resendButton({
-    required IconData icon,
-    required String label,
-    required bool enabled,
-    required VoidCallback onTap,
-  }) {
-    return Tappable(
-      onTap: enabled ? onTap : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-        decoration: BoxDecoration(
-          color: enabled
-              ? AppColors.primary.withValues(alpha: 0.1)
-              : AppColors.glassWhite,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: enabled
-                ? AppColors.primary.withValues(alpha: 0.5)
-                : AppColors.glassBorder,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon,
-                size: 16,
-                color: enabled ? AppColors.primary : AppColors.textHint),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                label,
-                style: AppTextStyles.caption.copyWith(
-                  color: enabled ? AppColors.primary : AppColors.textHint,
-                  fontWeight: FontWeight.w700,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

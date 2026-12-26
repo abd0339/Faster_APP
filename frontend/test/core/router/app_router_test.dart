@@ -4,6 +4,7 @@ import 'package:faster_app/core/services/storage_service.dart';
 import 'package:faster_app/features/auth/bloc/auth_bloc.dart';
 import 'package:faster_app/features/auth/bloc/auth_event.dart';
 import 'package:faster_app/features/auth/screens/login_screen.dart';
+import 'package:faster_app/features/auth/screens/otp_screen.dart';
 import 'package:faster_app/features/merchant/screens/merchant_dashboard_screen.dart';
 import 'package:faster_app/shared/widgets/app_toast.dart';
 import 'package:flutter/material.dart';
@@ -119,5 +120,30 @@ void main() {
 
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.text('Please sign in again.'), findsNothing);
+  });
+
+  testWidgets('a wrong number at sign-up leads back to the login',
+      (tester) async {
+    api.on('POST /api/auth/login', {
+      'requiresOtp': true,
+      'phone': '+96170000007',
+      'fullName': 'Sara',
+      'message': 'Please verify your phone number.',
+    });
+    await openApp(tester);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'sara@example.com');
+    await tester.enterText(fields.at(1), 'password123');
+    await tester.tap(find.text('Sign In'));
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(find.byType(OtpScreen), findsOneWidget);
+
+    await tester.tap(find.text('Wrong number? Go back'));
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(find.byType(OtpScreen), findsNothing);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.textContaining('same email and password'), findsOneWidget);
+    await tester.pump(AppToast.displayDuration);
+    await pumpFor(tester, const Duration(seconds: 1));
   });
 }

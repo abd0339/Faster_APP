@@ -108,7 +108,8 @@ class _AppRouterState extends State<AppRouter> {
       // to work.
       listenWhen: (previous, current) =>
           (current is AuthSuccess && previous is! AuthSuccess) ||
-          (current is AuthLoggedOut && previous is AuthSuccess),
+          (current is AuthLoggedOut &&
+              (previous is AuthSuccess || current.message != null)),
       listener: (context, state) {
         if (state is AuthLoggedOut) {
           // Pages opened on top would hide the login screen.
@@ -123,9 +124,8 @@ class _AppRouterState extends State<AppRouter> {
           // ignore: discarded_futures
           NotificationLogService.instance.init();
           PushNotificationService.instance.initialize(
-            onForegroundMessage: (message) =>
-                NotificationLogService.instance
-                    .add(NotificationEntry.fromRemoteMessage(message)),
+            onForegroundMessage: (message) => NotificationLogService.instance
+                .add(NotificationEntry.fromRemoteMessage(message)),
             onNotificationTap: (data) =>
                 handleNotificationNavigation(context, data),
           );
