@@ -738,14 +738,17 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                   icon: isEdit ? Icons.save_outlined : Icons.add_rounded,
                   onSave: () async {
                     if (!formKey.currentState!.validate()) return false;
+                    final stock = int.tryParse(stockCtrl.text.trim()) ?? -1;
                     final body = {
                       'name': nameCtrl.text.trim(),
                       'price': double.parse(priceCtrl.text.trim()),
                       'description': descCtrl.text.trim(),
                       'prepTimeMinutes':
                           int.tryParse(prepCtrl.text.trim()) ?? 15,
-                      'stockQuantity':
-                          int.tryParse(stockCtrl.text.trim()) ?? -1,
+                      // Not when it is untouched: orders may have changed it
+                      // since this form was opened.
+                      if (!isEdit || stock != existing['stockQuantity'])
+                        'stockQuantity': stock,
                       'categoryId': widget.category['id'],
                     };
                     return isEdit

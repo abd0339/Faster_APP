@@ -1,8 +1,14 @@
 package com.faster.backend.database;
 
+import com.faster.backend.entity.Category;
+import com.faster.backend.entity.Item;
+import com.faster.backend.entity.Offer;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
+import com.faster.backend.repository.CategoryRepository;
+import com.faster.backend.repository.ItemRepository;
+import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.service.LocationService;
@@ -16,6 +22,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -23,6 +30,7 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.LongStream;
 
@@ -54,6 +62,10 @@ class RealDatabaseTest {
     @Autowired private OrderRepository orders;
     @Autowired private UserRepository users;
     @Autowired private LocationService locations;
+    @Autowired private CategoryRepository categories;
+    @Autowired private ItemRepository items;
+    @Autowired private OfferRepository offers;
+    @Autowired private TransactionTemplate transaction;
 
     // The start itself proves the rest: Hibernate compares every table with
     // the code and stops when a column is missing.
@@ -164,6 +176,32 @@ class RealDatabaseTest {
                 locations.driverOffline(driver);
             });
         }
+    }
+
+    // An order comes in while the store is saving a new name or title.
+    @Test
+    void editingDoesNotUndoWhatOrdersTook() {
+        User store = users.save(person(User.Role.MERCHANT).build());
+        Category category = categories.save(Category.builder().merchant(store).name("Food").build());
+        Long item = items.save(Item.builder().merchant(store).category(category)
+                .name("Bread").price(BigDecimal.ONE).stockQuantity(10).build()).getId();
+        Long offer = offers.save(Offer.builder().merchant(store).title("Deal").build()).getId();
+
+        transaction.executeWithoutResult(edit -> {
+            Item openItem = items.findById(item).orElseThrow();
+            Offer openOffer = offers.findById(offer).orElseThrow();
+            CompletableFuture.runAsync(() -> transaction.executeWithoutResult(order -> {
+                items.decrementStock(item, 3);
+                offers.claimUse(offer);
+            })).join();
+            openItem.setName("Fresh bread");
+            openOffer.setTitle("Big deal");
+        });
+
+        assertEquals("Fresh bread 7", jdbc.queryForObject(
+                "SELECT name || ' ' || stock_quantity FROM items WHERE id = ?", String.class, item));
+        assertEquals("Big deal 1", jdbc.queryForObject(
+                "SELECT title || ' ' || usage_count FROM offers WHERE id = ?", String.class, offer));
     }
 
     private Long newDriver() {

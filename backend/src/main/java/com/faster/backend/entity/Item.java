@@ -24,6 +24,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
 @Table(name = "items", indexes = {
@@ -37,6 +38,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @JsonIgnoreProperties({ "hibernateLazyInitializer",
         "handler" })
+// Saves only what changed: an edit must not write back old numbers over the
+// stock that orders took in the meantime.
+@DynamicUpdate
 public class Item {
 
     @Id
