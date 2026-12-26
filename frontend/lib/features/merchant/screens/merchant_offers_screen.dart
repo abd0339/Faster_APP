@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1095,7 +1094,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                             };
 
                             return isEdit
-                                ? _updateOffer(existing!['id'] as int, body)
+                                ? _updateOffer(existing['id'] as int, body)
                                 : _createOffer(body);
                           },
                         ),
@@ -1108,7 +1107,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                             color: AppColors.error,
                             onPressed: () async {
                               Navigator.pop(ctx);
-                              await _deleteOffer(existing!['id'] as int,
+                              await _deleteOffer(existing['id'] as int,
                                   existing['title'] as String);
                             },
                           ),

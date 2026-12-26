@@ -6,7 +6,6 @@ import 'package:latlong2/latlong.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/services/location_service.dart';
-import 'google_places_search_field.dart';
 import 'osm_map.dart';
 
 /// MapPickerScreen

@@ -1,5 +1,11 @@
 package com.faster.backend.database;
 
+import com.faster.backend.entity.Order;
+import com.faster.backend.entity.User;
+import com.faster.backend.exception.BusinessException;
+import com.faster.backend.repository.OrderRepository;
+import com.faster.backend.repository.UserRepository;
+import com.faster.backend.service.OrderService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -11,7 +17,12 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 
 import javax.sql.DataSource;
+import java.math.BigDecimal;
 import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -37,6 +48,9 @@ class RealDatabaseTest {
 
     @Autowired private DataSource dataSource;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private OrderService orderService;
+    @Autowired private OrderRepository orders;
+    @Autowired private UserRepository users;
 
     // The start itself proves the rest: Hibernate compares every table with
     // the code and stops when a column is missing.
@@ -68,5 +82,52 @@ class RealDatabaseTest {
             connection.setSchema("public");
         }
         jdbc.execute("DROP SCHEMA before_flyway CASCADE");
+    }
+
+    // Only a real database can show that the locks work.
+    @Test
+    void onlyOneOfTwoDriversGetsTheOrder() throws Exception {
+        for (int round = 0; round < 10; round++) {
+            Long order = orders.save(Order.builder()
+                    .trackingCode("TEST-" + System.nanoTime())
+                    .totalPrice(BigDecimal.TEN).build()).getId();
+            List<Long> winners = Collections.synchronizedList(new ArrayList<>());
+
+            atTheSameMoment(List.of(newDriver(), newDriver()).stream().<Runnable>map(driver -> () -> {
+                orderService.acceptOrder(driver, order);
+                winners.add(driver);
+            }).toList());
+
+            assertEquals(1, winners.size());
+            assertEquals(winners.get(0), jdbc.queryForObject(
+                    "SELECT driver_id FROM orders WHERE id = ?", Long.class, order));
+        }
+    }
+
+    private Long newDriver() {
+        long unique = System.nanoTime();
+        return users.save(User.builder().fullName("Driver").phone("+961" + unique)
+                .email(unique + "@test.invalid").password("x").role(User.Role.DRIVER)
+                .verificationStatus(User.DriverVerificationStatus.APPROVED).build()).getId();
+    }
+
+    // Runs all of them together; one that is refused just stops.
+    private static void atTheSameMoment(List<Runnable> actions) throws Exception {
+        CountDownLatch start = new CountDownLatch(1);
+        List<Thread> threads = actions.stream().map(action -> new Thread(() -> {
+            try {
+                start.await();
+                action.run();
+            } catch (BusinessException refused) {
+                // expected for the slower one
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        })).toList();
+        threads.forEach(Thread::start);
+        start.countDown();
+        for (Thread thread : threads) {
+            thread.join(20_000);
+        }
     }
 }

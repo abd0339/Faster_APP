@@ -35,7 +35,6 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
   List<dynamic> _offers = [];
   Map<String, dynamic>? _storeStatus;
   bool _isLoading = true;
-  bool _showConflictDialog = false;
 
   @override
   void initState() {

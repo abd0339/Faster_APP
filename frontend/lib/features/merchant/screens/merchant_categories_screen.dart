@@ -751,7 +751,7 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
                               Navigator.pop(ctx);
                               if (isEdit) {
                                 await _updateCategory(
-                                  existing!['id'] as int,
+                                  existing['id'] as int,
                                   nameController.text.trim(),
                                   selectedEmoji,
                                   existing['isActive'] as bool? ?? true,
@@ -774,7 +774,7 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
                               onPressed: () async {
                                 Navigator.pop(ctx);
                                 await _deleteCategory(
-                                  existing!['id'] as int,
+                                  existing['id'] as int,
                                   existing['name'] as String,
                                 );
                               },

@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -750,7 +749,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                       'categoryId': widget.category['id'],
                     };
                     return isEdit
-                        ? _updateItem(existing!['id'] as int, body)
+                        ? _updateItem(existing['id'] as int, body)
                         : _createItem(body);
                   },
                 ),
@@ -763,7 +762,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                     onPressed: () async {
                       Navigator.pop(ctx);
                       await _deleteItem(
-                        existing!['id'] as int,
+                        existing['id'] as int,
                         existing['name'] as String,
                       );
                     },

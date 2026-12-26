@@ -3,9 +3,10 @@
 # Triggers on every push to main branch
 #
 # What it does:
-#   1. Builds and tests the Spring Boot backend
-#   2. Builds Flutter web for production
-#   3. SSHes into your VPS and deploys everything
+#   1. Builds and tests the backend, also on a real PostgreSQL and Redis
+#   2. Checks and tests the app, and builds the website
+#   3. Only on main: deploys to the VPS with infra/deploy.sh, which goes back
+#      to the previous version if something is wrong (see infra/DEPLOY.md)
 #
 # Secrets to add in GitHub → Settings → Secrets:
 #   VPS_HOST        → your server IP (e.g. 167.71.x.x)
@@ -21,6 +22,14 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
+# One run at a time for each branch. A deploy is never stopped halfway.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
 
   # ── Job 1: Test Backend ───────────────────────────
@@ -28,29 +37,47 @@ jobs:
     name: Build & Test Backend
     runs-on: ubuntu-latest
 
+    # An empty test database, for RealDatabaseTest.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: test
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        ports: [ "5432:5432" ]
+        options: --health-cmd "pg_isready -U test" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: [ "6379:6379" ]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DB_URL: jdbc:postgresql://localhost:5432/test
+      DB_USERNAME: test
+      DB_PASSWORD: test
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
+
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           java-version: '17'
           distribution: 'temurin'
           cache: maven
 
-      - name: Build backend
-        working-directory: backend
-        run: mvn clean package -DskipTests -q
+      - name: Test the deploy script
+        run: bash infra/deploy-test.sh
 
-      - name: Run tests
+      - name: Build and test
         working-directory: backend
-        run: mvn test -q
-        # Tests are minimal now — this step
-        # will expand as you write more tests
+        run: mvn -B clean verify
 
       - name: Upload JAR artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: backend-jar
           path: backend/target/backend-0.0.1-SNAPSHOT.jar
@@ -58,15 +85,15 @@ jobs:
 
   # ── Job 2: Build Flutter Web ──────────────────────
   build-flutter:
-    name: Build Flutter Web
+    name: Test & Build Flutter Web
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
         with:
           flutter-version: '3.41.2'
           channel: 'stable'
@@ -76,6 +103,14 @@ jobs:
         working-directory: frontend
         run: flutter pub get
 
+      - name: Check the code
+        working-directory: frontend
+        run: flutter analyze --no-pub --no-fatal-infos
+
+      - name: Run tests
+        working-directory: frontend
+        run: flutter test --no-pub
+
       - name: Build Flutter web
         working-directory: frontend
         # No configuration needed: release web builds call the API on the
@@ -83,7 +118,7 @@ jobs:
         run: flutter build web --release
 
       - name: Upload Flutter web artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: flutter-web
           path: frontend/build/web/
@@ -99,109 +134,47 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Download backend JAR
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: backend-jar
           path: backend/target/
 
       - name: Download Flutter web build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: flutter-web
           path: frontend/build/web/
 
-      # ─────────────────────────────────────────────────
-      # Transfer the Flutter web build to the VPS.
-      #
-      # docker-compose.prod.yml mounts /opt/faster-app/frontend/build/web
-      # straight into nginx (read-only, no build step on the VPS side) —
-      # so the CI-built artifact has to physically land there. Previously
-      # this job built it, uploaded it as an artifact... and never sent
-      # it anywhere, so frontend deploys stayed manual (scp) even after
-      # a green CI run. This step is the missing piece.
-      #
-      # Deliberately NOT using rm:true here — this directory is
-      # actively bind-mounted (read-only) into the live nginx
-      # container. rm:true deletes and recreates the directory
-      # itself before uploading, which risks decoupling Docker's
-      # bind mount from the new directory (serving empty/404 until
-      # a container restart) on a path we can't safely test ahead
-      # of time. overwrite:true updates files in place instead — a
-      # few harmless stale leftover files beat a broken live site.
-      # ─────────────────────────────────────────────────
-      - name: Copy Flutter web build to VPS
-        uses: appleboy/scp-action@v1
+      # The website goes to a waiting folder first. deploy.sh puts it live
+      # only after the new backend is healthy.
+      - name: Send the website to the VPS
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           source: "frontend/build/web/*"
-          target: "/opt/faster-app/frontend/build/web"
-          # Confirmed by direct inspection: without this, the tool
-          # preserves the full source path, landing files at
-          # .../web/frontend/build/web/... instead of .../web/
-          # directly, so nginx kept serving the old build. "frontend",
-          # "build", "web" = 3 leading segments to strip.
+          target: "/opt/faster-app/releases/web-new"
+          # Without this the files land in web-new/frontend/build/web/.
           strip_components: 3
-          overwrite: true
+          # Empties the waiting folder first; the live folder is another one.
+          rm: true
 
       - name: Deploy to VPS via SSH
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          command_timeout: 40m
+          # The script of the new version, run while the old one is still
+          # checked out: it notes the old one to be able to go back.
           script: |
             set -e
-
-            echo "── Pulling latest code ──"
             cd /opt/faster-app
-            # FIX: a plain `git pull` fails outright after any force-push
-            # that rewrites history (e.g. stripping a commit trailer) --
-            # the VPS clone's old commit hashes no longer share an
-            # ancestor with the new ones, so the merge is non-fast-forward
-            # and the whole script aborts under `set -e` before Docker
-            # ever runs (confirmed: the "Deploy to VPS via SSH" step
-            # failed in 3 seconds, far too fast to have reached the
-            # health check below). This directory only ever mirrors
-            # GitHub -- it has no VPS-local commits of its own -- so a
-            # hard reset to the remote tip is always the correct state,
-            # rewritten history or not.
             git fetch origin main
-            git reset --hard origin/main
-
-            echo "── Restarting services ──"
-            cd /opt/faster-app/infra
-            docker compose -f docker-compose.prod.yml \
-              --env-file /opt/faster-app/.env \
-              up -d --build --remove-orphans
-
-            echo "── Waiting for backend health ──"
-            sleep 15
-            docker exec faster_backend wget -qO- http://localhost:8080/api/health
-
-            echo "── Restarting nginx to pick up config changes ──"
-            # FIX: "nginx -s reload" alone is NOT enough here and was
-            # verified live to not work -- git checkout replaces
-            # nginx.conf on disk via unlink+rename (a fresh inode), not
-            # an in-place write. Docker's bind mount for a single file
-            # is attached to the inode that existed when the container
-            # started, so the already-running nginx process kept
-            # reading the OLD (now-unlinked) inode's content no matter
-            # how many times it was signaled to reload -- confirmed by
-            # checking response headers on the live site after a
-            # "successful" reload. Only an actual container restart
-            # (stop + start) makes Docker re-resolve the bind mount
-            # against the current file, which is why this uses
-            # "restart", not "exec ... nginx -s reload".
-            docker compose -f docker-compose.prod.yml \
-              --env-file /opt/faster-app/.env \
-              restart nginx
-
-            echo "── Cleanup old images ──"
-            docker image prune -f
-
-            echo "✅ Deploy complete"
+            git show ${{ github.sha }}:infra/deploy.sh > /tmp/faster-deploy.sh
+            bash /tmp/faster-deploy.sh ${{ github.sha }}

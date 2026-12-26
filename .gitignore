@@ -75,3 +75,6 @@ backend/gradle/
 firebase-service-account.json
 osrm_data/
 .worktrees/
+
+# Website versions on the server, see infra/deploy.sh
+/releases/

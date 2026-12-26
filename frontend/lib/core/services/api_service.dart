@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'dart:typed_data';
-import '../constants/api_constants.dart';
 import '../constants/app_config.dart';
 import 'notification_log_service.dart';
 import 'storage_service.dart';

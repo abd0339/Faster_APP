@@ -28,7 +28,6 @@ import '../../../shared/widgets/order_contents.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
-import '../../auth/bloc/auth_state.dart';
 import '../../../core/utils/money.dart';
 
 class _StatusStage {

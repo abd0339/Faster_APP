@@ -67,7 +67,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   bool _isLocating = false;
 
   double? _pickupLat, _pickupLng, _dropoffLat, _dropoffLng;
-  bool _isDetecting = false, _isRequesting = false;
+  bool _isRequesting = false;
   String _selectedVehicle = 'MOTO';
   List<SavedDestination> _saved = [];
 
