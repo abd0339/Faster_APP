@@ -113,6 +113,21 @@ void main() {
     await close(tester);
   });
 
+  // Together with our own words it has to fit into two SMS.
+  testWidgets('the reason of a refusal cannot be too long', (tester) async {
+    api.on('GET /api/admin/drivers', [driver('SUBMITTED')]);
+    api.on('GET /api/admin/drivers/pending', [driver('SUBMITTED')]);
+    api.on('PATCH /api/admin/drivers/7/reject', <String, dynamic>{});
+    await openTab(tester, 'Drivers');
+
+    await tap(tester, 'Reject');
+    await tester.enterText(find.byType(TextField).last, 'a' * 300);
+    await tap(tester, 'Reject');
+    final sent = api.sent('PATCH /api/admin/drivers/7/reject').single;
+    expect(sent.body, {'reason': 'a' * 170});
+    await close(tester);
+  });
+
   testWidgets('the documents can be opened after the approval', (tester) async {
     api.on('GET /api/admin/drivers', [driver('APPROVED')]);
     await openTab(tester, 'Drivers');

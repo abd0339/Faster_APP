@@ -2106,6 +2106,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               controller: ctrl,
               hint: 'e.g. Documents unclear',
               label: 'Reason',
+              // With our own words it still fits into two SMS.
+              maxLength: 170,
               prefixIcon: Icons.message_outlined,
             ),
           ],
