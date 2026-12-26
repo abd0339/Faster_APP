@@ -16,6 +16,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.CategoryRepository;
 import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.AfterCommit;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -100,18 +101,11 @@ public class ItemService {
                 .orElseThrow(() -> new NotFoundException(
                         "Item not found"));
 
-        // Delete old image if exists
-        if (item.getImageUrl() != null) {
-            fileStorageService.deleteImage(
-                    item.getImageUrl());
-        }
-
-        // Save new image
-        String imageUrl = fileStorageService
-                .saveImage(image, "items");
-        item.setImageUrl(imageUrl);
+        String old = item.getImageUrl();
+        item.setImageUrl(fileStorageService.saveImage(image, "items"));
 
         Item saved = itemRepository.save(item);
+        AfterCommit.run(() -> fileStorageService.deleteImage(old));
         menuCacheService.evictMenuCache(merchantId);
         return saved;
     }
@@ -233,13 +227,10 @@ public class ItemService {
                 .orElseThrow(() -> new NotFoundException(
                         "Item not found"));
 
-        // Delete image from disk
-        if (item.getImageUrl() != null) {
-            fileStorageService.deleteImage(
-                    item.getImageUrl());
-        }
-
+        String image = item.getImageUrl();
         itemRepository.delete(item);
+        // An item that was ordered cannot be deleted and keeps its picture.
+        AfterCommit.run(() -> fileStorageService.deleteImage(image));
         menuCacheService.evictMenuCache(merchantId);
     }
 

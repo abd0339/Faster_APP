@@ -10,6 +10,7 @@ import com.faster.backend.repository.CategoryRepository;
 import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.AfterCommit;
 import com.faster.backend.util.BusinessDay;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -228,15 +229,12 @@ public class OfferService {
                 .orElseThrow(() ->
                     new NotFoundException("Offer not found"));
 
-        if (offer.getImageUrl() != null) {
-            fileStorageService.deleteImage(offer.getImageUrl());
-        }
+        String old = offer.getImageUrl();
+        offer.setImageUrl(fileStorageService.saveImage(image, "offers"));
 
-        String imageUrl = fileStorageService
-                .saveImage(image, "offers");
-        offer.setImageUrl(imageUrl);
-
-        return offerRepository.save(offer);
+        Offer saved = offerRepository.save(offer);
+        AfterCommit.run(() -> fileStorageService.deleteImage(old));
+        return saved;
     }
 
     // ─── Get live offers ──────────────────────────────
@@ -269,10 +267,9 @@ public class OfferService {
                 .findByIdAndMerchantId(offerId, merchantId)
                 .orElseThrow(() ->
                     new NotFoundException("Offer not found"));
-        if (offer.getImageUrl() != null) {
-            fileStorageService.deleteImage(offer.getImageUrl());
-        }
+        String image = offer.getImageUrl();
         offerRepository.delete(offer);
+        AfterCommit.run(() -> fileStorageService.deleteImage(image));
     }
 
     // ─── Auto-expire every hour ───────────────────────

@@ -1,8 +1,10 @@
 package com.faster.backend.config;
 
 import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -12,7 +14,10 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 @Configuration
+@RequiredArgsConstructor
 public class FileStorageConfig implements WebMvcConfigurer {
+
+    private final UploadLimit uploadLimit;
 
     @Value("${app.upload.dir}")
     private String uploadDir;
@@ -33,6 +38,11 @@ public class FileStorageConfig implements WebMvcConfigurer {
                 "Could not create upload directories: "
                 + e.getMessage());
         }
+    }
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(uploadLimit);
     }
 
     // ─── Serve /uploads/** as static files ───────────

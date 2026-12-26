@@ -173,12 +173,14 @@ public class DriverController {
         String relativePath = fileStorageService
                 .savePrivateImage(file, "drivers", driverId);
 
+        String old = type.get(driver);
         type.set(driver, relativePath);
         // The admin approved the old photo, not this one.
         if (driver.getVerificationStatus() == User.DriverVerificationStatus.APPROVED) {
             driver.setVerificationStatus(User.DriverVerificationStatus.SUBMITTED);
         }
         userRepository.save(driver);
+        fileStorageService.deletePrivateImage(old);
 
         return ResponseEntity.ok(Map.of(
                 "message", type + " uploaded successfully",

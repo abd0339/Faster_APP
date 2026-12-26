@@ -64,6 +64,15 @@ class DriverControllerTest {
                 new MockMultipartFile("file", new byte[] { 1 }), null);
     }
 
+    // Copies of an identity card stayed on the server for ever.
+    @Test
+    void aReplacedDocumentIsDeletedAfterTheNewOneIsSaved() {
+        sendPhoto("NATIONAL_ID");
+        var order = org.mockito.Mockito.inOrder(userRepository, fileStorageService);
+        order.verify(userRepository).save(driver);
+        order.verify(fileStorageService).deletePrivateImage("id.jpg");
+    }
+
     // The app showed the form again after a failed call, and sending it put
     // a working driver back in the queue.
     @Test
