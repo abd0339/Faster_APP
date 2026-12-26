@@ -136,6 +136,30 @@ services:
       # Add its address to Content-Security-Policy in nginx.conf too.
       MAP_TILES_URL: ${MAP_TILES_URL:-}
       MAP_ATTRIBUTION: ${MAP_ATTRIBUTION:-}
+      # Optional settings. Without a value in .env the backend uses its own
+      # default (application.properties). All are listed in env.example.
+      APP_BASE_URL:
+      JWT_EXPIRATION_MS:
+      MAIL_SSL:
+      MAIL_REPLY_TO:
+      OTP_COOLDOWN_SECONDS:
+      OTP_MAX_PER_PHONE_DAY:
+      OTP_MAX_PER_IP_DAY:
+      LOGIN_MAX_FAILURES:
+      LOGIN_LOCK_MINUTES:
+      RIDE_MIN_FEE_MOTO:
+      RIDE_MIN_FEE_CAR:
+      RIDE_MIN_FEE_TOKTOK:
+      O2O_MIN_PRICE:
+      O2O_MAX_PRICE:
+      O2O_REVIEW_THRESHOLD:
+      DELIVERY_MAX_DISTANCE_KM:
+      RIDE_MAX_DISTANCE_KM:
+      DISPATCH_PRESENCE_SECONDS:
+      DISPATCH_CLOSE_AFTER_MINUTES:
+      DISPATCH_MAX_DRIVER_DEBT:
+      PLACES_MAX_PER_USER_DAY:
+      UPLOADS_MAX_PER_USER_DAY:
     volumes:
       # Persist user-uploaded PUBLIC images outside the container
       - uploads_data:/app/uploads

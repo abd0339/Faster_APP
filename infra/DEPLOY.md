@@ -12,6 +12,15 @@ A push to `main` runs all tests and then `infra/deploy.sh` on the server:
 If a step fails, the previous version is put back by itself and the pipeline turns
 red. Nothing has to be done by hand, except looking at the reason.
 
+## Settings
+
+All settings are in `/opt/faster-app/.env` on the server. `infra/env.example` lists
+every name with its meaning. A change is used after:
+
+```bash
+cd /opt/faster-app && docker compose -f infra/docker-compose.prod.yml --env-file .env up -d
+```
+
 ## Going back later
 
 When a new version is live but wrong, on the server:
