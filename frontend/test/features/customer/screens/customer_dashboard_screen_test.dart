@@ -332,7 +332,7 @@ void main() {
 
   group('cancel button', () {
     Future<void> openOrders(WidgetTester tester, DateTime createdAt,
-        {String status = 'PENDING'}) async {
+        {String status = 'PENDING', bool storeStarted = false}) async {
       tester.view.physicalSize = const Size(1200, 2600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -348,6 +348,8 @@ void main() {
                 'orderType': 'LOGISTICS',
                 // The server's format: UTC with an explicit offset.
                 'createdAt': createdAt.toUtc().toIso8601String(),
+                if (storeStarted)
+                  'storeStartedAt': createdAt.toUtc().toIso8601String(),
               },
             ])),
           );
@@ -366,6 +368,11 @@ void main() {
     testWidgets('is there from the first moment', (tester) async {
       await openOrders(tester, DateTime.now());
       expect(find.text('Cancel'), findsOneWidget);
+    });
+
+    testWidgets('is gone when the store has already made it', (tester) async {
+      await openOrders(tester, DateTime.now(), storeStarted: true);
+      expect(find.text('Cancel'), findsNothing);
     });
 
     testWidgets('is gone once a driver has accepted', (tester) async {

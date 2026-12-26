@@ -1300,8 +1300,9 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                       style: AppTextStyles.caption
                           .copyWith(color: AppColors.primary))),
             ]),
-            // Until a driver accepts. The server checks it again.
-            if (order['status'] == 'PENDING')
+            // Until a driver accepts, and not when the store has made it and
+            // only the driver left. The server checks it again.
+            if (order['status'] == 'PENDING' && order['storeStartedAt'] == null)
               Tappable(
                 onTap: () => _confirmCancel(order),
                 child: Container(
