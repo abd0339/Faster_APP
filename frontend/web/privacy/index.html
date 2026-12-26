@@ -21,7 +21,7 @@
 <div class="wrap">
   <div class="doc-card">
     <h1>Privacy Policy</h1>
-    <div class="doc-meta">Last updated: December 25, 2026 &nbsp;·&nbsp; Version 1.3</div>
+    <div class="doc-meta">Last updated: December 26, 2026 &nbsp;·&nbsp; Version 1.4</div>
 
     <h2>1. Who Controls Your Data</h2>
     <div class="contact-block">
@@ -45,7 +45,7 @@
     <p><strong>Customers</strong></p>
     <ul>
       <li>Delivery addresses you enter or select</li>
-      <li><strong>GPS coordinates</strong> when you choose to share your location</li>
+      <li><strong>GPS coordinates</strong>, if you allow the app to use your location</li>
       <li>Order history: items, prices, times, tracking codes</li>
       <li>Ratings and written feedback you submit</li>
     </ul>
@@ -119,6 +119,10 @@
       <li><strong>Merchants see:</strong> the order contents and the
       customer's name.</li>
     </ul>
+    <p>Anyone who has an order's tracking code can see its status and the
+    town. The link we send to the recipient also shows the amount to pay
+    and the driver's first name, picture, vehicle and plate, until a few
+    hours after the order has ended.</p>
     <p>We never show a customer's saved address to another user simply
     because they entered a phone number. Where someone is sent a
     delivery, they are asked to confirm their own location.</p>
@@ -130,7 +134,8 @@
       <tr><td><strong>Google Firebase</strong> (USA)</td><td>Device push token</td><td>Delivering push notifications</td></tr>
       <tr><td><strong>Zoho Mail</strong> (USA)</td><td>Name, email address, message content</td><td>Sending account emails: email verification, password reset codes and security alerts</td></tr>
       <tr><td><strong>Google Maps / Places</strong> (USA)</td><td>Address search text, coordinates</td><td>Address lookup and mapping. Requests are proxied through our servers. If a driver taps Navigate, Google Maps opens on their phone with the coordinates of the next stop.</td></tr>
-      <tr><td><strong>OpenStreetMap</strong> (UK)</td><td>The part of the map you look at, your IP address</td><td>Map pictures. Road routes are worked out on our own server.</td></tr>
+      <tr><td><strong>OpenStreetMap</strong> (UK)</td><td>The part of the map you look at, your position when the app looks up its address, your IP address</td><td>Map pictures, and the address of the place where you are. Your phone or browser asks them directly. Road routes are worked out on our own server.</td></tr>
+      <tr><td><strong>Google Drive</strong> (USA)</td><td>Backups of all hosted data, encrypted before they leave our server</td><td>A second copy in case the server is lost. Google cannot read it.</td></tr>
       <tr><td><strong>Netcup</strong> (Germany)</td><td>All hosted data</td><td>Server hosting</td></tr>
     </table>
     <p>These providers are based outside Lebanon; your data may be
@@ -169,7 +174,8 @@
       <li>API access requires a signed token; blocked accounts are
       rejected immediately on their next request</li>
       <li>Database is not exposed to the public internet</li>
-      <li>Daily backups, retained 30 days</li>
+      <li>Daily backups, kept for 30 days on our server. An encrypted
+      copy is kept for 60 days on Google Drive; only we have the key</li>
       <li>Access to production systems is limited to <strong>1
       administrator</strong></li>
     </ul>
@@ -217,9 +223,9 @@
     <p>Because this is a delivery app, location matters and deserves a
     clear explanation:</p>
     <ul>
-      <li><strong>Customers:</strong> we use your location only when you
-      actively share it, to set a delivery point and calculate the fee.
-      You can decline and type an address instead.</li>
+      <li><strong>Customers:</strong> if you allow it, we use your location
+      while you make an order or book a ride, to fill in the address and
+      calculate the fee. You can refuse and choose an address instead.</li>
       <li><strong>Drivers:</strong> while you are <strong>online</strong>,
       your location updates continuously so we can match you with nearby
       orders. From the moment you pick up an order until you deliver it,
