@@ -92,7 +92,7 @@ class LedgerServiceDebtSettlementTest {
                 ArgumentCaptor.forClass(java.util.Map.class);
         org.mockito.Mockito.verify(messagingTemplate)
                 .convertAndSend(org.mockito.ArgumentMatchers.eq("/topic/driver/" + DRIVER_ID),
-                        payload.capture());
+                        (Object) payload.capture());
         assertEquals("PARTIAL_PAYMENT_RECEIVED", payload.getValue().get("type"));
     }
 

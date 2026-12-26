@@ -140,7 +140,7 @@ public class ExchangeRateService {
 
         messagingTemplate.convertAndSend(
                 "/topic/exchange-rate",
-                Map.of(
+                (Object) Map.of(
                         "usdToLbpRate", saved.getUsdToLbpRate(),
                         "updatedAt", saved.getUpdatedAt()));
 

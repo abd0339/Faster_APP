@@ -153,7 +153,7 @@ public class LedgerService {
         // No blocking — just informational notification
         messagingTemplate.convertAndSend(
                 "/topic/driver/" + driver.getId(),
-                Map.of(
+                (Object) Map.of(
                         "type", "COMMISSION_RECORDED",
                         "message", "Commission $" + commission
                                 + " recorded for order "
@@ -167,7 +167,7 @@ public class LedgerService {
         // Admin reviews this and decides when to collect
         messagingTemplate.convertAndSend(
                 "/topic/admin/driver-debts",
-                Map.of(
+                (Object) Map.of(
                         "type", "DRIVER_COMMISSION_RECORDED",
                         "driverId", driver.getId(),
                         "driverName", driver.getFullName(),
@@ -260,7 +260,7 @@ public class LedgerService {
         // ─── Notify driver of the payment ─────────────
         messagingTemplate.convertAndSend(
                 "/topic/driver/" + driverId,
-                fullySettled
+                (Object) (fullySettled
                         ? Map.of(
                                 "type", "ACCOUNT_REACTIVATED",
                                 "message",
@@ -277,7 +277,7 @@ public class LedgerService {
                                 + ". Your account stays paused until the full "
                                 + "balance is settled.",
                                 "amountPaid", amountPaid,
-                                "remainingDebt", newBalance));
+                                "remainingDebt", newBalance)));
 
         log.info("✅ Driver {} settled ${} | Remaining debt: ${} | Fully settled: {} | Ref: {}",
                 driver.getId(), amountPaid, newBalance, fullySettled, paymentReference);
@@ -305,7 +305,7 @@ public class LedgerService {
                 // Push to admin dashboard for review
                 messagingTemplate.convertAndSend(
                         "/topic/admin/driver-debts",
-                        Map.of(
+                        (Object) Map.of(
                                 "type", "DAILY_DEBT_SUMMARY",
                                 "driverId", driver.getId(),
                                 "driverName", driver.getFullName(),
@@ -426,7 +426,7 @@ public class LedgerService {
         // Notify admin dashboard
         messagingTemplate.convertAndSend(
                 "/topic/admin/merchant-commissions",
-                Map.of(
+                (Object) Map.of(
                         "type", "MERCHANT_COMMISSION_RECORDED",
                         "merchantId", merchant.getId(),
                         "merchantName", merchant.getFullName(),
@@ -476,7 +476,7 @@ public class LedgerService {
         Long driverId = driver.getId();
         AfterCommit.run(() -> messagingTemplate.convertAndSend(
                 "/topic/driver/" + driverId,
-                Map.of("type", "COMMISSION_RECORDED",
+                (Object) Map.of("type", "COMMISSION_RECORDED",
                         "message", "Commission $" + amount
                                 + " refunded for order " + order.getTrackingCode(),
                         "totalDebt", newDebt)));

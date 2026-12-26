@@ -1,13 +1,13 @@
 package com.faster.backend.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import com.faster.backend.config.RestTemplateConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
+import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
 import java.time.Duration;
@@ -47,13 +47,10 @@ public class RoutingService {
     private final double timeFactor;
     private volatile long pausedUntil;
 
-    public RoutingService(RestTemplateBuilder builder,
+    public RoutingService(
             @Value("${routing.url:}") String url,
             @Value("${routing.time-factor:1.3}") double timeFactor) {
-        this.http = builder
-                .setConnectTimeout(Duration.ofMillis(500))
-                .setReadTimeout(Duration.ofSeconds(2))
-                .build();
+        this.http = RestTemplateConfig.withTimeouts(Duration.ofMillis(500), Duration.ofSeconds(2));
         this.url = url.trim();
         this.timeFactor = timeFactor;
     }
@@ -64,10 +61,10 @@ public class RoutingService {
                 + "?overview=full&geometries=polyline&radiuses="
                 + MAX_METERS_TO_ROAD + ";" + MAX_METERS_TO_ROAD)
                 .map(answer -> answer.path("routes").path(0))
-                .filter(route -> route.path("geometry").isTextual())
-                .map(route -> new Way(route.get("geometry").asText(),
-                        Math.round(route.path("distance").asDouble()),
-                        Math.round(route.path("duration").asDouble() * timeFactor)));
+                .filter(route -> route.path("geometry").isString())
+                .map(route -> new Way(route.get("geometry").asString(),
+                        Math.round(route.path("distance").asDouble(0)),
+                        Math.round(route.path("duration").asDouble(0) * timeFactor)));
     }
 
     /**

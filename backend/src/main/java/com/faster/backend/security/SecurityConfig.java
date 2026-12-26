@@ -1,6 +1,6 @@
 package com.faster.backend.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -24,8 +24,7 @@ import lombok.RequiredArgsConstructor;
 public class SecurityConfig {
 
         private final JwtAuthFilter jwtAuthFilter;
-        private final ObjectMapper objectMapper = new ObjectMapper()
-                        .findAndRegisterModules();
+        private final ObjectMapper objectMapper = new ObjectMapper();
 
         @Bean
         public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {

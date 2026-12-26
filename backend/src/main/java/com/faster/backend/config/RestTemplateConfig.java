@@ -1,8 +1,8 @@
 package com.faster.backend.config;
 
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestTemplate;
 
 import java.time.Duration;
@@ -12,8 +12,8 @@ import java.time.Duration;
 //
 // Registers RestTemplate as a Spring Bean.
 // Used by CommunicationService to make HTTP calls
-// to Twilio and Vonage APIs without adding
-// their heavy SDKs to pom.xml.
+// to Twilio without adding its heavy SDK
+// to pom.xml.
 //
 // Timeouts are required, not optional: a bare
 // `new RestTemplate()` uses SimpleClientHttpRequestFactory
@@ -29,10 +29,14 @@ import java.time.Duration;
 public class RestTemplateConfig {
 
     @Bean
-    public RestTemplate restTemplate(RestTemplateBuilder builder) {
-        return builder
-                .setConnectTimeout(Duration.ofSeconds(5))
-                .setReadTimeout(Duration.ofSeconds(10))
-                .build();
+    public RestTemplate restTemplate() {
+        return withTimeouts(Duration.ofSeconds(5), Duration.ofSeconds(10));
+    }
+
+    public static RestTemplate withTimeouts(Duration connect, Duration read) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(connect);
+        factory.setReadTimeout(read);
+        return new RestTemplate(factory);
     }
 }

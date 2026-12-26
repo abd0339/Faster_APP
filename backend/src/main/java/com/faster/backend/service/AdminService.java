@@ -212,7 +212,7 @@ public class AdminService {
         driverService.removeFromDispatch(user);
         messagingTemplate.convertAndSend(
                 "/topic/driver/" + user.getId(),
-                java.util.Map.of("type", "BLOCKED", "message", message));
+                (Object) java.util.Map.of("type", "BLOCKED", "message", message));
     }
 
     // ─── Decide about a driver's documents ────────────

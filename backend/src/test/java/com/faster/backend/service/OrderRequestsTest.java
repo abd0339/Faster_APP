@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -47,11 +48,11 @@ class OrderRequestsTest {
     @Test
     void remembersTheOrderOfAKey() {
         when(redis.opsForValue()).thenReturn(values);
-        when(values.setIfAbsent(eq(KEY), any(), any())).thenReturn(true);
+        when(values.setIfAbsent(eq(KEY), any(), any(Duration.class))).thenReturn(true);
 
         requests().once(9L, "abc", () -> ResponseEntity.ok(Order.builder().id(7L).build()));
 
-        verify(values).set(eq(KEY), eq("7"), any());
+        verify(values).set(eq(KEY), eq("7"), any(Duration.class));
         verify(redis, never()).delete(KEY);
     }
 
@@ -59,7 +60,7 @@ class OrderRequestsTest {
     void theSameKeyGivesTheSameOrder() {
         Order first = Order.builder().id(7L).build();
         when(redis.opsForValue()).thenReturn(values);
-        when(values.setIfAbsent(eq(KEY), any(), any())).thenReturn(false);
+        when(values.setIfAbsent(eq(KEY), any(), any(Duration.class))).thenReturn(false);
         when(values.get(KEY)).thenReturn("7");
         when(orders.findByIdWithDriver(7L)).thenReturn(Optional.of(first));
 
@@ -69,7 +70,7 @@ class OrderRequestsTest {
     @Test
     void aRequestInWorkIsNotStartedAgain() {
         when(redis.opsForValue()).thenReturn(values);
-        when(values.setIfAbsent(eq(KEY), any(), any())).thenReturn(false);
+        when(values.setIfAbsent(eq(KEY), any(), any(Duration.class))).thenReturn(false);
         when(values.get(KEY)).thenReturn("-");
 
         assertThrows(BusinessException.class,
@@ -79,7 +80,7 @@ class OrderRequestsTest {
     @Test
     void aRefusedOrderMayBeTriedAgain() {
         when(redis.opsForValue()).thenReturn(values);
-        when(values.setIfAbsent(eq(KEY), any(), any())).thenReturn(true);
+        when(values.setIfAbsent(eq(KEY), any(), any(Duration.class))).thenReturn(true);
 
         assertThrows(BusinessException.class, () -> requests().once(9L, "abc", () -> {
             throw new BusinessException("This store is closed.");

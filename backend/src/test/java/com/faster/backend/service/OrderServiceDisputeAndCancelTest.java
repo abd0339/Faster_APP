@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import com.faster.backend.entity.Order;
@@ -29,8 +28,9 @@ import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Full-codebase review fix round (2026-11) — covers the lost-update races
@@ -234,7 +234,7 @@ class OrderServiceDisputeAndCancelTest {
     // ───────────────────── whom the driver can call ──────────────────
 
     // As Spring sends it to the apps.
-    private static final ObjectMapper JSON = Jackson2ObjectMapperBuilder.json().build();
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
     void theDriverSeesTheNumbersOnlyDuringTheDelivery() throws Exception {

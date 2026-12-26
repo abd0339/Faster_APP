@@ -95,7 +95,7 @@ public class PlacesProxyController {
         }
 
         UriComponentsBuilder builder = UriComponentsBuilder
-                .fromHttpUrl(AUTOCOMPLETE_URL)
+                .fromUriString(AUTOCOMPLETE_URL)
                 .queryParam("input", input)
                 .queryParam("key", placesApiKey);
 
@@ -125,7 +125,7 @@ public class PlacesProxyController {
         }
 
         UriComponentsBuilder builder = UriComponentsBuilder
-                .fromHttpUrl(DETAILS_URL)
+                .fromUriString(DETAILS_URL)
                 .queryParam("place_id", placeId)
                 .queryParam("key", placesApiKey)
                 // Only what the app actually uses — fewer fields also

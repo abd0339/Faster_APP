@@ -12,10 +12,10 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.web.client.MockServerRestTemplateCustomizer;
-import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestTemplate;
 
 import com.faster.backend.service.RoutingService.Place;
 import com.faster.backend.service.RoutingService.Way;
@@ -25,11 +25,9 @@ class RoutingServiceTest {
     private static final Place STORE = new Place(33.898, 35.569);
     private static final Place HOME = new Place(33.8886, 35.523);
 
-    private final MockServerRestTemplateCustomizer customizer =
-            new MockServerRestTemplateCustomizer();
-    private final RoutingService routing = new RoutingService(
-            new RestTemplateBuilder(customizer), "http://osrm:5000", 1.5);
-    private final MockRestServiceServer osrm = customizer.getServer();
+    private final RoutingService routing = new RoutingService("http://osrm:5000", 1.5);
+    private final MockRestServiceServer osrm = MockRestServiceServer.createServer(
+            (RestTemplate) ReflectionTestUtils.getField(routing, "http"));
 
     @Test
     void aWayHasItsShapeLengthAndTimeWithTraffic() {
@@ -76,7 +74,7 @@ class RoutingServiceTest {
 
     @Test
     void withoutAServerThereAreNoRoadRoutes() {
-        RoutingService off = new RoutingService(new RestTemplateBuilder(), " ", 1.3);
+        RoutingService off = new RoutingService(" ", 1.3);
         assertEquals(Optional.empty(), off.way(STORE, HOME));
     }
 }

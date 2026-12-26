@@ -187,13 +187,13 @@ public class DispatchService {
             redis.expire(notifiedKey, STATE_TTL);
 
             chosen.forEach(driverId -> messagingTemplate.convertAndSend(
-                    "/topic/driver/" + driverId, offer.message()));
+                    "/topic/driver/" + driverId, (Object) offer.message()));
             // Taken or cancelled while this wave was being sent: the
             // withdrawal may have missed these drivers, so tell them here.
             if (!isActive(offer.orderId())) {
                 chosen.forEach(driverId -> messagingTemplate.convertAndSend(
                         "/topic/driver/" + driverId,
-                        Map.of("type", "OFFER_WITHDRAWN", "orderId", offer.orderId(),
+                        (Object) Map.of("type", "OFFER_WITHDRAWN", "orderId", offer.orderId(),
                                 "message", "This order is no longer available.")));
                 return List.of();
             }
@@ -247,7 +247,7 @@ public class DispatchService {
     void giveUp(Offer offer) {
         try {
             if (Boolean.TRUE.equals(redis.delete(ACTIVE_PREFIX + offer.orderId()))) {
-                messagingTemplate.convertAndSend("/topic/order/" + offer.orderId(), Map.of(
+                messagingTemplate.convertAndSend("/topic/order/" + offer.orderId(), (Object) Map.of(
                         "type", "NO_DRIVERS_AVAILABLE",
                         "orderId", offer.orderId(),
                         "message", "No driver has accepted yet. We keep looking for up to "
@@ -271,7 +271,7 @@ public class DispatchService {
                 continue;
             }
             messagingTemplate.convertAndSend("/topic/driver/" + driverId,
-                    Map.of("type", type, "orderId", orderId, "message", message));
+                    (Object) Map.of("type", type, "orderId", orderId, "message", message));
         }
     }
 

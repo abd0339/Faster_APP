@@ -2,12 +2,6 @@ package com.faster.backend.config;
 
 import com.faster.backend.dto.PublicMenuDTO;
 import com.faster.backend.service.MenuCacheService;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.hibernate6.Hibernate6Module;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.annotation.CachingConfigurer;
@@ -19,10 +13,12 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
-import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
+import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.util.List;
@@ -64,22 +60,17 @@ public class RedisConfig implements CachingConfigurer {
         };
     }
 
-    // ─── ObjectMapper with JavaTimeModule for Redis ───
-    private GenericJackson2JsonRedisSerializer redisSerializer() {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.registerModule(new JavaTimeModule());
-        mapper.registerModule(new Hibernate6Module());
-        mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        return new GenericJackson2JsonRedisSerializer(mapper);
+    // ─── Counters and other simple values ────────────
+    private GenericJacksonJsonRedisSerializer redisSerializer() {
+        return new GenericJacksonJsonRedisSerializer(new ObjectMapper());
     }
 
     // ─── Store menu: a typed list, so it comes back as menu objects ──
-    static Jackson2JsonRedisSerializer<List<PublicMenuDTO.CategoryDTO>> menuSerializer() {
+    static JacksonJsonRedisSerializer<List<PublicMenuDTO.CategoryDTO>> menuSerializer() {
         ObjectMapper mapper = new ObjectMapper();
-        mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         JavaType type = mapper.getTypeFactory()
                 .constructCollectionType(List.class, PublicMenuDTO.CategoryDTO.class);
-        return new Jackson2JsonRedisSerializer<>(mapper, type);
+        return new JacksonJsonRedisSerializer<>(mapper, type);
     }
 
     // ─── General purpose Redis template ──────────────

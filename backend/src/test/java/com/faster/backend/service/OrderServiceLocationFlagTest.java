@@ -414,7 +414,7 @@ class OrderServiceLocationFlagTest {
 
         ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
         verify(messagingTemplate).convertAndSend(
-                eq("/topic/order/" + order.getId()), captor.capture());
+                eq("/topic/order/" + order.getId()), (Object) captor.capture());
 
         assertEquals(Boolean.TRUE, captor.getValue().get("distanceFlagged"));
     }
@@ -439,7 +439,7 @@ class OrderServiceLocationFlagTest {
 
         ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
         verify(messagingTemplate).convertAndSend(
-                eq("/topic/order/" + order.getId()), captor.capture());
+                eq("/topic/order/" + order.getId()), (Object) captor.capture());
 
         assertEquals(Boolean.FALSE, captor.getValue().get("distanceFlagged"));
     }

@@ -120,7 +120,7 @@ public class DriverService {
         if (orderId != null) {
             // Not on the order's own topic, which its store may also hear.
             messagingTemplate.convertAndSend("/topic/driver-position/" + orderId,
-                    Map.<String, Object>of("orderId", orderId, "lat", lat, "lng", lng));
+                    (Object) Map.<String, Object>of("orderId", orderId, "lat", lat, "lng", lng));
         }
         return true;
     }

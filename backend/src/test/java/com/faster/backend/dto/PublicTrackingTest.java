@@ -2,7 +2,7 @@ package com.faster.backend.dto;
 
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
