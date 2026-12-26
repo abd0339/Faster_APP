@@ -40,7 +40,8 @@ class EmailServiceTest {
                 ((InternetAddress) message.getFrom()[0]).getAddress());
         assertEquals("support@faster-app.org",
                 ((InternetAddress) message.getReplyTo()[0]).getAddress());
-        assertEquals("Your Faster password reset code: 482917", message.getSubject());
+        // The subject shows on a locked phone and in the logs.
+        assertEquals("Your Faster password reset code", message.getSubject());
         ByteArrayOutputStream raw = new ByteArrayOutputStream();
         message.writeTo(raw);
         assertTrue(raw.toString().contains("text/plain"));

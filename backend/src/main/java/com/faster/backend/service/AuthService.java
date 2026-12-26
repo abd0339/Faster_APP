@@ -12,6 +12,7 @@ import com.faster.backend.repository.UserRepository;
 import com.faster.backend.security.JwtUtil;
 import com.faster.backend.security.LiveSessions;
 import com.faster.backend.util.AfterCommit;
+import com.faster.backend.util.Mask;
 import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -168,7 +169,7 @@ public class AuthService {
         user.setIsPhoneVerified(true);
         userRepository.save(user);
 
-        log.info("✅ Phone verified for user {} ({})", user.getFullName(), phone);
+        log.info("✅ Phone verified for user {}", user.getId());
 
         String token = jwtUtil.generateToken(user.getEmail(), user.getRole().name());
 
@@ -351,7 +352,7 @@ public class AuthService {
                 .phone(user.getPhone())
                 .isPhoneVerified(false)
                 .requiresOtp(true)
-                .message("New code sent via SMS to " + maskPhone(phone) + ".")
+                .message("New code sent via SMS to " + Mask.phone(phone) + ".")
                 .build();
     }
 
@@ -411,7 +412,7 @@ public class AuthService {
                     .requiresOtp(true)
                     .message("Please verify your phone number. We sent "
                             + (onItsWay ? "the" : "a new") + " code via SMS to "
-                            + maskPhone(user.getPhone()) + ".")
+                            + Mask.phone(user.getPhone()) + ".")
                     .build();
         }
 
@@ -463,7 +464,7 @@ public class AuthService {
         communicationService.sendOtpMessage(
                 user.getPhone(), message, CommunicationService.Channel.SMS);
 
-        log.info("📲 OTP sent to {} for user {}", maskPhone(user.getPhone()), user.getId());
+        log.info("📲 OTP sent to {} for user {}", Mask.phone(user.getPhone()), user.getId());
     }
 
     // Saves a new code and counts it against the account's daily limit.
@@ -493,12 +494,6 @@ public class AuthService {
         otpRateLimitService.checkAndRecord(
                 user.getPhone(), resolveClientIp());
         return code;
-    }
-
-    private String maskPhone(String phone) {
-        if (phone == null || phone.length() < 6)
-            return "***";
-        return phone.substring(0, 4) + "***" + phone.substring(phone.length() - 4);
     }
 
     private String resolveClientIp() {

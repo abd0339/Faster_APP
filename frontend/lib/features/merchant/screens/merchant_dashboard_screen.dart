@@ -774,8 +774,9 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
               foundCustomer = null;
             });
             try {
-              final res = await ApiService.instance.get(
-                ApiConstants.customerLookup(phone),
+              final res = await ApiService.instance.post(
+                ApiConstants.customerLookup,
+                data: {'phone': phone},
               );
               final data = res.data as Map<String, dynamic>;
               setSheet(() => foundCustomer = data);

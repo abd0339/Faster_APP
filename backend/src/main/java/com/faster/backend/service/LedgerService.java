@@ -103,7 +103,7 @@ public class LedgerService {
             // Already recorded — return silently, do not throw
             // This is a safety guard, not an error state
             log.warn("Commission already recorded for order {} — skipping.",
-                    order.getTrackingCode());
+                    order.getId());
             return null;
         }
 
@@ -177,7 +177,7 @@ public class LedgerService {
                                 + " now owes $" + newDebt));
 
         log.info("💰 Commission ${} recorded for driver {} | Total debt: ${} | Order: {}",
-                commission, driver.getFullName(), newDebt, order.getTrackingCode());
+                commission, driver.getId(), newDebt, order.getId());
 
         return entry;
     }
@@ -278,7 +278,7 @@ public class LedgerService {
                                 "remainingDebt", newBalance));
 
         log.info("✅ Driver {} settled ${} | Remaining debt: ${} | Fully settled: {} | Ref: {}",
-                driver.getFullName(), amountPaid, newBalance, fullySettled, paymentReference);
+                driver.getId(), amountPaid, newBalance, fullySettled, paymentReference);
 
         return saved;
     }
@@ -436,7 +436,7 @@ public class LedgerService {
                                 + " (" + ratePercent + " of $" + dailySales + ")"));
 
         log.info("🏪 Merchant {} commission: ${} ({} of ${} sales)",
-                merchant.getFullName(), commission, ratePercent, dailySales);
+                merchant.getId(), commission, ratePercent, dailySales);
 
         return saved;
     }

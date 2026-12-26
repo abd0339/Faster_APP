@@ -329,8 +329,8 @@ public class OrderService {
                                 saved, effectivePickupLat, effectivePickupLng,
                                 Order.OrderType.LOGISTICS);
 
-                log.info("📦 LOGISTICS order: {} | Merchant: {} | Total: ${}",
-                                saved.getTrackingCode(), merchantId, saved.getGrandTotal());
+                log.info("📦 LOGISTICS order {} | Merchant: {} | Total: ${}",
+                                saved.getId(), merchantId, saved.getGrandTotal());
 
                 return saved;
         }
@@ -408,8 +408,8 @@ public class OrderService {
                                 saved, pickupLat, pickupLng,
                                 Order.OrderType.MOBILITY);
 
-                log.info("🚗 MOBILITY order: {} | Pickup: {} | Fee: ${}",
-                                saved.getTrackingCode(), pickupAddress, actualFee);
+                log.info("🚗 MOBILITY order {} | Fee: ${}",
+                                saved.getId(), actualFee);
 
                 return saved;
         }
@@ -505,7 +505,7 @@ public class OrderService {
                                                         "trackingCode", saved.getTrackingCode()));
                 }
 
-                log.info("🚫 Order {} cancelled by customer", saved.getTrackingCode());
+                log.info("🚫 Order {} cancelled by customer", orderId);
 
                 return saved;
         }
@@ -658,8 +658,8 @@ public class OrderService {
                                 saved, pickupLat, pickupLng,
                                 Order.OrderType.LOGISTICS);
 
-                log.info("📦 DIRECT DELIVERY order: {} | Pickup: {} | Fee: ${}",
-                                saved.getTrackingCode(), pickupAddress, actualDeliveryFee);
+                log.info("📦 DIRECT DELIVERY order {} | Fee: ${}",
+                                saved.getId(), actualDeliveryFee);
 
                 return saved;
         }
@@ -1092,7 +1092,7 @@ public class OrderService {
                                 "The driver of order " + order.getTrackingCode()
                                                 + " cannot come. We are looking for another driver.");
                 log.info("🔁 Order {}: driver {} left, searching again",
-                                order.getTrackingCode(), driverId);
+                                order.getId(), driverId);
                 return order;
         }
 
@@ -1116,7 +1116,7 @@ public class OrderService {
 
                 releaseReservations(order);
                 afterCommit(() -> dispatchService.stop(orderId));
-                log.info("⌛ Order {}: closed, no driver took it", order.getTrackingCode());
+                log.info("⌛ Order {}: closed, no driver took it", orderId);
 
                 // Forgotten for days: a message now would only confuse.
                 if (waitingSince.isBefore(now.minusDays(1))) {
@@ -1384,7 +1384,7 @@ public class OrderService {
                                 userId, "Dispute Resolved", pushBody, pushData)));
 
                 log.info("⚖️ Dispute resolved for order {} -> {}",
-                                saved.getTrackingCode(), resolution);
+                                orderId, resolution);
 
                 return saved;
         }
@@ -1602,8 +1602,8 @@ public class OrderService {
                                 "/topic/order/" + saved.getId(),
                                 buildStatusUpdate(saved));
 
-                log.info("📍 Location confirmed for {} — delivery fee recalculated to ${}",
-                                trackingCode, newDeliveryFee);
+                log.info("📍 Location confirmed for order {} — delivery fee recalculated to ${}",
+                                saved.getId(), newDeliveryFee);
 
                 return saved;
         }

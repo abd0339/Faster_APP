@@ -6,6 +6,7 @@ import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.Mask;
 import com.faster.backend.util.PhoneNumbers;
 import com.faster.backend.util.SmsText;
 import lombok.RequiredArgsConstructor;
@@ -366,7 +367,7 @@ public class CommunicationService {
                         messageLogRepository.save(msgLog);
 
                         log.info("✅ Message sent via twilio/{} to {} | type={} | id={}",
-                                        channel, toPhone, type, providerMessageId);
+                                        channel, Mask.phone(toPhone), type, providerMessageId);
 
                 } catch (Exception e) {
                         msgLog.setStatus(MessageLog.DeliveryStatus.FAILED);
@@ -374,7 +375,7 @@ public class CommunicationService {
                         messageLogRepository.save(msgLog);
 
                         log.error("❌ Message failed via twilio/{} to {} | type={} | error={}",
-                                        channel, toPhone, type, e.getMessage());
+                                        channel, Mask.phone(toPhone), type, Mask.text(e.getMessage()));
                 }
         }
 

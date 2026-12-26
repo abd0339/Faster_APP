@@ -3,6 +3,9 @@ package com.faster.backend.controller;
 import com.faster.backend.entity.User;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.PhoneNumbers;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -36,6 +39,16 @@ public class MerchantCustomerController {
             "${app.merchant.lookup.reveal-name:false}")
     private boolean revealName;
 
+    public record LookupRequest(@NotBlank @Size(max = 40) String phone) {
+    }
+
+    // In the body, because web addresses end up in logs.
+    @PostMapping("/customer/lookup")
+    public ResponseEntity<?> lookupCustomer(@Valid @RequestBody LookupRequest request) {
+        return lookupCustomer(request.phone());
+    }
+
+    // For apps from before 2027.
     @GetMapping("/customer/lookup")
     public ResponseEntity<?> lookupCustomer(@RequestParam String phone) {
 

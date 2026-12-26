@@ -77,6 +77,23 @@ void main() {
     expect(body['deliveryLng'], 35.65);
   });
 
+  // Web addresses end up in logs.
+  testWidgets('the phone of a customer is looked up in the body',
+      (tester) async {
+    api.on('POST /api/merchant/customer/lookup',
+        {'found': true, 'phone': '+96170123456'});
+    await openForm(tester);
+    await tester.enterText(
+        find.byWidgetPredicate(
+            (w) => w is TextField && w.keyboardType == TextInputType.phone),
+        '70123456');
+    await tester.tap(find.byIcon(Icons.search_rounded));
+    await settle(tester);
+    final sent = api.sent('POST /api/merchant/customer/lookup').single;
+    expect(sent.body, {'phone': '+96170123456'});
+    expect(sent.uri.query, isEmpty);
+  });
+
   // This form asked for a phone number without having a field for it.
   testWidgets('a manual order can be sent', (tester) async {
     await openForm(tester);

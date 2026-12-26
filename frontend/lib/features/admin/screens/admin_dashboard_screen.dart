@@ -411,7 +411,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (reason == null || reason.isEmpty) return;
     try {
       await ApiService.instance.patch(
-        '${ApiConstants.adminRejectDriver(id)}?reason=${Uri.encodeComponent(reason)}',
+        ApiConstants.adminRejectDriver(id),
+        data: {'reason': reason},
       );
       await _loadDrivers();
       if (mounted) _showSuccess('Driver rejected and told why.');

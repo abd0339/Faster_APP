@@ -40,8 +40,7 @@ class ApiConstants {
   static const String offers = '/api/merchant/offers';
   static const String scheduleBulk = '/api/merchant/schedule/bulk';
   static const String merchantLocation = '/api/merchant/location';
-  static String customerLookup(String phone) =>
-      '/api/merchant/customer/lookup?phone=${Uri.encodeComponent(phone)}';
+  static const String customerLookup = '/api/merchant/customer/lookup';
 
   // ─── Driver ───────────────────────────────────────
   static const String driverOnline = '/api/driver/online';

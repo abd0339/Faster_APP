@@ -1,5 +1,6 @@
 package com.faster.backend.exception;
 
+import com.faster.backend.util.Mask;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -131,7 +132,7 @@ public class GlobalExceptionHandler {
     // own message names tables and columns, so it stays in the log.
     @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> handleDataIntegrity(Exception ex) {
-        log.warn("Data integrity violation: {}", ex.getMessage());
+        log.warn("Data integrity violation: {}", Mask.text(ex.getMessage()));
         return error(HttpStatus.CONFLICT,
                 "This could not be saved. Please check what you entered and try again.");
     }

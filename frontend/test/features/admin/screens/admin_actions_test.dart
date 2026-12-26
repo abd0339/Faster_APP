@@ -97,6 +97,22 @@ void main() {
     await close(tester);
   });
 
+  // Web addresses end up in logs.
+  testWidgets('the reason of a refusal is sent in the body', (tester) async {
+    api.on('GET /api/admin/drivers', [driver('SUBMITTED')]);
+    api.on('GET /api/admin/drivers/pending', [driver('SUBMITTED')]);
+    api.on('PATCH /api/admin/drivers/7/reject', <String, dynamic>{});
+    await openTab(tester, 'Drivers');
+
+    await tap(tester, 'Reject');
+    await tester.enterText(find.byType(TextField).last, 'Too dark');
+    await tap(tester, 'Reject');
+    final sent = api.sent('PATCH /api/admin/drivers/7/reject').single;
+    expect(sent.body, {'reason': 'Too dark'});
+    expect(sent.uri.query, isEmpty);
+    await close(tester);
+  });
+
   testWidgets('the documents can be opened after the approval', (tester) async {
     api.on('GET /api/admin/drivers', [driver('APPROVED')]);
     await openTab(tester, 'Drivers');

@@ -1,5 +1,6 @@
 package com.faster.backend.service;
 
+import com.faster.backend.util.Mask;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -64,7 +65,7 @@ public class EmailService {
 
     @Async("emailExecutor")
     public void sendPasswordResetCode(String to, String name, String code, int minutes) {
-        deliver(to, "Your Faster password reset code: " + code,
+        deliver(to, "Your Faster password reset code",
                 "Hi " + name,
                 List.of("Use this code to choose a new password:",
                         CODE_MARK + code,
@@ -123,9 +124,9 @@ public class EmailService {
                     plainText(heading, paragraphs, buttonLabel, buttonUrl, footnote),
                     html(heading, paragraphs, buttonLabel, buttonUrl, footnote));
             mailSender.send(message);
-            log.info("Email sent to {}: {}", mask(to), subject);
+            log.info("Email sent to {}: {}", Mask.text(to), subject);
         } catch (Exception e) {
-            log.error("Email to {} failed: {}", mask(to), e.getMessage());
+            log.error("Email to {} failed: {}", Mask.text(to), Mask.text(e.getMessage()));
         }
     }
 
@@ -193,10 +194,5 @@ public class EmailService {
     // Names are typed by users.
     private static String esc(String text) {
         return HtmlUtils.htmlEscape(text == null ? "" : text, "UTF-8");
-    }
-
-    private static String mask(String email) {
-        int at = email == null ? -1 : email.indexOf('@');
-        return at <= 1 ? "***" : email.charAt(0) + "***" + email.substring(at);
     }
 }

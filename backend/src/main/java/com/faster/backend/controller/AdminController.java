@@ -17,6 +17,8 @@ import com.faster.backend.service.NameService;
 import com.faster.backend.service.ProfilePhotoService;
 import com.faster.backend.controller.CurrentUserController.NameRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.MediaType;
@@ -343,11 +345,18 @@ public class AdminController {
                                 "driverId", id));
         }
 
+        public record RejectRequest(
+                        @NotBlank(message = "Please write the reason") @Size(max = 200) String reason) {
+        }
+
         // ─── PATCH /api/admin/drivers/{id}/reject ────────────
         @PatchMapping("/drivers/{id}/reject")
         public ResponseEntity<?> rejectDriver(
                         @PathVariable Long id,
-                        @RequestParam String reason) {
+                        @Valid @RequestBody(required = false) RejectRequest request,
+                        // Apps from before 2027 send it in the address.
+                        @RequestParam(name = "reason", required = false) String oldReason) {
+                String reason = request != null ? request.reason() : oldReason;
                 adminService.rejectDriver(id, reason);
                 return ResponseEntity.ok(Map.of(
                                 "message", "Driver rejected",

@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import com.faster.backend.exception.BusinessException;
+import com.faster.backend.util.Mask;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -65,7 +66,7 @@ public class OtpRateLimitService {
 
             if (phoneCount != null && phoneCount > maxPerPhoneDay) {
                 log.warn("OTP phone cap hit for {} ({} attempts)",
-                        maskPhone(phone), phoneCount);
+                        Mask.phone(phone), phoneCount);
                 throw new BusinessException(
                         "Too many verification codes requested for this "
                                 + "number today. Please try again tomorrow "
@@ -128,7 +129,7 @@ public class OtpRateLimitService {
             // Best effort — a stale counter is a minor annoyance, not
             // a reason to fail a successful verification.
             log.error("Could not clear OTP limits for {}: {}",
-                    maskPhone(phone), e.getMessage());
+                    Mask.phone(phone), e.getMessage());
         }
     }
 
@@ -146,14 +147,5 @@ public class OtpRateLimitService {
                 || ip.startsWith("172.18.")
                 || ip.startsWith("::1")
                 || "0:0:0:0:0:0:0:1".equals(ip));
-    }
-
-    // Never log a full phone number.
-    private String maskPhone(String phone) {
-        if (phone == null || phone.length() < 5) {
-            return "***";
-        }
-        return phone.substring(0, 4) + "****"
-                + phone.substring(phone.length() - 2);
     }
 }
