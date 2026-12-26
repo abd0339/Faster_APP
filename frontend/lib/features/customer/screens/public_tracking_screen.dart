@@ -14,6 +14,7 @@ import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/wrap_row.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/order_status.dart';
 
@@ -73,14 +74,21 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
   // order-details card layout below instead of a single centered spinner.
   static const List<double> _loadingSkeletonHeights = [200, 220, 100, 140];
 
-  static const _statusSteps = [
-    'PENDING',
-    'ACCEPTED',
-    'PREPARING',
-    'READY_FOR_PICKUP',
-    'PICKED_UP',
-    'DELIVERED',
-  ];
+  // A trip is not "picked up" and "delivered" like goods.
+  static const _rideLabels = {
+    'PENDING': 'Ride requested',
+    'ACCEPTED': 'Driver assigned',
+    'PICKED_UP': 'On the way',
+    'DELIVERED': 'Arrived',
+  };
+  static const _labels = {
+    'PENDING': 'Order Placed',
+    'ACCEPTED': 'Accepted',
+    'PREPARING': 'Preparing',
+    'READY_FOR_PICKUP': 'Ready',
+    'PICKED_UP': 'Picked Up',
+    'DELIVERED': 'Delivered',
+  };
 
   @override
   void initState() {
@@ -247,9 +255,11 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     final driverPlate = order['driverVehiclePlate'] as String?;
     final hasDeliveryLocation = order['locationShared'] == true;
 
-    final currentStepIndex = _statusSteps.indexOf(status);
+    final steps = orderSteps(order);
+    final stepLabels = order['orderType'] == 'MOBILITY' ? _rideLabels : _labels;
     final isCancelled = status == 'CANCELLED';
     final isDisputed = status == 'DISPUTED';
+    final isOver = isCancelled || isDisputed || status == 'DELIVERED';
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -314,7 +324,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
               ]),
             )
           else
-            _buildStatusTimeline(currentStepIndex),
+            _buildStatusTimeline([for (final step in steps) stepLabels[step]!],
+                steps.indexOf(status)),
 
           const SizedBox(height: 20),
 
@@ -426,7 +437,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
           ],
 
           // ─── Order details ─────────────────────────
-          if (deliveryArea.isNotEmpty || grandTotal != null)
+          if (deliveryArea.isNotEmpty || (grandTotal != null && !isCancelled))
             GlassCard(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -437,13 +448,13 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
                   if (deliveryArea.isNotEmpty)
                     _detailRow(
                         Icons.place_outlined, 'Delivering to', deliveryArea),
-                  if (grandTotal != null) ...[
+                  if (grandTotal != null && !isCancelled) ...[
                     const SizedBox(height: 10),
                     _detailRow(Icons.delivery_dining_outlined, 'Delivery fee',
                         money(deliveryFee)),
                     const SizedBox(height: 10),
-                    _detailRow(Icons.payments_outlined, 'Total to pay',
-                        money(grandTotal),
+                    _detailRow(Icons.payments_outlined,
+                        isOver ? 'Total' : 'Total to pay', money(grandTotal),
                         highlight: true),
                   ],
                 ],
@@ -452,7 +463,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
 
           const SizedBox(height: 16),
 
-          if (grandTotal != null && !isCancelled && status != 'DELIVERED')
+          if (grandTotal != null && !isOver)
             GlassCard(
               padding: const EdgeInsets.all(14),
               child: Row(children: [
@@ -473,16 +484,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     );
   }
 
-  Widget _buildStatusTimeline(int currentStepIndex) {
-    const labels = [
-      'Order Placed',
-      'Accepted',
-      'Preparing',
-      'Ready',
-      'Picked Up',
-      'Delivered',
-    ];
-
+  Widget _buildStatusTimeline(List<String> labels, int currentStepIndex) {
     return GlassCard(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -560,16 +562,19 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
       children: [
         Icon(icon, size: 16, color: AppColors.textHint),
         const SizedBox(width: 8),
-        Text(label, style: AppTextStyles.bodyMedium),
-        const SizedBox(width: 8),
+        // A long place goes below its name instead of into what is left.
         Expanded(
-            child: Text(
-          value,
-          textAlign: TextAlign.end,
-          style: highlight
-              ? AppTextStyles.headlineSmall.copyWith(color: AppColors.accent)
-              : AppTextStyles.bodyMedium,
-        )),
+          child: WrapRow(children: [
+            Text(label, style: AppTextStyles.bodyMedium),
+            Text(
+              value,
+              style: highlight
+                  ? AppTextStyles.headlineSmall
+                      .copyWith(color: AppColors.accent)
+                  : AppTextStyles.bodyMedium,
+            ),
+          ]),
+        ),
       ],
     );
   }

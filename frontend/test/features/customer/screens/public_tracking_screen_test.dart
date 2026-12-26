@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:animate_do/animate_do.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_secure_storage_platform_interface/flutter_secure_storage_platform_interface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator_platform_interface/geolocator_platform_interface.dart';
@@ -285,5 +286,73 @@ void main() {
     expect(find.textContaining('cash to the driver'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  group('on a small phone', () {
+    Future<void> show(WidgetTester tester, Map<String, dynamic> order) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      routing.dataResponder =
+          (_) async => FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode({
+                'trackingCode': _trackingCode,
+                'orderType': 'LOGISTICS',
+                'hasStore': true,
+                'deliveryFee': 2.0,
+                'grandTotal': 10.5,
+                ...order,
+              })));
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(_buildApp(
+          mediaQueryData: const MediaQueryData(
+              size: Size(360, 640), disableAnimations: true)));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
+      addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
+    }
+
+    testWidgets('a store order is prepared, a parcel and a ride are not',
+        (tester) async {
+      await show(tester, {'status': 'ACCEPTED'});
+      expect(find.text('Preparing'), findsOneWidget);
+      expect(find.text('Ready'), findsOneWidget);
+
+      await show(tester, {'status': 'PICKED_UP', 'hasStore': false});
+      expect(find.text('Preparing'), findsNothing);
+      expect(find.text('Ready'), findsNothing);
+      expect(find.byIcon(Icons.check_rounded), findsNWidgets(3));
+
+      await show(tester, {
+        'status': 'PICKED_UP',
+        'hasStore': false,
+        'orderType': 'MOBILITY',
+      });
+      expect(find.text('Preparing'), findsNothing);
+      expect(find.text('On the way'), findsOneWidget);
+      expect(find.text('Arrived'), findsOneWidget);
+    });
+
+    testWidgets('nothing is to pay once the order is over', (tester) async {
+      await show(tester, {'status': 'PICKED_UP'});
+      expect(find.textContaining('Total to pay'), findsOneWidget);
+      expect(find.textContaining('cash to the driver'), findsOneWidget);
+
+      for (final status in ['CANCELLED', 'DELIVERED', 'DISPUTED']) {
+        await show(tester, {'status': status});
+        expect(find.textContaining(' pay'), findsNothing, reason: status);
+        expect(find.textContaining('Pay '), findsNothing, reason: status);
+      }
+      await show(tester, {'status': 'CANCELLED'});
+      expect(find.textContaining(r'$'), findsNothing);
+    });
+
+    testWidgets('a long place name is not cut off', (tester) async {
+      const place = 'Deir El Qamar and the villages around it';
+      await show(tester, {'status': 'ACCEPTED', 'deliveryArea': place});
+      final text = tester.renderObject<RenderParagraph>(find.text(place));
+      expect(text.didExceedMaxLines, isFalse);
+      expect(text.size.width, greaterThan(100));
+    });
   });
 }

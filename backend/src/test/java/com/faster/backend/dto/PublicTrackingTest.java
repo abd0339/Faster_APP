@@ -17,7 +17,7 @@ class PublicTrackingTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 26, 12, 0);
     private static final Set<String> FOR_EVERYONE = Set.of(
-            "trackingCode", "status", "orderType", "deliveryArea", "locationShared");
+            "trackingCode", "status", "orderType", "hasStore", "deliveryArea", "locationShared");
 
     private static Order order(Order.OrderStatus status, LocalDateTime updatedAt) {
         return Order.builder().id(5L).trackingCode("FST-ABC").status(status).updatedAt(updatedAt)
@@ -39,6 +39,7 @@ class PublicTrackingTest {
         Map<?, ?> shown = shown(order(Order.OrderStatus.PICKED_UP, NOW), false);
         assertEquals(FOR_EVERYONE, shown.keySet());
         assertEquals("Beirut", shown.get("deliveryArea"));
+        assertEquals(false, shown.get("hasStore"));
     }
 
     @Test

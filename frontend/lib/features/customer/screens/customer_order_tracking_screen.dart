@@ -95,21 +95,7 @@ class _CustomerOrderTrackingScreenState
   // Labels, icons AND the step list are now chosen by order type.
   bool get _isRide => _order?['orderType'] == 'MOBILITY';
 
-  List<String> get _statusSteps => _isRide
-      ? const [
-          'PENDING',
-          'ACCEPTED',
-          'PICKED_UP',
-          'DELIVERED',
-        ]
-      : const [
-          'PENDING',
-          'ACCEPTED',
-          'PREPARING',
-          'READY_FOR_PICKUP',
-          'PICKED_UP',
-          'DELIVERED',
-        ];
+  List<String> get _statusSteps => orderSteps(_order);
 
   Map<String, String> get _statusLabels => _isRide
       ? const {
