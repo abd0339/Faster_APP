@@ -37,10 +37,7 @@ void main() {
     }));
 
     expect(await pictures.get('https://t/1.png'), [1, 2, 3]);
-    while (stored() == 0) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await pictures.storing;
     expect(await pictures.get('https://t/1.png'), [1, 2, 3]);
     expect(asked, 1);
     expect(stored(), 1);

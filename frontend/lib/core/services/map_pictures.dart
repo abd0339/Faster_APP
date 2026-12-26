@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -14,6 +14,10 @@ class MapPictures {
 
   /// Null when this phone cannot store anything. The map works without it.
   late final Future<CacheManager?> _store = _open();
+
+  /// Done when the newest download is stored: the answer does not wait for it.
+  @visibleForTesting
+  Future<void> storing = Future.value();
 
   int _loading = 0;
   final _waiting = <Completer<void>>[];
@@ -83,7 +87,7 @@ class MapPictures {
     }
     try {
       final answer = await _ask(url, headers);
-      _keep(url, answer).ignore();
+      storing = _keep(url, answer)..ignore();
       return answer.bodyBytes;
     } finally {
       _waiting.isEmpty ? _loading-- : _waiting.removeLast().complete();
@@ -93,7 +97,8 @@ class MapPictures {
   // The limit is for silence, not for a slow line. Without it a few stuck
   // downloads would block all others.
   Future<http.Response> _ask(String url, Map<String, String> headers) async {
-    final request = http.Request('GET', Uri.parse(url))..headers.addAll(headers);
+    final request = http.Request('GET', Uri.parse(url))
+      ..headers.addAll(headers);
     final answer = await _client.send(request).timeout(_timeout);
     final bytes =
         await http.ByteStream(answer.stream.timeout(_timeout)).toBytes();
