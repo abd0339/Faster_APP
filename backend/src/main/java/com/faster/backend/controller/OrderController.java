@@ -3,6 +3,7 @@ package com.faster.backend.controller;
 import com.faster.backend.dto.OrderQuoteResponse;
 import com.faster.backend.dto.OrderRequest;
 import com.faster.backend.dto.OrderStatusRequest;
+import com.faster.backend.dto.PublicTracking;
 import com.faster.backend.dto.SharedLocationRequest;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
@@ -12,7 +13,6 @@ import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.security.AuthenticatedUserResolver;
 import com.faster.backend.service.OrderService;
 import com.faster.backend.service.TrackingLinks;
-import com.faster.backend.util.UtcTimestampSerializer;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -405,62 +406,18 @@ public class OrderController {
         }
 
         // ─────────────────────────────────────────────────
-        // GET /api/tracking/public/{trackingCode}
-        // FIX: moved from /tracking/public/** to /api/tracking/public/**.
-        // Previously nginx routed the human-facing tracking LINK
-        // (sent via WhatsApp/SMS) straight to this JSON endpoint —
-        // a customer clicking the link saw raw JSON text, not a
-        // page. Now /tracking/public/** is served by the Flutter
-        // SPA (a real page), which calls THIS endpoint internally
-        // to fetch the data it needs. See nginx.conf and
-        // PublicTrackingScreen (Flutter).
-        //
-        // Also now returns orderId (so the Flutter page can poll
-        // status) and driver info once assigned.
+        // GET /api/tracking/public/{trackingCode}?k={key}
+        // The data of the public tracking page (PublicTrackingScreen in the
+        // app). No sign-in: PublicTracking decides what may be shown.
         // ─────────────────────────────────────────────────
         @GetMapping("/api/tracking/public/{trackingCode}")
-        public ResponseEntity<?> trackOrder(
-                        @PathVariable String trackingCode) {
-
-                Order order = orderService.trackOrder(trackingCode);
-
-                Map<String, Object> response = new java.util.HashMap<>();
-                response.put("orderId", order.getId());
-                response.put("trackingCode", order.getTrackingCode());
-                response.put("status", order.getStatus());
-                response.put("cancelReason", order.getCancelReason());
-                response.put("orderType", order.getOrderType());
-                response.put("pickupAddress",
-                                order.getPickupAddress() != null
-                                                ? order.getPickupAddress()
-                                                : "");
-                response.put("deliveryAddress",
-                                order.getDeliveryAddress() != null
-                                                ? order.getDeliveryAddress()
-                                                : "");
-                response.put("deliveryLat", order.getDeliveryLat());
-                response.put("deliveryLng", order.getDeliveryLng());
-                response.put("grandTotal", order.getGrandTotal());
-                response.put("deliveryFee", order.getDeliveryFee());
-                response.put("createdAt",
-                                UtcTimestampSerializer.format(order.getCreatedAt()));
-                response.put("updatedAt",
-                                UtcTimestampSerializer.format(order.getUpdatedAt()));
-
-                if (order.getDriver() != null) {
-                        response.put("driverName", order.getDriver().getFullName());
-                        response.put("driverPhoto", order.getDriver().getPhotoUrl());
-                        response.put("driverVehicleType",
-                                        order.getDriver().getVehicleType() != null
-                                                        ? order.getDriver().getVehicleType()
-                                                        : "");
-                        response.put("driverVehiclePlate",
-                                        order.getDriver().getVehiclePlate() != null
-                                                        ? order.getDriver().getVehiclePlate()
-                                                        : "");
-                }
-
-                return ResponseEntity.ok(response);
+        public ResponseEntity<PublicTracking> trackOrder(
+                        @PathVariable String trackingCode,
+                        @RequestParam(name = "k", required = false) String key) {
+                return ResponseEntity.ok(PublicTracking.of(
+                                orderService.trackOrder(trackingCode),
+                                trackingLinks.isKeyFor(trackingCode, key),
+                                LocalDateTime.now()));
         }
 
         // ─────────────────────────────────────────────────

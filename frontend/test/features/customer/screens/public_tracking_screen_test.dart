@@ -118,8 +118,8 @@ void main() {
       'trackingCode': _trackingCode,
       'grandTotal': 10.0,
       'deliveryFee': 2.0,
-      'deliveryAddress': '123 Main St',
-      'deliveryLat': null,
+      'deliveryArea': 'Beirut',
+      'locationShared': false,
       'driverName': null,
     });
     routing.dataResponder =
@@ -231,7 +231,7 @@ void main() {
             'trackingCode': _trackingCode,
             'grandTotal': 12.5,
             'deliveryFee': 2.0,
-            'deliveryAddress': '123 Main St',
+            'deliveryArea': 'Beirut',
           })),
         );
 
@@ -252,6 +252,37 @@ void main() {
       findsNothing,
     );
     expect(find.byType(FadeInUp), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  // Whoever gets the link from someone else sees only the status.
+  testWidgets('without the money and the driver the page still works',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    Uri? asked;
+    routing.dataResponder = (url) async {
+      asked = url;
+      return FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode({
+        'status': 'ACCEPTED',
+        'trackingCode': _trackingCode,
+        'deliveryArea': 'Beirut',
+        'locationShared': true,
+      })));
+    };
+
+    await tester.pumpWidget(_buildApp(
+        mediaQueryData: const MediaQueryData(disableAnimations: true)));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(asked!.queryParameters['k'], 'KEY');
+    expect(find.text('Beirut'), findsOneWidget);
+    expect(find.textContaining('Total to pay'), findsNothing);
+    expect(find.textContaining(r'$'), findsNothing);
+    expect(find.textContaining('cash to the driver'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -98,8 +98,9 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
   Future<void> _fetchOrder({bool silent = false}) async {
     if (!silent && mounted) setState(() => _isLoading = true);
     try {
-      final res = await ApiService.instance
-          .get(ApiConstants.publicTrackingData(widget.trackingCode));
+      final res = await ApiService.instance.get(
+          ApiConstants.publicTrackingData(widget.trackingCode),
+          queryParams: {if (widget.linkKey != null) 'k': widget.linkKey});
       if (!mounted) return;
       setState(() {
         _order = res.data as Map<String, dynamic>;
@@ -109,9 +110,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = silent
-            ? _error
-            : 'Order not found. Check your tracking link.';
+        _error = silent ? _error : 'Order not found. Check your tracking link.';
         _isLoading = false;
       });
     }
@@ -174,7 +173,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     }
   }
 
-  void _showMessage(String msg, {bool isError = false, bool isWarning = false}) {
+  void _showMessage(String msg,
+      {bool isError = false, bool isWarning = false}) {
     if (!mounted) return;
     if (isError) {
       AppToast.error(context, msg);
@@ -228,13 +228,15 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     final order = _order!;
     final status = order['status'] as String? ?? 'PENDING';
     final trackingCode = order['trackingCode'] as String? ?? '';
-    final grandTotal = order['grandTotal']?.toString() ?? '0.00';
-    final deliveryFee = order['deliveryFee']?.toString() ?? '0.00';
-    final deliveryAddress = order['deliveryAddress'] as String? ?? '';
+    // Money and driver come only for the link of the message, and not for an
+    // order that ended long ago.
+    final grandTotal = order['grandTotal']?.toString();
+    final deliveryFee = order['deliveryFee']?.toString();
+    final deliveryArea = order['deliveryArea'] as String? ?? '';
     final driverName = order['driverName'] as String?;
     final driverVehicle = order['driverVehicleType'] as String?;
     final driverPlate = order['driverVehiclePlate'] as String?;
-    final hasDeliveryLocation = order['deliveryLat'] != null;
+    final hasDeliveryLocation = order['locationShared'] == true;
 
     final currentStepIndex = _statusSteps.indexOf(status);
     final isCancelled = status == 'CANCELLED';
@@ -260,8 +262,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
               ),
               const SizedBox(width: 12),
               Text('FASTER',
-                  style: AppTextStyles.headlineMedium
-                      .copyWith(letterSpacing: 3)),
+                  style:
+                      AppTextStyles.headlineMedium.copyWith(letterSpacing: 3)),
             ],
           ),
           const SizedBox(height: 24),
@@ -269,8 +271,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
           Text('Order Tracking', style: AppTextStyles.displayMedium),
           const SizedBox(height: 4),
           Text(trackingCode,
-              style: AppTextStyles.bodyMedium
-                  .copyWith(color: AppColors.primary)),
+              style:
+                  AppTextStyles.bodyMedium.copyWith(color: AppColors.primary)),
           const SizedBox(height: 24),
 
           // ─── Status ────────────────────────────────
@@ -415,44 +417,48 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
           ],
 
           // ─── Order details ─────────────────────────
-          GlassCard(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Order Details', style: AppTextStyles.headlineSmall),
-                const SizedBox(height: 12),
-                if (deliveryAddress.isNotEmpty) ...[
-                  _detailRow(Icons.place_outlined, 'Delivering to',
-                      deliveryAddress),
-                  const SizedBox(height: 10),
+          if (deliveryArea.isNotEmpty || grandTotal != null)
+            GlassCard(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Order Details', style: AppTextStyles.headlineSmall),
+                  const SizedBox(height: 12),
+                  if (deliveryArea.isNotEmpty)
+                    _detailRow(
+                        Icons.place_outlined, 'Delivering to', deliveryArea),
+                  if (grandTotal != null) ...[
+                    const SizedBox(height: 10),
+                    _detailRow(Icons.delivery_dining_outlined, 'Delivery fee',
+                        money(deliveryFee)),
+                    const SizedBox(height: 10),
+                    _detailRow(Icons.payments_outlined, 'Total to pay',
+                        money(grandTotal),
+                        highlight: true),
+                  ],
                 ],
-                _detailRow(Icons.delivery_dining_outlined,
-                    'Delivery fee', money(deliveryFee)),
-                const SizedBox(height: 10),
-                _detailRow(Icons.payments_outlined, 'Total to pay',
-                    money(grandTotal), highlight: true),
-              ],
+              ),
             ),
-          ),
 
           const SizedBox(height: 16),
 
-          GlassCard(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              const Icon(Icons.payments_outlined,
-                  color: AppColors.warning, size: 18),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Pay ${money(grandTotal)} cash to the driver upon arrival.',
-                  style: AppTextStyles.caption
-                      .copyWith(color: AppColors.warning),
+          if (grandTotal != null && !isCancelled && status != 'DELIVERED')
+            GlassCard(
+              padding: const EdgeInsets.all(14),
+              child: Row(children: [
+                const Icon(Icons.payments_outlined,
+                    color: AppColors.warning, size: 18),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Pay ${money(grandTotal)} cash to the driver upon arrival.',
+                    style: AppTextStyles.caption
+                        .copyWith(color: AppColors.warning),
+                  ),
                 ),
-              ),
-            ]),
-          ),
+              ]),
+            ),
         ],
       ),
     );
@@ -493,8 +499,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     );
   }
 
-  Widget _buildTimelineStep(
-      int i, List<String> labels, int currentStepIndex) {
+  Widget _buildTimelineStep(int i, List<String> labels, int currentStepIndex) {
     final done = i <= currentStepIndex;
     final isLast = i == labels.length - 1;
     return Row(
@@ -551,8 +556,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
         Text(
           value,
           style: highlight
-              ? AppTextStyles.headlineSmall
-                  .copyWith(color: AppColors.accent)
+              ? AppTextStyles.headlineSmall.copyWith(color: AppColors.accent)
               : AppTextStyles.bodyMedium,
         ),
       ],
