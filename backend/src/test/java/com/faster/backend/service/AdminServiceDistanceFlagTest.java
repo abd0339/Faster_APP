@@ -53,6 +53,9 @@ class AdminServiceDistanceFlagTest {
     @Mock
     private com.faster.backend.security.LiveSessions liveSessions;
 
+    @Mock
+    private CommunicationService communicationService;
+
     private AdminService adminService;
 
     @BeforeEach
@@ -60,7 +63,7 @@ class AdminServiceDistanceFlagTest {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
                 orderService, messagingTemplate, driverService,
-                fileStorageService, liveSessions);
+                fileStorageService, liveSessions, communicationService);
     }
 
     @Test

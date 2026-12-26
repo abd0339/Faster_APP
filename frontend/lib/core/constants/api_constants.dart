@@ -134,7 +134,8 @@ class ApiConstants {
   static String adminSettleDriver(int id) => '/api/admin/drivers/$id/settle';
   static String adminSettleMerchant(int id) =>
       '/api/admin/merchants/$id/settle';
-  static String adminResolveOrder(int id) => '/api/admin/orders/$id/resolve';
+  static String adminResolveOrder(int id, String resolution) =>
+      '/api/admin/orders/$id/resolve?resolution=$resolution';
   static String adminDriverLedger(int id) => '/api/admin/ledger/driver/$id';
   static String adminMerchantLedger(int id) => '/api/admin/ledger/merchant/$id';
   static String adminOrderById(int id) => '/api/admin/orders/$id';

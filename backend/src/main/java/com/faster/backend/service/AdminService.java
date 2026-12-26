@@ -41,6 +41,14 @@ public class AdminService {
     private final DriverService driverService;
     private final FileStorageService fileStorageService;
     private final LiveSessions liveSessions;
+    private final CommunicationService communicationService;
+
+    // Nobody else might be left to let them in again.
+    private static void requireSomebodyElse(Long userId, Long adminId) {
+        if (userId.equals(adminId)) {
+            throw new BusinessException("You cannot do this with your own account.");
+        }
+    }
 
     // ─────────────────────────────────────────────────
     // PLATFORM STATS — Full dashboard overview
@@ -168,7 +176,8 @@ public class AdminService {
     // ─── Block user manually ──────────────────────────
     // Admin decides when to block — no auto-block in this system
     @Transactional
-    public AdminUserResponse blockUser(Long userId) {
+    public AdminUserResponse blockUser(Long userId, Long adminId) {
+        requireSomebodyElse(userId, adminId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         user.setIsBlocked(true);
@@ -204,14 +213,48 @@ public class AdminService {
                 java.util.Map.of("type", "BLOCKED", "message", message));
     }
 
-    // ─── Reject a driver's verification ───────────────
+    // ─── Decide about a driver's documents ────────────
+    // The driver is told by push, or by SMS without the app.
     @Transactional
-    public void rejectDriver(Long driverId) {
-        User driver = userRepository.findById(driverId)
-                .orElseThrow(() -> new NotFoundException("Driver not found"));
+    public void approveDriver(Long driverId) {
+        User driver = findDriver(driverId);
+        // Rides are matched by vehicle: without one the driver would
+        // be approved but never offered a ride.
+        if (!User.isKnownVehicle(driver.getVehicleType())) {
+            throw new BusinessException(
+                    "This driver has not chosen a vehicle type yet. "
+                            + "Ask them to complete their profile first.");
+        }
+        driver.setVerificationStatus(User.DriverVerificationStatus.APPROVED);
+        userRepository.save(driver);
+        tellDriver(driver, "Your driver account is approved. Open the app and go"
+                + " online to get orders.");
+    }
+
+    @Transactional
+    public void rejectDriver(Long driverId, String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new BusinessException("Please write the reason, so the driver can correct it.");
+        }
+        User driver = findDriver(driverId);
+        String text = "Your driver application was not accepted. Reason: " + reason.trim()
+                + " Please correct it in the app and send it again.";
+        communicationService.checkAnnouncement(driver.getPhone(), text);
+
         driver.setVerificationStatus(User.DriverVerificationStatus.REJECTED);
         userRepository.save(driver);
         stopDriver(driver, "Your verification was rejected. Please update your documents.");
+        tellDriver(driver, text);
+    }
+
+    private User findDriver(Long driverId) {
+        return userRepository.findById(driverId)
+                .orElseThrow(() -> new NotFoundException("Driver not found"));
+    }
+
+    private void tellDriver(User driver, String text) {
+        String phone = driver.getPhone();
+        AfterCommit.run(() -> communicationService.sendPlatformAnnouncement(phone, text));
     }
 
     // ─── Unblock user manually ────────────────────────
@@ -226,7 +269,8 @@ public class AdminService {
 
     // ─── Deactivate user account ──────────────────────
     @Transactional
-    public AdminUserResponse deactivateUser(Long userId) {
+    public AdminUserResponse deactivateUser(Long userId, Long adminId) {
+        requireSomebodyElse(userId, adminId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         user.setIsActive(false);
@@ -246,7 +290,8 @@ public class AdminService {
     // DELETE to run inside this try — Hibernate otherwise defers it to
     // commit time, where the exception would escape this method entirely.
     @Transactional
-    public void deleteUser(Long userId) {
+    public void deleteUser(Long userId, Long adminId) {
+        requireSomebodyElse(userId, adminId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
         String photo = user.getPhotoUrl();

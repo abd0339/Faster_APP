@@ -1139,8 +1139,9 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             const SizedBox(height: 16),
             Text(
               isRejected
-                  ? 'Your application was not approved. '
-                      'Please contact support for more information.'
+                  ? 'Your application was not approved. We sent you a '
+                      'message with the reason. Please correct it and send '
+                      'your application again.'
                   : 'Your application and documents are under '
                       "review. We'll notify you as soon as an "
                       'admin has reviewed them.',

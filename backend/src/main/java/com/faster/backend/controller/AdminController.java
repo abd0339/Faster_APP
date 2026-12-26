@@ -8,7 +8,6 @@ import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.NotFoundException;
-import com.faster.backend.repository.UserRepository;
 import com.faster.backend.security.AuthenticatedUserResolver;
 import com.faster.backend.security.DriverLookupSupport;
 import com.faster.backend.service.AdminService;
@@ -36,7 +35,6 @@ public class AdminController {
 
         private final AdminService adminService;
         private final LedgerService ledgerService;
-        private final UserRepository userRepository;
         private final FileStorageService fileStorageService;
         private final com.faster.backend.service.OrderFeedbackService feedbackService;
         private final AuthenticatedUserResolver authResolver;
@@ -108,8 +106,9 @@ public class AdminController {
         // PATCH /api/admin/users/{id}/block
         @PatchMapping("/users/{id}/block")
         public ResponseEntity<?> blockUser(
-                        @PathVariable Long id) {
-                AdminUserResponse user = adminService.blockUser(id);
+                        @PathVariable Long id,
+                        Authentication auth) {
+                AdminUserResponse user = adminService.blockUser(id, authResolver.resolveId(auth));
                 return ResponseEntity.ok(Map.of(
                                 "message", "User blocked successfully",
                                 "user", user));
@@ -147,8 +146,9 @@ public class AdminController {
         // PATCH /api/admin/users/{id}/deactivate
         @PatchMapping("/users/{id}/deactivate")
         public ResponseEntity<?> deactivateUser(
-                        @PathVariable Long id) {
-                AdminUserResponse user = adminService.deactivateUser(id);
+                        @PathVariable Long id,
+                        Authentication auth) {
+                AdminUserResponse user = adminService.deactivateUser(id, authResolver.resolveId(auth));
                 return ResponseEntity.ok(Map.of(
                                 "message", "User deactivated successfully",
                                 "user", user));
@@ -157,8 +157,9 @@ public class AdminController {
         // DELETE /api/admin/users/{id}
         @DeleteMapping("/users/{id}")
         public ResponseEntity<?> deleteUser(
-                        @PathVariable Long id) {
-                adminService.deleteUser(id);
+                        @PathVariable Long id,
+                        Authentication auth) {
+                adminService.deleteUser(id, authResolver.resolveId(auth));
                 return ResponseEntity.ok(Map.of(
                                 "message", "User deleted"));
         }
@@ -289,8 +290,9 @@ public class AdminController {
 
                 return ResponseEntity.ok(Map.of(
                                 "message",
-                                "Driver debt settled successfully. " +
-                                                "Account reactivated.",
+                                entry.getBalanceAfter().signum() == 0
+                                                ? "Everything is paid. The driver can work again."
+                                                : "Payment saved. A part is still owed.",
                                 "amountPaid", entry.getAmount(),
                                 "remainingDebt", entry.getBalanceAfter(),
                                 "paymentReference",
@@ -335,18 +337,7 @@ public class AdminController {
         @PatchMapping("/drivers/{id}/approve")
         public ResponseEntity<?> approveDriver(
                         @PathVariable Long id) {
-                User driver = userRepository.findById(id)
-                                .orElseThrow(() -> new NotFoundException("Driver not found"));
-                // Rides are matched by vehicle: without one the driver would
-                // be approved but never offered a ride.
-                if (!User.isKnownVehicle(driver.getVehicleType())) {
-                        throw new BusinessException(
-                                        "This driver has not chosen a vehicle type yet. "
-                                                        + "Ask them to complete their profile first.");
-                }
-                driver.setVerificationStatus(
-                                User.DriverVerificationStatus.APPROVED);
-                userRepository.save(driver);
+                adminService.approveDriver(id);
                 return ResponseEntity.ok(Map.of(
                                 "message", "Driver approved successfully",
                                 "driverId", id));
@@ -357,7 +348,7 @@ public class AdminController {
         public ResponseEntity<?> rejectDriver(
                         @PathVariable Long id,
                         @RequestParam String reason) {
-                adminService.rejectDriver(id);
+                adminService.rejectDriver(id, reason);
                 return ResponseEntity.ok(Map.of(
                                 "message", "Driver rejected",
                                 "reason", reason));

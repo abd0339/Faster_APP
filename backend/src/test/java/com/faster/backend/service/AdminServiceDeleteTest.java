@@ -63,6 +63,9 @@ class AdminServiceDeleteTest {
     @Mock
     private com.faster.backend.security.LiveSessions liveSessions;
 
+    @Mock
+    private CommunicationService communicationService;
+
     private AdminService adminService;
 
     private static final long USER_ID = 42L;
@@ -73,7 +76,7 @@ class AdminServiceDeleteTest {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
                 orderService, messagingTemplate, driverService,
-                fileStorageService, liveSessions);
+                fileStorageService, liveSessions, communicationService);
     }
 
     @Test
@@ -82,7 +85,7 @@ class AdminServiceDeleteTest {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));
         doNothing().when(userRepository).flush();
 
-        adminService.deleteUser(USER_ID);
+        adminService.deleteUser(USER_ID, 1L);
 
         verify(userRepository).delete(user);
         verify(userRepository).flush();
@@ -95,7 +98,7 @@ class AdminServiceDeleteTest {
         driver.setPhotoUrl("/uploads/profiles/me.jpg");
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(driver));
 
-        adminService.deleteUser(USER_ID);
+        adminService.deleteUser(USER_ID, 1L);
 
         verify(fileStorageService).deleteImage("/uploads/profiles/me.jpg");
         verify(fileStorageService).deletePrivateImage("drivers/42/id.jpg");
@@ -110,7 +113,7 @@ class AdminServiceDeleteTest {
                 .when(userRepository).flush();
 
         BusinessException ex = assertThrows(BusinessException.class,
-                () -> adminService.deleteUser(USER_ID));
+                () -> adminService.deleteUser(USER_ID, 1L));
         assert ex.getMessage().toLowerCase().contains("block or");
         verify(fileStorageService, never()).deleteImage(any());
     }
@@ -120,7 +123,7 @@ class AdminServiceDeleteTest {
         when(userRepository.findById(USER_ID)).thenReturn(Optional.empty());
 
         assertThrows(NotFoundException.class,
-                () -> adminService.deleteUser(USER_ID));
+                () -> adminService.deleteUser(USER_ID, 1L));
         verify(userRepository, never()).delete(any());
     }
 

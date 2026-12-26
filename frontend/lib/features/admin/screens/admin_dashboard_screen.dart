@@ -389,7 +389,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ─── ACTIONS ──────────────────────────────────────
-  Future<void> _approveDriver(int id) async {
+  Future<void> _approveDriver(int id, String name) async {
+    final confirmed = await _confirm(
+      title: 'Approve $name?',
+      message: 'Look at the documents first. The driver gets orders at once.',
+      action: 'Approve',
+      color: AppColors.accent,
+    );
+    if (!confirmed || !mounted) return;
     try {
       await ApiService.instance.patch(ApiConstants.adminApproveDriver(id));
       await _loadDrivers();
@@ -407,13 +414,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         '${ApiConstants.adminRejectDriver(id)}?reason=${Uri.encodeComponent(reason)}',
       );
       await _loadDrivers();
-      if (mounted) _showSuccess('Driver rejected.');
+      if (mounted) _showSuccess('Driver rejected and told why.');
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     }
   }
 
-  Future<void> _blockUser(int id) async {
+  Future<void> _blockUser(int id, String name) async {
+    final confirmed = await _confirm(
+      title: 'Block $name?',
+      message: 'They are signed out at once and cannot use the app until you '
+          'unblock them.',
+      action: 'Block',
+    );
+    if (!confirmed || !mounted) return;
     try {
       await ApiService.instance.patch(ApiConstants.adminBlockUser(id));
       await _refreshCurrentTab();
@@ -456,9 +470,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   // real order/catalog/ledger history (see AdminService.deleteUser/
   // deleteOrder), so this dialog's job is just making sure the admin
   // meant to hit the button, not re-explaining that guard.
-  Future<bool> _confirmDelete({
+  Future<bool> _confirm({
     required String title,
     required String message,
+    String action = 'Delete',
+    Color color = AppColors.error,
     Widget? picture,
   }) async {
     final confirmed = await showDialog<bool>(
@@ -480,9 +496,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Delete',
-                style: AppTextStyles.labelLarge.copyWith(
-                    color: AppColors.error, fontWeight: FontWeight.bold)),
+            child: Text(action,
+                style: AppTextStyles.labelLarge
+                    .copyWith(color: color, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -491,7 +507,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   Future<void> _deleteUser(int id, String name) async {
-    final confirmed = await _confirmDelete(
+    final confirmed = await _confirm(
       title: 'Delete $name?',
       message: 'This permanently removes this account. This cannot be '
           "undone. A user with any order, catalog, or ledger history "
@@ -508,7 +524,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   Future<void> _deleteOrder(int id, String tracking) async {
-    final confirmed = await _confirmDelete(
+    final confirmed = await _confirm(
       title: 'Delete order $tracking?',
       message: 'This permanently removes this order. This cannot be '
           "undone. An order with ledger/commission history can't be "
@@ -524,11 +540,66 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     }
   }
 
-  Future<void> _resolveDispute(int orderId) async {
+  Future<void> _resolveDispute(Map<String, dynamic> order) async {
+    final delivered = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('How does ${order['trackingCode']} end?',
+            style: AppTextStyles.headlineMedium),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Reported: ${order['disputeReason']}',
+                  style: AppTextStyles.bodyMedium
+                      .copyWith(color: AppColors.textPrimary)),
+              const SizedBox(height: 12),
+              Text(
+                'Delivered: the order counts as done, and the driver and the '
+                'store owe their commission.\n\n'
+                'Cancel order: nobody owes a commission for it, and the store '
+                'gets its stock back.\n\n'
+                'Everybody in the order is told.',
+                style: AppTextStyles.bodyMedium,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Close',
+                style: AppTextStyles.labelLarge
+                    .copyWith(color: AppColors.textHint)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text('Cancel order',
+                style:
+                    AppTextStyles.labelLarge.copyWith(color: AppColors.error)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text('Delivered',
+                style:
+                    AppTextStyles.labelLarge.copyWith(color: AppColors.accent)),
+          ),
+        ],
+      ),
+    );
+    if (delivered == null || !mounted) return;
     try {
-      await ApiService.instance.patch(ApiConstants.adminResolveOrder(orderId));
+      await ApiService.instance.patch(ApiConstants.adminResolveOrder(
+          order['id'] as int, delivered ? 'DELIVERED' : 'CANCELLED'));
       await _loadOrders();
-      if (mounted) _showSuccess('Dispute resolved!');
+      if (mounted) {
+        _showSuccess(delivered
+            ? 'The order counts as delivered.'
+            : 'The order is cancelled.');
+      }
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     }
@@ -538,7 +609,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final result = await _showSettleDialog(name, 'Driver');
     if (result == null) return;
     try {
-      await ApiService.instance.patch(
+      final res = await ApiService.instance.patch(
         ApiConstants.adminSettleDriver(id),
         data: {
           'amount': result['amount'],
@@ -546,17 +617,27 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         },
       );
       await _loadDrivers();
-      if (mounted) _showSuccess('Driver debt settled!');
+      if (mounted) _showSuccess(_paymentText(res.data));
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     }
+  }
+
+  // Often only a part is paid.
+  static String _paymentText(dynamic answer) {
+    final data = answer is Map ? answer : const {};
+    final left = data['remainingDebt'] ?? data['remainingBalance'];
+    if (left is! num) return 'Payment saved.';
+    return left > 0
+        ? 'Payment saved. Still owed: ${money(left)}'
+        : 'Payment saved. Everything is paid.';
   }
 
   Future<void> _settleMerchant(int id, String name) async {
     final result = await _showSettleDialog(name, 'Merchant');
     if (result == null) return;
     try {
-      await ApiService.instance.patch(
+      final res = await ApiService.instance.patch(
         ApiConstants.adminSettleMerchant(id),
         data: {
           'amount': result['amount'],
@@ -564,7 +645,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         },
       );
       await _loadMerchants();
-      if (mounted) _showSuccess('Merchant commission settled!');
+      if (mounted) _showSuccess(_paymentText(res.data));
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     }
@@ -1066,7 +1147,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             if (isPending) ...[
               const SizedBox(height: 12),
               _driverDocThumbnails(id, driver),
-            ],
+            ] else if (_documents(driver).isNotEmpty)
+              // Private papers: loaded only when somebody asks for them.
+              TextButton.icon(
+                onPressed: () => _showDocuments(id, name, driver),
+                icon: const Icon(Icons.badge_outlined, size: 18),
+                label: const Text('Documents'),
+              ),
 
             const SizedBox(height: 12),
             const Divider(color: AppColors.glassBorder, height: 1),
@@ -1082,7 +1169,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     color: AppColors.accent,
                     textColor: AppColors.background,
                     height: 44,
-                    onPressed: () => _approveDriver(id),
+                    onPressed: () => _approveDriver(id, name),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1124,7 +1211,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     textColor: isBlocked ? AppColors.background : null,
                     height: 44,
                     onPressed: () =>
-                        isBlocked ? _unblockUser(id) : _blockUser(id),
+                        isBlocked ? _unblockUser(id) : _blockUser(id, name),
                   ),
                 ),
               ]),
@@ -1145,7 +1232,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         child: IconButton.outlined(
           tooltip: 'Remove picture',
           onPressed: () async {
-            final confirmed = await _confirmDelete(
+            final confirmed = await _confirm(
               title: 'Remove this picture?',
               message: 'It is deleted for good. Only the store or driver can '
                   'add a new one.',
@@ -1200,17 +1287,36 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   // user list — hasProfilePhoto etc. — never a raw file path).
   // Tapping fetches the actual bytes through the authenticated
   // admin endpoint and opens a full-screen viewer.
+  static List<Map<String, String>> _documents(Map<String, dynamic> driver) => [
+        if (driver['hasProfilePhoto'] == true)
+          {'type': 'PROFILE_PHOTO', 'label': 'Photo'},
+        if (driver['hasNationalId'] == true)
+          {'type': 'NATIONAL_ID', 'label': 'ID'},
+        if (driver['hasLicenseFront'] == true)
+          {'type': 'LICENSE_FRONT', 'label': 'License F'},
+        if (driver['hasLicenseBack'] == true)
+          {'type': 'LICENSE_BACK', 'label': 'License B'},
+      ];
+
+  void _showDocuments(int id, String name, Map<String, dynamic> driver) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(name, style: AppTextStyles.headlineMedium),
+        content: _driverDocThumbnails(id, driver),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _driverDocThumbnails(int driverId, Map<String, dynamic> driver) {
-    final docs = <Map<String, String>>[
-      if (driver['hasProfilePhoto'] == true)
-        {'type': 'PROFILE_PHOTO', 'label': 'Photo'},
-      if (driver['hasNationalId'] == true)
-        {'type': 'NATIONAL_ID', 'label': 'ID'},
-      if (driver['hasLicenseFront'] == true)
-        {'type': 'LICENSE_FRONT', 'label': 'License F'},
-      if (driver['hasLicenseBack'] == true)
-        {'type': 'LICENSE_BACK', 'label': 'License B'},
-    ];
+    final docs = _documents(driver);
 
     if (docs.isEmpty) {
       return Text(
@@ -1219,7 +1325,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       );
     }
 
-    return Row(
+    return Wrap(
+      runSpacing: 8,
       children: docs.map((doc) {
         return Padding(
           padding: const EdgeInsets.only(right: 10),
@@ -1468,7 +1575,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   textColor: isBlocked ? AppColors.background : null,
                   height: 44,
                   onPressed: () =>
-                      isBlocked ? _unblockUser(id) : _blockUser(id),
+                      isBlocked ? _unblockUser(id) : _blockUser(id, name),
                 ),
               ),
             ]),
@@ -1601,6 +1708,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   ),
                 ]),
               ),
+            ],
+            if (status == 'DISPUTED') ...[
               const SizedBox(height: 10),
               AppButton(
                 label: 'Resolve Dispute',
@@ -1608,7 +1717,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 color: AppColors.warning,
                 textColor: AppColors.background,
                 height: 44,
-                onPressed: () => _resolveDispute(id),
+                onPressed: () => _resolveDispute(order),
               ),
             ],
             if (order['priceFlagReason'] != null)

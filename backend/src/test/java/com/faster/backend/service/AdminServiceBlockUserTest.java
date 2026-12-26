@@ -58,6 +58,9 @@ class AdminServiceBlockUserTest {
     @Mock
     private com.faster.backend.security.LiveSessions liveSessions;
 
+    @Mock
+    private CommunicationService communicationService;
+
     private AdminService adminService;
 
     private static final long DRIVER_ID = 7L;
@@ -68,7 +71,7 @@ class AdminServiceBlockUserTest {
         adminService = new AdminService(
                 userRepository, orderRepository, ledgerRepository, ledgerService,
                 orderService, messagingTemplate, driverService,
-                fileStorageService, liveSessions);
+                fileStorageService, liveSessions, communicationService);
     }
 
     @Test
@@ -76,7 +79,7 @@ class AdminServiceBlockUserTest {
         User driver = User.builder().id(DRIVER_ID).role(User.Role.DRIVER).build();
         when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver));
 
-        adminService.blockUser(DRIVER_ID);
+        adminService.blockUser(DRIVER_ID, 1L);
 
         verify(messagingTemplate, times(1))
                 .convertAndSend(eq("/topic/driver/" + DRIVER_ID), any(Object.class));
@@ -87,7 +90,7 @@ class AdminServiceBlockUserTest {
         User merchant = User.builder().id(MERCHANT_ID).role(User.Role.MERCHANT).build();
         when(userRepository.findById(MERCHANT_ID)).thenReturn(Optional.of(merchant));
 
-        adminService.blockUser(MERCHANT_ID);
+        adminService.blockUser(MERCHANT_ID, 1L);
 
         verify(messagingTemplate, never())
                 .convertAndSend(eq("/topic/driver/" + MERCHANT_ID), any(Object.class));
@@ -98,9 +101,9 @@ class AdminServiceBlockUserTest {
         User driver = User.builder().id(DRIVER_ID).role(User.Role.DRIVER).build();
         when(userRepository.findById(DRIVER_ID)).thenReturn(Optional.of(driver));
 
-        adminService.blockUser(DRIVER_ID);
-        adminService.rejectDriver(DRIVER_ID);
-        adminService.deactivateUser(DRIVER_ID);
+        adminService.blockUser(DRIVER_ID, 1L);
+        adminService.rejectDriver(DRIVER_ID, "Too dark");
+        adminService.deactivateUser(DRIVER_ID, 1L);
 
         verify(driverService, times(3)).removeFromDispatch(driver);
     }
@@ -112,8 +115,8 @@ class AdminServiceBlockUserTest {
                 .role(User.Role.MERCHANT).build();
         when(userRepository.findById(MERCHANT_ID)).thenReturn(Optional.of(store));
 
-        adminService.blockUser(MERCHANT_ID);
-        adminService.deactivateUser(MERCHANT_ID);
+        adminService.blockUser(MERCHANT_ID, 1L);
+        adminService.deactivateUser(MERCHANT_ID, 1L);
 
         verify(liveSessions, times(2)).closeAll("shop@example.test");
     }
