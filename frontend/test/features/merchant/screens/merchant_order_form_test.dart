@@ -78,4 +78,15 @@ void main() {
     expect(body['deliveryLat'], 34.12);
     expect(body['deliveryLng'], 35.65);
   });
+
+  // This form asked for a phone number without having a field for it.
+  testWidgets('a manual order can be sent', (tester) async {
+    await openForm(tester);
+    await tester.tap(find.text('Manual'));
+    await settle(tester);
+    final body = await fillAndSend(tester);
+    expect(body['offlineCustomerPhone'], '+96170123456');
+    expect(body['offlineLandmark'], 'Byblos Castle');
+    expect(body['deliveryLat'], 34.12);
+  });
 }

@@ -1324,6 +1324,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
 
                           // ── MANUAL ADDRESS — with map picker ─
                           if (deliveryMode == 'manual') ...[
+                            PhoneInputField(
+                              label: 'Customer Phone',
+                              onChanged: (e164) => phoneE164 = e164,
+                            ),
+                            const SizedBox(height: 10),
                             GooglePlacesSearchField(
                               hint: 'Street, building, area...',
                               label: 'Delivery Address',
