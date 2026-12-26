@@ -255,50 +255,48 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                     ],
                   ),
 
-                  // ─── Center crosshair pin ─────────
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Shadow under pin
-                        Container(
-                          width: 20,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.3),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        // Pin body
-                        Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primary.withValues(alpha: 0.5),
-                                blurRadius: 16,
-                                spreadRadius: 3,
+                  // ─── Pin: its tip is the middle of the map ─
+                  IgnorePointer(
+                    child: Center(
+                      child: FractionalTranslation(
+                        translation: const Offset(0, -0.5),
+                        child: Column(
+                          key: const Key('map-pin'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Pin body
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                shape: BoxShape.circle,
+                                border:
+                                    Border.all(color: Colors.white, width: 2.5),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.5),
+                                    blurRadius: 16,
+                                    spreadRadius: 3,
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.location_on_rounded,
-                            color: Colors.white,
-                            size: 24,
-                          ),
+                              child: const Icon(
+                                Icons.location_on_rounded,
+                                color: Colors.white,
+                                size: 24,
+                              ),
+                            ),
+                            // Pin stem
+                            Container(
+                              width: 3,
+                              height: 16,
+                              color: AppColors.primary,
+                            ),
+                          ],
                         ),
-                        // Pin stem
-                        Container(
-                          width: 3,
-                          height: 16,
-                          color: AppColors.primary,
-                        ),
-                      ],
+                      ),
                     ),
                   ),
 
@@ -310,7 +308,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const CircularProgressIndicator(color: AppColors.primary),
+                            const CircularProgressIndicator(
+                                color: AppColors.primary),
                             const SizedBox(height: 16),
                             Text('Finding your location...',
                                 style: AppTextStyles.bodyMedium),
