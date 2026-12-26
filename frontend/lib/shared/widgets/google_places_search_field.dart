@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import 'map_picker_screen.dart';
+import 'tappable.dart';
 
 /// Shown when an address was only typed: a driver needs the exact place.
 String choosePlaceMessage(String what) =>
@@ -277,7 +278,8 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
                                 child: CircularProgressIndicator(
                                     color: AppColors.primary, strokeWidth: 2)))
                         : _ctrl.text.isNotEmpty
-                            ? GestureDetector(
+                            ? Tappable(
+                                label: 'Clear',
                                 onTap: () {
                                   _ctrl.clear();
                                   _debounce?.cancel();
@@ -306,7 +308,8 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
             // User drags, drops pin, confirms — address fills in.
             Tooltip(
               message: 'Pick on Map',
-              child: GestureDetector(
+              child: Tappable(
+                label: 'Choose on the map',
                 onTap: _openMapPicker,
                 child: Container(
                   width: 52,
@@ -407,7 +410,8 @@ class _GooglePlacesSearchFieldState extends State<GooglePlacesSearchField> {
             Expanded(
               child: Text(
                 'Type to search, or tap the map button to pick a spot',
-                style: AppTextStyles.caption.copyWith(color: AppColors.textHint),
+                style:
+                    AppTextStyles.caption.copyWith(color: AppColors.textHint),
               ),
             ),
           ]),

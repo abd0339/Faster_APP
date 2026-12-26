@@ -332,6 +332,14 @@ void main() {
             }
             await scrollThrough(tester);
           });
+          if (size == 1.0) {
+            // Every button has a name for a screen reader.
+            final handle = tester.ensureSemantics();
+            await tester.pump();
+            await expectLater(
+                tester, meetsGuideline(labeledTapTargetGuideline));
+            handle.dispose();
+          }
           await tester.pumpWidget(const SizedBox());
           await tester.pump(AppToast.displayDuration);
           expect(tooBig, isEmpty);

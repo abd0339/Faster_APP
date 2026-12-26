@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
@@ -457,7 +458,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
       child: Row(
         children: [
           if (_currentStep > 0 && _submittedStatus == null)
-            GestureDetector(
+            Tappable(
+              label: 'Back',
               onTap: _prevStep,
               child: Container(
                 padding: const EdgeInsets.all(10),
@@ -592,7 +594,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             final isSelected = _selectedVehicle == v['value'];
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: GestureDetector(
+              child: Tappable(
+                selected: isSelected,
                 onTap: () {
                   if (!kIsWeb) HapticFeedback.selectionClick();
                   setState(() => _selectedVehicle = v['value'] as String);
@@ -651,7 +654,8 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             final isSelected = _selectedMode == m['value'];
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: GestureDetector(
+              child: Tappable(
+                selected: isSelected,
                 onTap: () =>
                     setState(() => _selectedMode = m['value'] as String),
                 child: AnimatedContainer(
@@ -755,7 +759,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
                     ),
                   ],
                 )),
-                GestureDetector(
+                Tappable(
                   onTap: _prevStep,
                   child: Text('Change',
                       style: AppTextStyles.caption
@@ -902,7 +906,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: GestureDetector(
+      child: Tappable(
         onTap: isUploading ? null : () => _showDocPickerSheet(docType),
         child: GlassCard(
           padding: const EdgeInsets.all(14),
@@ -997,7 +1001,7 @@ class _DriverVerificationScreenState extends State<DriverVerificationScreen>
             style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(height: 32),
-          GestureDetector(
+          Tappable(
             onTap: kIsWeb ? null : _detectLocation,
             child: GlassCard(
               padding: const EdgeInsets.all(20),

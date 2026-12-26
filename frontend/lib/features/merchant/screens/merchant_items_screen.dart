@@ -12,6 +12,7 @@ import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../../core/utils/money.dart';
 
 class MerchantItemsScreen extends StatefulWidget {
@@ -233,7 +234,8 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
       child: Row(
         children: [
-          GestureDetector(
+          Tappable(
+            label: 'Back',
             onTap: () => Navigator.pop(context),
             child: Container(
               padding: const EdgeInsets.all(10),
@@ -263,7 +265,8 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
               ],
             ),
           ),
-          GestureDetector(
+          Tappable(
+            label: 'Refresh',
             onTap: _loadItems,
             child: Container(
               padding: const EdgeInsets.all(10),
@@ -461,7 +464,8 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
       body = _imageSectionEmpty();
     }
 
-    return GestureDetector(
+    return Tappable(
+      label: 'Change picture',
       onTap: () => _pickAndUploadImage(itemId),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -566,7 +570,8 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
   }) {
     return Tooltip(
       message: tooltip,
-      child: GestureDetector(
+      child: Tappable(
+        label: tooltip,
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(8),

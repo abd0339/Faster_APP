@@ -7,6 +7,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/services/location_service.dart';
 import 'osm_map.dart';
+import 'tappable.dart';
 
 /// MapPickerScreen
 /// ────────────────────────────────────────────────────────
@@ -190,7 +191,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               color: AppColors.background,
               child: Row(children: [
-                GestureDetector(
+                Tappable(
+                  label: 'Back',
                   onTap: () => Navigator.pop(context),
                   child: Container(
                     padding: const EdgeInsets.all(10),
@@ -215,7 +217,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                   ),
                 ),
                 // My location button
-                GestureDetector(
+                Tappable(
+                  label: 'My location',
                   onTap: _detectLocation,
                   child: Container(
                     padding: const EdgeInsets.all(10),
@@ -406,7 +409,8 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       onPressed: _isGeocoding ? null : _confirm,
                       icon: const Icon(Icons.check_circle_rounded),
                       label: Text(widget.confirmLabel,
-                          style: AppTextStyles.labelLarge),
+                          style: AppTextStyles.labelLarge
+                              .copyWith(color: AppColors.background)),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: AppColors.background,

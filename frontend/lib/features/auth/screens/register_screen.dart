@@ -8,6 +8,7 @@ import '../../../shared/widgets/phone_input_field.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/legal_links.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
@@ -36,7 +37,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       'value': 'CUSTOMER',
       'label': 'Customer',
       'icon': Icons.person_outline,
-      'color': AppColors.customerColor,
+      'color': AppColors.customerText,
     },
     {
       'value': 'MERCHANT',
@@ -71,8 +72,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
     if (!_acceptedTerms) {
-      AppToast.error(context,
-          'Please agree to the Terms of Service and Privacy Policy');
+      AppToast.error(
+          context, 'Please agree to the Terms of Service and Privacy Policy');
       return;
     }
 
@@ -108,6 +109,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             title: const Text('Create Account'),
             backgroundColor: Colors.transparent,
             leading: IconButton(
+              tooltip: 'Back',
               icon: const Icon(Icons.arrow_back_ios),
               onPressed: () => Navigator.pop(context),
             ),
@@ -129,7 +131,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     children: _roles.map((role) {
                       final isSelected = _selectedRole == role['value'];
                       return Expanded(
-                        child: GestureDetector(
+                        child: Tappable(
+                          selected: _selectedRole == role['value'],
                           onTap: () =>
                               setState(() => _selectedRole = role['value']),
                           child: AnimatedContainer(

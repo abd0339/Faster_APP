@@ -17,32 +17,31 @@ class AppColors {
   // ─── Status Colors ────────────────────────────────
   static const Color success      = Color(0xFF39FF14); // Neon Green
   static const Color warning      = Color(0xFFFFB300); // Amber
-  static const Color error        = Color(0xFFFF3B5C); // Red
+  static const Color error        = Color(0xFFFF4D6A); // Red
   static const Color info         = Color(0xFF00D1FF); // Electric Blue
 
   // ─── Text Colors ──────────────────────────────────
   static const Color textPrimary  = Color(0xFFFFFFFF); // White
   static const Color textSecondary= Color(0xFFAAAAAA); // Grey
-  // WCAG AA FIX: the previous #555558 measured ~2.66:1 against
-  // `background` (#0A0A0B) — well under the 4.5:1 normal-text minimum.
-  // #7A7A7D keeps the same muted/de-emphasized role but measures
-  // ~4.6:1, clearing the threshold.
-  static const Color textHint     = Color(0xFF7A7A7D); // Muted grey (AA contrast)
+  // Hints and small notes; at least 4.5:1, also on the lighter cards.
+  static const Color textHint     = Color(0xFF9A9A9D);
 
   // ─── Order Status Colors ──────────────────────────
   static const Color pending      = Color(0xFFFFB300); // Amber
   static const Color accepted     = Color(0xFF00D1FF); // Blue
   static const Color preparing    = Color(0xFFFF8C00); // Orange
-  static const Color readyPickup  = Color(0xFF7B61FF); // Purple
+  static const Color readyPickup  = customerText; // Light purple
   static const Color pickedUp     = Color(0xFF39FF14); // Green
   static const Color delivered    = Color(0xFF39FF14); // Green
-  static const Color cancelled    = Color(0xFFFF3B5C); // Red
-  static const Color disputed     = Color(0xFFFF3B5C); // Red
+  static const Color cancelled    = Color(0xFFFF4D6A); // Red
+  static const Color disputed     = Color(0xFFFF4D6A); // Red
 
   // ─── Role Colors ──────────────────────────────────
   static const Color merchantColor = Color(0xFF00D1FF); // Blue
   static const Color driverColor   = Color(0xFF39FF14); // Green
   static const Color customerColor = Color(0xFF7B61FF); // Purple
+  // The customers' purple, light enough for text.
+  static const Color customerText  = Color(0xFF9B87FF);
   static const Color adminColor    = Color(0xFFFFB300); // Amber
 
   // ─── Gradients ────────────────────────────────────

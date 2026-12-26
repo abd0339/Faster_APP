@@ -13,6 +13,7 @@ import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../../core/utils/money.dart';
 
 class MerchantOffersScreen extends StatefulWidget {
@@ -244,7 +245,8 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                 Text('Offers', style: AppTextStyles.displayMedium),
                 Text('Promotions & campaigns', style: AppTextStyles.bodyMedium),
               ])),
-          GestureDetector(
+          Tappable(
+            label: 'Refresh',
             onTap: _loadAll,
             child: Container(
               padding: const EdgeInsets.all(10),
@@ -320,7 +322,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ─── Banner ────────────────────────────
-          GestureDetector(
+          Tappable(
             onTap: () => _pickAndUploadImage(offerId),
             child: ClipRRect(
               borderRadius:
@@ -487,7 +489,9 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
 
                 // ─── Actions ────────────────────
                 Row(children: [
-                  GestureDetector(
+                  Tappable(
+                    label: 'Offer is on',
+                    toggled: isActive,
                     onTap: () {
                       if (!kIsWeb) HapticFeedback.lightImpact();
                       _toggleOffer(offerId);
@@ -555,7 +559,8 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
       IconData icon, Color color, String tip, VoidCallback onTap) {
     return Tooltip(
       message: tip,
-      child: GestureDetector(
+      child: Tappable(
+        label: tip,
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(8),
@@ -716,7 +721,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                           children: typeOptions.map((t) {
                             final val = t['value'] as String;
                             final sel = selectedType == val;
-                            return GestureDetector(
+                            return Tappable(
                               onTap: () => setSheet(() => selectedType = val),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 150),
@@ -885,7 +890,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                             children: _categories.map((cat) {
                               final catId = cat['id'] as int;
                               final isSelected = selectedCatIds.contains(catId);
-                              return GestureDetector(
+                              return Tappable(
                                 onTap: () => setSheet(
                                     () => toggleId(selectedCatIds, catId)),
                                 child: AnimatedContainer(
@@ -976,7 +981,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                   final itemId = itemMap['id'] as int;
                                   final isSel =
                                       selectedItemIds.contains(itemId);
-                                  return GestureDetector(
+                                  return Tappable(
                                     onTap: () => setSheet(() =>
                                         toggleId(selectedItemIds, itemId)),
                                     child: Container(
@@ -1139,7 +1144,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
   Widget _scopeChip(
       String value, String label, String current, ValueChanged<String> onTap) {
     final sel = current == value;
-    return GestureDetector(
+    return Tappable(
       onTap: () => onTap(value),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
@@ -1170,7 +1175,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
     required DateTime? date,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return Tappable(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.all(14),

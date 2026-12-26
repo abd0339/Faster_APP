@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/phone_input_field.dart';
+import '../../../shared/widgets/tappable.dart';
 
 /// Reset a forgotten password: phone number or verified email, then the code
 /// together with the new password.
@@ -232,7 +233,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         TextButton(
           onPressed: _resendIn > 0 || _isBusy ? null : _sendCode,
           child: Text(
-            _resendIn > 0 ? 'Send a new code in ${_resendIn}s' : 'Send a new code',
+            _resendIn > 0
+                ? 'Send a new code in ${_resendIn}s'
+                : 'Send a new code',
             style: AppTextStyles.bodyMedium.copyWith(
                 color: _resendIn > 0 ? AppColors.textHint : AppColors.primary),
           ),
@@ -244,7 +247,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget _modeTab(String label, IconData icon, bool email) {
     final selected = _byEmail == email;
     return Expanded(
-      child: GestureDetector(
+      child: Tappable(
+        selected: _byEmail == email,
         onTap: () => setState(() => _byEmail = email),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
@@ -262,8 +266,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               const SizedBox(width: 6),
               Text(label,
                   style: AppTextStyles.labelMedium.copyWith(
-                      color:
-                          selected ? AppColors.background : AppColors.textHint)),
+                      color: selected
+                          ? AppColors.background
+                          : AppColors.textHint)),
             ],
           ),
         ),

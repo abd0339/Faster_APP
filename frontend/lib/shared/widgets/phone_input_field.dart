@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
+import 'tappable.dart';
 
 /// A country dial code.
 class CountryCode {
@@ -193,7 +194,8 @@ class _PhoneInputFieldState extends State<PhoneInputField> {
         Row(
           children: [
             // ─── Country selector ───────────────────
-            GestureDetector(
+            Tappable(
+              label: 'Country code ${_selected.dial}',
               onTap: _pickCountry,
               child: Container(
                 padding:

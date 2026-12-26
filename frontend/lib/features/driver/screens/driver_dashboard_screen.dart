@@ -26,6 +26,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
 import '../../../shared/widgets/wrap_row.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
@@ -785,7 +786,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                                 ? Icons.people_rounded
                                 : Icons.bolt_rounded;
                         return Expanded(
-                          child: GestureDetector(
+                          child: Tappable(
+                            selected: isSel,
                             onTap: () => _switchMode(mode),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 200),
@@ -857,7 +859,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                               _isOnline
                                   ? 'Go Offline'
                                   : 'Go Online — $_currentMode',
-                              style: AppTextStyles.labelLarge,
+                              style: AppTextStyles.labelLarge
+                                  .copyWith(color: AppColors.background),
                             ),
                             style: ElevatedButton.styleFrom(
                               backgroundColor: _isOnline
@@ -1288,7 +1291,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                   onPressed: () => _acceptOrder(orderId),
                 ),
                 const SizedBox(height: 12),
-                GestureDetector(
+                Tappable(
                   onTap: () => setState(() => _offers.removeAt(0)),
                   child: Container(
                     width: double.infinity,
@@ -1341,7 +1344,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
           Row(children: [
             Text('My Orders', style: AppTextStyles.displayMedium),
             const Spacer(),
-            GestureDetector(
+            Tappable(
+              label: 'Refresh',
               onTap: _loadData,
               child: Container(
                   padding: const EdgeInsets.all(10),

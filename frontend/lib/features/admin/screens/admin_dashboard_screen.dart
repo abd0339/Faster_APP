@@ -16,6 +16,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/edit_name_dialog.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/wrap_row.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../../core/utils/money.dart';
@@ -616,7 +617,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             ],
           )),
           // Refresh
-          GestureDetector(
+          Tappable(
+            label: 'Refresh',
             onTap: _refreshCurrentTab,
             child: Container(
               padding: const EdgeInsets.all(10),
@@ -631,7 +633,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           ),
           const SizedBox(width: 10),
           // Logout
-          GestureDetector(
+          Tappable(
+            label: 'Sign out',
             onTap: () => context.read<AuthBloc>().add(LogoutRequested()),
             child: Container(
               padding: const EdgeInsets.all(10),
@@ -1220,7 +1223,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       children: docs.map((doc) {
         return Padding(
           padding: const EdgeInsets.only(right: 10),
-          child: GestureDetector(
+          child: Tappable(
             onTap: () =>
                 _viewDriverDocument(driverId, doc['type']!, doc['label']!),
             child: Column(
@@ -1294,6 +1297,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         child: Text(label, style: AppTextStyles.headlineSmall),
                       ),
                       IconButton(
+                        tooltip: 'Close',
                         icon: const Icon(Icons.close_rounded,
                             color: AppColors.textPrimary),
                         onPressed: () => Navigator.pop(ctx),
@@ -1884,7 +1888,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             WrapRow(children: [
               Text(dateStr, style: AppTextStyles.caption),
               if (isNegative && !resolved)
-                GestureDetector(
+                Tappable(
                   onTap: () => _resolveFeedback(id),
                   child: Container(
                     padding:
@@ -1947,7 +1951,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   Widget _deleteIconButton(VoidCallback onPressed) {
     return Padding(
       padding: const EdgeInsets.only(left: 8),
-      child: GestureDetector(
+      child: Tappable(
+        label: 'Delete',
         onTap: onPressed,
         child: Container(
           padding: const EdgeInsets.all(6),

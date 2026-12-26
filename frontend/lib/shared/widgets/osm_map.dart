@@ -6,6 +6,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/map_pictures.dart';
 import '../../core/services/map_source.dart';
+import 'tappable.dart';
 
 /// The map background every map in the app draws on.
 class OsmTiles extends StatefulWidget {
@@ -60,16 +61,14 @@ class StoredTile extends ImageProvider<StoredTile> {
       SynchronousFuture(this);
 
   @override
-  ImageStreamCompleter loadImage(
-          StoredTile key, ImageDecoderCallback decode) =>
+  ImageStreamCompleter loadImage(StoredTile key, ImageDecoderCallback decode) =>
       OneFrameImageStreamCompleter(_load(decode));
 
   Future<ImageInfo> _load(ImageDecoderCallback decode) async {
     try {
       final bytes = await StoredTiles._pictures
           .get(url, headers: headers, unwanted: unwanted);
-      final codec =
-          await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+      final codec = await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
       final frame = await codec.getNextFrame();
       codec.dispose();
       return ImageInfo(image: frame.image, debugLabel: url);
@@ -97,7 +96,7 @@ class OsmAttribution extends StatelessWidget {
   Widget build(BuildContext context) => Positioned(
         bottom: 4,
         right: 4,
-        child: GestureDetector(
+        child: Tappable(
           onTap: () => launchUrl(_licence, mode: LaunchMode.externalApplication)
               .catchError((_) => false),
           child: Container(

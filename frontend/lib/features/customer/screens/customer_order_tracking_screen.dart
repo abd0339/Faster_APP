@@ -16,6 +16,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../widgets/order_feedback_sheet.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/order_status.dart';
@@ -378,7 +379,8 @@ class _CustomerOrderTrackingScreenState
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
               child: Row(children: [
-                GestureDetector(
+                Tappable(
+                  label: 'Back',
                   onTap: () => Navigator.pop(context),
                   child: Container(
                     padding: const EdgeInsets.all(10),
@@ -404,7 +406,8 @@ class _CustomerOrderTrackingScreenState
                     ),
                   ],
                 )),
-                GestureDetector(
+                Tappable(
+                  label: 'Refresh',
                   onTap: _loadOrder,
                   child: Container(
                     padding: const EdgeInsets.all(10),

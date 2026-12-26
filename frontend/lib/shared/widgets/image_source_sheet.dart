@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
+import 'tappable.dart';
 
 /// Bottom sheet offering Camera / Gallery as an [ImageSource]; returns the
 /// chosen source, or null if dismissed without choosing.
@@ -61,7 +62,7 @@ Future<ImageSource?> showImageSourceSheet(
               subtitle: gallerySubtitle,
             ),
             const SizedBox(height: 12),
-            GestureDetector(
+            Tappable(
               onTap: () => Navigator.pop(ctx),
               child: Container(
                 width: double.infinity,
@@ -97,7 +98,7 @@ class _SourceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasSubtitle = subtitle != null;
-    return GestureDetector(
+    return Tappable(
       onTap: onTap,
       child: Container(
         width: double.infinity,

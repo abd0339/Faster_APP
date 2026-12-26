@@ -10,6 +10,7 @@ import '../../../core/utils/offer_label.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../models/cart_item.dart';
 import '../services/cart_service.dart';
 import 'customer_cart_screen.dart';
@@ -134,7 +135,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
               },
             ),
             const SizedBox(height: AppSpacing.md),
-            GestureDetector(
+            Tappable(
               onTap: () => Navigator.pop(ctx),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
@@ -208,7 +209,8 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.xl, AppSpacing.lg, AppSpacing.xl, AppSpacing.sm),
       child: Row(children: [
-        GestureDetector(
+        Tappable(
+          label: 'Back',
           onTap: () => Navigator.pop(context),
           child: Container(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -430,7 +432,8 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.md),
               child: qty == 0
-                  ? GestureDetector(
+                  ? Tappable(
+                      label: 'Add to cart',
                       onTap: () => _addToCart(item),
                       child: Container(
                         width: 36,
@@ -454,7 +457,8 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        GestureDetector(
+        Tappable(
+          label: 'One less',
           onTap: () {
             if (!kIsWeb) HapticFeedback.selectionClick();
             CartService.instance.updateQuantity(itemId, qty - 1);
@@ -476,7 +480,8 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
           child: Text('$qty', style: AppTextStyles.labelLarge),
         ),
-        GestureDetector(
+        Tappable(
+          label: 'One more',
           onTap: () {
             if (!kIsWeb) HapticFeedback.selectionClick();
             CartService.instance.updateQuantity(itemId, qty + 1);

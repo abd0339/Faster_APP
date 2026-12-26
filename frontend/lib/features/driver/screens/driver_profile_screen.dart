@@ -5,6 +5,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 
@@ -158,7 +159,8 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
               childAspectRatio: 2.5,
               children: _vehicles.map((v) {
                 final isSelected = _selectedVehicle == v['value'];
-                return GestureDetector(
+                return Tappable(
+                  selected: isSelected,
                   onTap: () => setState(() => _selectedVehicle = v['value']),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),

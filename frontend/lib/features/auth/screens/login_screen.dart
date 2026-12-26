@@ -9,6 +9,7 @@ import '../../../shared/widgets/phone_input_field.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/legal_links.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
@@ -248,8 +249,8 @@ class _LoginScreenState extends State<LoginScreen>
                                     ),
                                     child: Text(
                                       'Forgot password?',
-                                      style: AppTextStyles.bodyMedium.copyWith(
-                                          color: AppColors.primary),
+                                      style: AppTextStyles.bodyMedium
+                                          .copyWith(color: AppColors.primary),
                                     ),
                                   ),
                                 ),
@@ -321,7 +322,8 @@ class _LoginScreenState extends State<LoginScreen>
   ) {
     final isSelected = _isEmailMode == isEmail;
     return Expanded(
-      child: GestureDetector(
+      child: Tappable(
+        selected: _isEmailMode == isEmail,
         onTap: () => setState(() => _isEmailMode = isEmail),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),

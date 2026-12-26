@@ -16,6 +16,7 @@ import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/wrap_row.dart';
+import '../../../shared/widgets/tappable.dart';
 import 'customer_order_tracking_screen.dart';
 
 // ─── Saved destination model ──────────────────────────
@@ -249,7 +250,8 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                       const SizedBox(width: AppSpacing.sm),
                   itemBuilder: (_, i) {
                     final sel = icon == icons[i];
-                    return GestureDetector(
+                    return Tappable(
+                        selected: icon == icons[i],
                         onTap: () => ss(() => icon = icons[i]),
                         child: AnimatedContainer(
                             duration: const Duration(milliseconds: 150),
@@ -418,7 +420,8 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.xl, AppSpacing.lg, AppSpacing.xl, 0),
             child: Row(children: [
-              GestureDetector(
+              Tappable(
+                  label: 'Back',
                   onTap: () => Navigator.pop(context),
                   child: Container(
                       padding: const EdgeInsets.all(AppSpacing.md),
@@ -447,7 +450,8 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               itemBuilder: (_, i) {
                 final v = _vehicles[i];
                 final isSel = _selectedVehicle == v['value'];
-                return GestureDetector(
+                return Tappable(
+                  selected: isSel,
                   onTap: () {
                     if (!kIsWeb) HapticFeedback.selectionClick();
                     setState(() => _selectedVehicle = v['value'] as String);
@@ -532,7 +536,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               // Pickup
               WrapRow(children: [
                 Text('Pickup Location', style: AppTextStyles.headlineSmall),
-                GestureDetector(
+                Tappable(
                   onTap: _detectPickup,
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -584,7 +588,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                 Text('Destination', style: AppTextStyles.headlineSmall),
                 const Spacer(),
                 if (_saved.length < 3)
-                  GestureDetector(
+                  Tappable(
                     onTap: () => _showSaveSheet(),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -620,7 +624,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                     itemBuilder: (_, i) {
                       final d = _saved[i];
                       final isSel = _dropoffCtrl.text == d.address;
-                      return GestureDetector(
+                      return Tappable(
                         onTap: () => _useDestination(d),
                         onLongPress: () => _showSaveSheet(existing: d),
                         child: AnimatedContainer(

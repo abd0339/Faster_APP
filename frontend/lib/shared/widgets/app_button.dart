@@ -43,6 +43,7 @@ class _AppButtonState extends State<AppButton> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      excludeFromSemantics: true, // the button inside is the one to press
       onTapDown: (_) => _setPressed(true),
       onTapUp: (_) => _setPressed(false),
       onTapCancel: () => _setPressed(false),
@@ -57,7 +58,7 @@ class _AppButtonState extends State<AppButton> {
             minHeight: widget.height,
           ),
           child: ElevatedButton(
-            onPressed: widget.isLoading
+            onPressed: widget.isLoading || widget.onPressed == null
                 ? null
                 : () {
                     if (!kIsWeb) HapticFeedback.lightImpact();
@@ -145,6 +146,7 @@ class _AppOutlineButtonState extends State<AppOutlineButton> {
     final resolvedTextColor = widget.textColor ?? AppColors.primary;
 
     return GestureDetector(
+      excludeFromSemantics: true, // the button inside is the one to press
       onTapDown: (_) => _setPressed(true),
       onTapUp: (_) => _setPressed(false),
       onTapCancel: () => _setPressed(false),

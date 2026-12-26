@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/notification_log_service.dart';
 import '../screens/notification_center_screen.dart';
+import 'tappable.dart';
 
 /// Bell icon + unread-count badge, shared by the customer/driver/merchant
 /// dashboard headers. Styled as the same glass chip those headers already
@@ -33,9 +34,16 @@ class NotificationBellButton extends StatelessWidget {
       showBadge: unreadCount > 0,
       badgeContent: Text(
         '$unreadCount',
-        style: const TextStyle(color: Colors.white, fontSize: 10),
+        style: const TextStyle(
+            color: AppColors.background,
+            fontSize: 10,
+            fontWeight: FontWeight.w700),
       ),
-      child: GestureDetector(
+      badgeStyle: const badges.BadgeStyle(badgeColor: AppColors.error),
+      child: Tappable(
+        label: unreadCount > 0
+            ? 'Notifications, $unreadCount unread'
+            : 'Notifications',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const NotificationCenterScreen()),

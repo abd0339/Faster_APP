@@ -34,6 +34,7 @@ import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
 import '../../../shared/widgets/wrap_row.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -385,7 +386,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
             Row(children: [
               Text('All Orders', style: AppTextStyles.displayMedium),
               const Spacer(),
-              GestureDetector(
+              Tappable(
+                label: 'Refresh',
                 onTap: _loadData,
                 child: Container(
                   padding: const EdgeInsets.all(10),
@@ -979,7 +981,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                     Text('Create New Order',
                         style: AppTextStyles.headlineLarge),
                     // O2O Toggle
-                    Row(mainAxisSize: MainAxisSize.min, children: [
+                    MergeSemantics(
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text('O2O',
                           style: AppTextStyles.caption.copyWith(
                               color: isO2O
@@ -1000,7 +1003,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                         activeColor: AppColors.accent,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                    ]),
+                    ])),
                   ]),
                 ),
                 if (isO2O)
@@ -1041,7 +1044,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                         WrapRow(children: [
                           Text('Pickup Address',
                               style: AppTextStyles.headlineSmall),
-                          GestureDetector(
+                          Tappable(
                             onTap: detectPickup,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -1118,7 +1121,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                             ),
                             child: Row(children: [
                               Expanded(
-                                child: GestureDetector(
+                                child: Tappable(
                                   onTap: () => setSheet(() {
                                     deliveryMode = 'phone';
                                     foundCustomer = null;
@@ -1158,7 +1161,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                 ),
                               ),
                               Expanded(
-                                child: GestureDetector(
+                                child: Tappable(
                                   onTap: () =>
                                       setSheet(() => deliveryMode = 'manual'),
                                   child: AnimatedContainer(
@@ -1210,7 +1213,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                 ),
                               ),
                               const SizedBox(width: 10),
-                              GestureDetector(
+                              Tappable(
+                                label: 'Find customer',
                                 onTap: lookupCustomer,
                                 child: Container(
                                   padding: const EdgeInsets.all(14),
@@ -1381,7 +1385,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                           // only had a text field with no way to
                           // set an exact map pin — this was the
                           // explicitly requested missing piece.
-                          GestureDetector(
+                          Tappable(
                             onTap: () async {
                               final result =
                                   await Navigator.push<MapPickResult>(
@@ -1469,7 +1473,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                 const SizedBox(height: 10),
                                 Row(children: [
                                   Expanded(
-                                    child: GestureDetector(
+                                    child: Tappable(
+                                      selected: whatsappAvailable == 'yes',
                                       onTap: () => setSheet(
                                           () => whatsappAvailable = 'yes'),
                                       child: AnimatedContainer(
@@ -1501,7 +1506,8 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
-                                    child: GestureDetector(
+                                    child: Tappable(
+                                      selected: whatsappAvailable == 'no',
                                       onTap: () => setSheet(
                                           () => whatsappAvailable = 'no'),
                                       child: AnimatedContainer(

@@ -25,6 +25,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/wrap_row.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
@@ -127,7 +128,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               const SizedBox(height: 24),
 
               // Option 1 — Order from store (LOGISTICS)
-              GestureDetector(
+              Tappable(
                 onTap: () {
                   Navigator.pop(ctx);
                   setState(() => _currentIndex = 1); // Go to Stores tab
@@ -166,7 +167,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               const SizedBox(height: 12),
 
               // Option 2 — Direct delivery order (without browsing)
-              GestureDetector(
+              Tappable(
                 onTap: () {
                   Navigator.pop(ctx);
                   _showDirectOrderSheet(context);
@@ -205,7 +206,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               const SizedBox(height: 12),
 
               // Option 3 — Request a ride
-              GestureDetector(
+              Tappable(
                 onTap: () {
                   Navigator.pop(ctx);
                   Navigator.push(
@@ -541,7 +542,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                           Text('Pickup Location',
                               style: AppTextStyles.headlineSmall),
                           const Spacer(),
-                          GestureDetector(
+                          Tappable(
                             onTap: detectPickup,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -901,7 +902,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
             const SizedBox(height: 12),
 
             // Ride card
-            GestureDetector(
+            Tappable(
               onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
@@ -957,7 +958,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                     _howItWorksRow(
                         '3', 'Driver picks up and delivers', AppColors.warning),
                     _howItWorksRow(
-                        '4', 'Pay cash on delivery', AppColors.customerColor),
+                        '4', 'Pay cash on delivery', AppColors.customerText),
                   ]),
             ),
           ],
@@ -972,7 +973,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
     required Color color,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return Tappable(
       onTap: onTap,
       child: GlassCard(
         padding: const EdgeInsets.all(20),
@@ -1047,7 +1048,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
           child: Row(children: [
             Text('My Orders', style: AppTextStyles.displayMedium),
             const Spacer(),
-            GestureDetector(
+            Tappable(
+              label: 'Refresh',
               onTap: _loadOrders,
               child: Container(
                 padding: const EdgeInsets.all(10),
@@ -1265,7 +1267,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
             ]),
             // Until a driver accepts. The server checks it again.
             if (order['status'] == 'PENDING')
-              GestureDetector(
+              Tappable(
                 onTap: () => _confirmCancel(order),
                 child: Container(
                   padding:

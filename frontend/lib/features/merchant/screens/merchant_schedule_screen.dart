@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/map_picker_screen.dart';
+import '../../../shared/widgets/tappable.dart';
 
 class MerchantScheduleScreen extends StatefulWidget {
   const MerchantScheduleScreen({super.key});
@@ -284,7 +285,8 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
               ],
             ),
           ),
-          GestureDetector(
+          Tappable(
+            label: 'Refresh',
             onTap: _loadSchedule,
             child: Container(
               padding: const EdgeInsets.all(10),
@@ -433,7 +435,7 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
   }
 
   Widget _quickBtn(String label, String open, String close) {
-    return GestureDetector(
+    return Tappable(
       onTap: () => _applyToAll(open, close),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
@@ -524,7 +526,9 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
                   ),
                 ),
                 const SizedBox(width: 8),
-                GestureDetector(
+                Tappable(
+                  label: 'Open on this day',
+                  toggled: !isClosed,
                   onTap: () {
                     if (!kIsWeb) HapticFeedback.lightImpact();
                     setState(() => s['isClosed'] = !isClosed);
@@ -612,7 +616,7 @@ class _MerchantScheduleScreenState extends State<MerchantScheduleScreen> {
     required Color color,
     required ValueChanged<String> onChanged,
   }) {
-    return GestureDetector(
+    return Tappable(
       onTap: () async {
         final parsed = _parseTime(time);
         final picked = await showTimePicker(

@@ -11,6 +11,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/edit_name_dialog.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/legal_links.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
@@ -28,7 +29,8 @@ class AccountButton extends StatelessWidget {
     return Semantics(
       label: 'Account',
       button: true,
-      child: GestureDetector(
+      child: Tappable(
+        label: 'Account',
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => AccountScreen(onLogout: onLogout)),
@@ -77,14 +79,15 @@ class AccountScreen extends StatelessWidget {
       title: isStore ? 'Store name' : 'Your name',
       currentName: state.fullName,
       save: (name) async {
-        final res = await ApiService.instance.patch(ApiConstants.changeName,
-            data: {'fullName': name});
+        final res = await ApiService.instance
+            .patch(ApiConstants.changeName, data: {'fullName': name});
         return (res.data as Map)['fullName'] as String? ?? name;
       },
     );
     if (saved != null && context.mounted) {
       context.read<AuthBloc>().add(NameChanged(saved));
-      AppToast.success(context, isStore ? 'Store name updated' : 'Name updated');
+      AppToast.success(
+          context, isStore ? 'Store name updated' : 'Name updated');
     }
   }
 
@@ -148,8 +151,8 @@ class AccountScreen extends StatelessWidget {
             TextButton(
               onPressed: () => _deleteAccount(context),
               child: Text('Delete my account',
-                  style:
-                      AppTextStyles.bodyMedium.copyWith(color: AppColors.error)),
+                  style: AppTextStyles.bodyMedium
+                      .copyWith(color: AppColors.error)),
             ),
           ],
         ),
@@ -223,8 +226,8 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.sm),
               Text(_error!,
-                  style:
-                      AppTextStyles.bodyMedium.copyWith(color: AppColors.error)),
+                  style: AppTextStyles.bodyMedium
+                      .copyWith(color: AppColors.error)),
             ],
           ],
         ),
@@ -296,12 +299,10 @@ class _EmailStatusState extends State<_EmailStatus> {
       return Padding(
         padding: const EdgeInsets.only(top: AppSpacing.xs),
         child: Row(children: [
-          const Icon(Icons.verified_rounded,
-              size: 16, color: AppColors.accent),
+          const Icon(Icons.verified_rounded, size: 16, color: AppColors.accent),
           const SizedBox(width: 6),
           Text('Email verified',
-              style:
-                  AppTextStyles.caption.copyWith(color: AppColors.accent)),
+              style: AppTextStyles.caption.copyWith(color: AppColors.accent)),
         ]),
       );
     }
@@ -318,8 +319,7 @@ class _EmailStatusState extends State<_EmailStatus> {
               child: Text(
                 'Email not verified. Verify it so you can reset your '
                 'password by email.',
-                style: AppTextStyles.caption
-                    .copyWith(color: AppColors.warning),
+                style: AppTextStyles.caption.copyWith(color: AppColors.warning),
               ),
             ),
           ]),
@@ -328,8 +328,8 @@ class _EmailStatusState extends State<_EmailStatus> {
             style: TextButton.styleFrom(padding: EdgeInsets.zero),
             child: Text(
               _isSending ? 'Sending…' : 'Send verification link',
-              style: AppTextStyles.bodyMedium
-                  .copyWith(color: AppColors.primary),
+              style:
+                  AppTextStyles.bodyMedium.copyWith(color: AppColors.primary),
             ),
           ),
         ],

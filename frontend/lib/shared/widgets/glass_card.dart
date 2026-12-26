@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
+import 'tappable.dart';
 
 class GlassCard extends StatelessWidget {
   final Widget child;
@@ -54,47 +55,47 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shadows = _shadows;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: width,
-        height: height,
-        margin: margin,
-        decoration: shadows == null
-            ? null
-            : BoxDecoration(
-                borderRadius: BorderRadius.circular(borderRadius),
-                boxShadow: shadows,
-              ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(borderRadius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: blurAmount,
-              sigmaY: blurAmount,
+    final card = Container(
+      width: width,
+      height: height,
+      margin: margin,
+      decoration: shadows == null
+          ? null
+          : BoxDecoration(
+              borderRadius: BorderRadius.circular(borderRadius),
+              boxShadow: shadows,
             ),
-            child: Container(
-              padding: padding ?? const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    (color ?? AppColors.glassWhite).withValues(alpha: 0.12),
-                    (color ?? AppColors.glassWhite).withValues(alpha: 0.06),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(borderRadius),
-                border: Border.all(
-                  color: borderColor ?? AppColors.glassBorder,
-                  width: 1,
-                ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: blurAmount,
+            sigmaY: blurAmount,
+          ),
+          child: Container(
+            padding: padding ?? const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  (color ?? AppColors.glassWhite).withValues(alpha: 0.12),
+                  (color ?? AppColors.glassWhite).withValues(alpha: 0.06),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-              child: child,
+              borderRadius: BorderRadius.circular(borderRadius),
+              border: Border.all(
+                color: borderColor ?? AppColors.glassBorder,
+                width: 1,
+              ),
             ),
+            child: child,
           ),
         ),
       ),
     );
+    return onTap == null
+        ? card
+        : Tappable(onTap: onTap, radius: borderRadius, child: card);
   }
 }

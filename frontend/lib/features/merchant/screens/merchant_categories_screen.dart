@@ -9,6 +9,7 @@ import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/tappable.dart';
 import 'merchant_items_screen.dart';
 
 // ─── Emoji data organized by section ──────────────────
@@ -317,7 +318,8 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
             ],
           ),
           const Spacer(),
-          GestureDetector(
+          Tappable(
+            label: 'Refresh',
             onTap: _loadCategories,
             child: Container(
               padding: const EdgeInsets.all(10),
@@ -415,7 +417,9 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
           ),
 
           // ─── Toggle ────────────────────────
-          GestureDetector(
+          Tappable(
+            label: 'Show in the store',
+            toggled: isActive,
             onTap: () {
               if (!kIsWeb) HapticFeedback.lightImpact();
               _toggleCategory(cat);
@@ -453,7 +457,8 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
           const SizedBox(width: 8),
 
           // ─── Edit ──────────────────────────
-          GestureDetector(
+          Tappable(
+            label: 'Edit',
             onTap: () => _showCategorySheet(existing: cat),
             child: Container(
               padding: const EdgeInsets.all(8),
@@ -472,7 +477,8 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
           const SizedBox(width: 8),
 
           // ─── Delete ────────────────────────
-          GestureDetector(
+          Tappable(
+            label: 'Delete',
             onTap: () =>
                 _deleteCategory(cat['id'] as int, cat['name'] as String),
             child: Container(
@@ -648,7 +654,7 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
                               ),
                               const Spacer(),
                               if (selectedEmoji.isNotEmpty)
-                                GestureDetector(
+                                Tappable(
                                   onTap: () =>
                                       setSheetState(() => selectedEmoji = ''),
                                   child: Text(
@@ -696,7 +702,7 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
                                   children: emojis.map((e) {
                                     final emoji = e as String;
                                     final isSelected = selectedEmoji == emoji;
-                                    return GestureDetector(
+                                    return Tappable(
                                       onTap: () {
                                         if (!kIsWeb) {
                                           HapticFeedback.selectionClick();

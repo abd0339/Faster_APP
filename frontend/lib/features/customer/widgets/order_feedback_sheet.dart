@@ -5,6 +5,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
+import '../../../shared/widgets/tappable.dart';
 
 /// OrderFeedbackSheet
 /// ────────────────────────────────────────────────────
@@ -64,8 +65,7 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
 
   Future<void> _submit() async {
     if (_driverThumbsUp == false && _noteCtrl.text.trim().isEmpty) {
-      setState(() => _error =
-          'Please tell us what went wrong so we can help');
+      setState(() => _error = 'Please tell us what went wrong so we can help');
       return;
     }
 
@@ -79,9 +79,8 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
         ApiConstants.orderFeedback(widget.orderId),
         data: {
           'driverThumbsUp': _driverThumbsUp,
-          'negativeNote': _driverThumbsUp == false
-              ? _noteCtrl.text.trim()
-              : null,
+          'negativeNote':
+              _driverThumbsUp == false ? _noteCtrl.text.trim() : null,
           'driverStars': _driverStars,
           'merchantStars': _merchantStars,
         },
@@ -124,8 +123,7 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
               ),
             ),
             const SizedBox(height: 20),
-            Text('How was your delivery?',
-                style: AppTextStyles.headlineMedium),
+            Text('How was your delivery?', style: AppTextStyles.headlineMedium),
             const SizedBox(height: 6),
             Text('Your feedback helps us improve',
                 style: AppTextStyles.bodyMedium),
@@ -237,15 +235,14 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
     required Color color,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    return Tappable(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(vertical: 16),
         decoration: BoxDecoration(
-          color: selected
-              ? color.withValues(alpha: 0.15)
-              : AppColors.glassWhite,
+          color:
+              selected ? color.withValues(alpha: 0.15) : AppColors.glassWhite,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected ? color : AppColors.glassBorder,
@@ -281,7 +278,9 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
         ...List.generate(5, (i) {
           final starValue = i + 1;
           final filled = value != null && starValue <= value;
-          return GestureDetector(
+          return Tappable(
+            label: starValue == 1 ? '1 star' : '$starValue stars',
+            selected: filled,
             onTap: () => onChanged(starValue),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 2),

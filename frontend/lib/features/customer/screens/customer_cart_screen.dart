@@ -15,6 +15,7 @@ import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/wrap_row.dart';
+import '../../../shared/widgets/tappable.dart';
 import '../services/cart_service.dart';
 import 'customer_order_tracking_screen.dart';
 
@@ -296,7 +297,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
               padding: const EdgeInsets.fromLTRB(
                   AppSpacing.xl, AppSpacing.lg, AppSpacing.xl, AppSpacing.sm),
               child: Row(children: [
-                GestureDetector(
+                Tappable(
+                  label: 'Back',
                   onTap: () => Navigator.pop(context),
                   child: Container(
                     padding: const EdgeInsets.all(AppSpacing.md),
@@ -349,7 +351,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                             Text('Delivery Address',
                                 style: AppTextStyles.headlineSmall),
                             // GPS detect button
-                            GestureDetector(
+                            Tappable(
                               onTap: _detectLocation,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
@@ -542,7 +544,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
             ),
           ),
           Row(children: [
-            GestureDetector(
+            Tappable(
+              label: 'One less',
               onTap: () {
                 if (!kIsWeb) HapticFeedback.selectionClick();
                 CartService.instance
@@ -566,7 +569,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               child: Text('${item.quantity}', style: AppTextStyles.labelLarge),
             ),
-            GestureDetector(
+            Tappable(
+              label: 'One more',
               onTap: () {
                 if (!kIsWeb) HapticFeedback.selectionClick();
                 CartService.instance
@@ -590,7 +594,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
           Text('\$${item.subtotal.toStringAsFixed(2)}',
               style: AppTextStyles.priceSmall),
           const SizedBox(width: AppSpacing.sm),
-          GestureDetector(
+          Tappable(
+            label: 'Remove from cart',
             onTap: () {
               CartService.instance.removeItem(item.itemId);
               setState(() {});
