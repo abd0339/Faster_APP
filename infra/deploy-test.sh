@@ -7,7 +7,7 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.autocrlf GIT_CONFIG_VALUE_0=fals
 check() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "WRONG $1: expected '$2', got '$3'"; FAILS=$((FAILS + 1)); fi; }
 
 # The fake docker keeps which version runs and which tag points to what in
-# files. BAD_BUILD, BAD_BACKEND and BAD_SITE break version "new".
+# files. BAD_BUILD, BAD_BACKEND and BAD_SITE break every version but $GOOD.
 setup() {
     T=$(mktemp -d); export T ROOT=$T/app WAIT=1 SITE_WAIT=1
     mkdir -p "$T/bin" "$T/state" "$T/origin"
@@ -30,8 +30,8 @@ case "$*" in
   tag*) from=$2; [ -f "$S/tag-${2##*:}" ] && from=$(cat "$S/tag-${2##*:}"); echo "$from" > "$S/tag-${3##*:}" ;;
   *" build backend") [ -z "${BAD_BUILD:-}" ] || exit 1; cat "$ROOT/version" > "$S/tag-latest" ;;
   *" up -d"*) cat "$S/tag-latest" > "$S/running" ;;
-  *faster_backend*wget*) [ -z "${BAD_BACKEND:-}" ] || [ "$(cat "$S/running")" = old ] ;;
-  *faster_nginx*curl*) [ -z "${BAD_SITE:-}" ] || [ "$(cat "$S/running")" = old ] ;;
+  *faster_backend*wget*) [ -z "${BAD_BACKEND:-}" ] || [ "$(cat "$S/running")" = "${GOOD:-old}" ] ;;
+  *faster_nginx*curl*) [ -z "${BAD_SITE:-}" ] || [ "$(cat "$S/running")" = "${GOOD:-old}" ] ;;
 esac
 FAKE
     chmod +x "$T/bin/docker"
@@ -60,5 +60,16 @@ check "no backup, no deploy" "1 old old old" "$CODE $(live)"
 
 setup; rm "$ROOT/releases/web-new/index.html"; run "$(new)"
 check "no web build, no deploy" "1 old old old" "$CODE $(live)"
+
+# A deploy that failed must not change what "rollback" goes back to.
+for bad in BAD_BUILD BAD_BACKEND BAD_SITE; do
+    setup; run "$(new)"
+    echo newer > "$T/origin/version"; git -C "$T/origin" commit -qam newer
+    echo newer > "$ROOT/releases/web-new/index.html"
+    export $bad=1 GOOD=new; run "$(new)"; unset $bad GOOD
+    check "$bad: the version before stays live" "1 new new new" "$CODE $(live)"
+    run rollback
+    check "$bad: rollback after it is one version" "0 old old old" "$CODE $(live)"
+done
 
 exit $((FAILS > 0))

@@ -46,18 +46,21 @@ show_web() {
     cp -a "$1/." "$WEB/"
 }
 
-go_back() {
+# While a deploy runs, the live version is kept as "before". It becomes
+# "previous", which rollback goes back to, only when the new one is live: a
+# deploy that failed leaves "previous" as it was.
+go_back() {     # before or previous, with-web or without-web
     git -C "$ROOT" reset -q --hard "$OLD"
-    docker tag $IMAGE:previous $IMAGE:latest
+    docker tag "$IMAGE:$1" $IMAGE:latest
     compose up -d --no-build --remove-orphans || true
-    if [ "$1" = with-web ]; then show_web "$RELEASES/web-previous"; fi
+    if [ "$2" = with-web ]; then show_web "$RELEASES/web-$1"; fi
     healthy && site_answers
 }
 
 failed() {
     echo "FAILED: $1. Putting the previous version back."
     docker logs --tail 40 faster_backend 2>&1 | grep -E "ERROR|Caused by|APPLICATION FAILED" | tail -10 || true
-    if go_back "$2"; then
+    if go_back before "$2"; then
         echo "The previous version is live again."
     else
         echo "THE PREVIOUS VERSION DID NOT START EITHER. Look at: docker logs faster_backend"
@@ -68,7 +71,7 @@ failed() {
 if [ "${1:-}" = rollback ]; then
     OLD=$(cat "$RELEASES/previous-commit")
     echo "Going back to $OLD"
-    go_back with-web || { echo "The previous version is not healthy"; exit 1; }
+    go_back previous with-web || { echo "The previous version is not healthy"; exit 1; }
     echo "Done. The database was not changed."
     exit 0
 fi
@@ -81,12 +84,12 @@ echo "── Database backup ──"
 bash "$ROOT/infra/backup/backup-db.sh"
 
 echo "── Building $NEW ──"
-docker tag "$(docker inspect -f '{{.Image}}' faster_backend)" $IMAGE:previous
+docker tag "$(docker inspect -f '{{.Image}}' faster_backend)" $IMAGE:before
 git -C "$ROOT" fetch -q origin main
 git -C "$ROOT" reset -q --hard "$NEW"
 if ! compose build backend; then
     git -C "$ROOT" reset -q --hard "$OLD"
-    docker tag $IMAGE:previous $IMAGE:latest
+    docker tag $IMAGE:before $IMAGE:latest
     echo "FAILED: the build. Nothing changed on the live site."
     exit 1
 fi
@@ -96,12 +99,15 @@ compose up -d --remove-orphans || failed "the containers did not start" without-
 healthy || failed "the backend is not healthy after $WAIT seconds" without-web
 
 echo "── Website ──"
-rm -rf "$RELEASES/web-previous"
-mkdir -p "$RELEASES/web-previous" "$WEB"
-cp -a "$WEB/." "$RELEASES/web-previous/"
+rm -rf "$RELEASES/web-before"
+mkdir -p "$RELEASES/web-before" "$WEB"
+cp -a "$WEB/." "$RELEASES/web-before/"
 show_web "$RELEASES/web-new"
 site_answers || failed "the website does not answer" with-web
 
+rm -rf "$RELEASES/web-previous"
+mv "$RELEASES/web-before" "$RELEASES/web-previous"
+docker tag $IMAGE:before $IMAGE:previous
 echo "$OLD" > "$RELEASES/previous-commit"
 docker image prune -f >/dev/null
 echo "Deploy complete: $NEW"
