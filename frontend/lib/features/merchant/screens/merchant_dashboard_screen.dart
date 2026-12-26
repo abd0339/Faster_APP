@@ -34,6 +34,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
+import '../../../shared/widgets/paged_list.dart';
 import '../../../shared/widgets/report_problem_button.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
@@ -59,7 +60,9 @@ class MerchantDashboardScreen extends StatefulWidget {
 class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
     with LazyTabMixin, RefreshAfterGap {
   int _currentIndex = 0;
-  List<dynamic> _activeOrders = [];
+  final _orderList = PagedList(ApiConstants.merchantOrders);
+  List<dynamic> get _activeOrders => _orderList.items;
+  Map? _summary;
   bool _isLoading = true;
   bool _loadFailed = false;
 
@@ -241,14 +244,9 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
       _loadFailed = false;
     });
     try {
-      final ordersRes =
-          await ApiService.instance.get(ApiConstants.merchantOrders);
-      final data = ordersRes.data;
-      if (!mounted) return;
-      setState(() {
-        _activeOrders =
-            data is List ? data : (data as Map?)?['content'] as List? ?? [];
-      });
+      final summary = loadOrderSummary();
+      await _orderList.refresh();
+      _summary = await summary;
     } catch (_) {
       // Recorded rather than rethrown: an empty list after a failed load
       // shows AppErrorState with a retry instead of "No orders yet".
@@ -278,10 +276,13 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
 
   // ─── HOME TAB ─────────────────────────────────────
   Widget _buildHomeTab() {
-    final activeCount = _activeOrders
-        .where((o) => o['status'] != 'DELIVERED' && o['status'] != 'CANCELLED')
-        .length;
-    final deliveredCount =
+    // Counted by the server: only the newest orders are here.
+    final activeCount = _summary?['active'] as int? ??
+        _activeOrders
+            .where(
+                (o) => o['status'] != 'DELIVERED' && o['status'] != 'CANCELLED')
+            .length;
+    final deliveredCount = _summary?['delivered'] as int? ??
         _activeOrders.where((o) => o['status'] == 'DELIVERED').length;
 
     return SafeArea(
@@ -419,15 +420,23 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                           : _buildEmptyState(Icons.receipt_long_rounded,
                               'No orders yet', 'Orders will appear here'))
                       : Builder(builder: (context) {
-                          final entries = orderSections(_activeOrders);
+                          final entries = [
+                            ...orderSections(_activeOrders),
+                            if (_orderList.hasMore)
+                              ShowOlderButton(
+                                  list: _orderList,
+                                  onLoaded: () => setState(() {})),
+                          ];
                           return ListView.separated(
                             itemCount: entries.length,
                             separatorBuilder: (_, __) =>
                                 const SizedBox(height: 12),
-                            itemBuilder: (_, i) => entries[i] is String
-                                ? OrderSectionHeading(entries[i] as String)
-                                : _buildOrderCard(
-                                    entries[i] as Map<String, dynamic>),
+                            itemBuilder: (_, i) => switch (entries[i]) {
+                              final Widget button => button,
+                              final String title => OrderSectionHeading(title),
+                              final order =>
+                                _buildOrderCard(order as Map<String, dynamic>),
+                            },
                           );
                         }),
             ),

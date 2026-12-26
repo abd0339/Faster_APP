@@ -24,6 +24,7 @@ import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.AfterCommit;
 import com.faster.backend.util.BusinessDay;
+import com.faster.backend.util.Paging;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -556,12 +557,14 @@ public class LedgerService {
         return ledgerRepository.save(entry);
     }
 
+    private static final int NEWEST = 500;
+
     // ─────────────────────────────────────────────────
     // GET LEDGER — Driver sees own history
     // ─────────────────────────────────────────────────
     public List<LedgerEntry> getDriverLedger(Long driverId) {
         return ledgerRepository
-                .findByUserIdOrderByCreatedAtDesc(driverId);
+                .findByUserIdOrderByCreatedAtDesc(driverId, Paging.of(NEWEST));
     }
 
     // ─────────────────────────────────────────────────
@@ -569,7 +572,7 @@ public class LedgerService {
     // ─────────────────────────────────────────────────
     public List<LedgerEntry> getMerchantLedger(Long merchantId) {
         return ledgerRepository
-                .findByUserIdOrderByCreatedAtDesc(merchantId);
+                .findByUserIdOrderByCreatedAtDesc(merchantId, Paging.of(NEWEST));
     }
 
     // ─────────────────────────────────────────────────

@@ -5,6 +5,7 @@ import com.faster.backend.entity.User;
 import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.security.DriverLookupSupport;
 import com.faster.backend.service.CommunicationService;
+import com.faster.backend.util.Paging;
 import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +34,8 @@ public class CommunicationController {
     private final CommunicationService communicationService;
     private final MessageLogRepository messageLogRepository;
     private final DriverLookupSupport driverLookupSupport;
+
+    private static final int NEWEST = 500;
 
     // ─────────────────────────────────────────────────
     // POST /api/admin/notify/driver-debt/{driverId}
@@ -108,16 +111,11 @@ public class CommunicationController {
     // Admin views all sent messages for audit.
     // ─────────────────────────────────────────────────
     @GetMapping("/logs")
-    public ResponseEntity<List<MessageLog>> getAllLogs() {
-        return ResponseEntity.ok(
-                messageLogRepository
-                        .findAll()
-                        // Newest first
-                        .stream()
-                        .sorted((a, b) -> b.getCreatedAt()
-                                .compareTo(a.getCreatedAt()))
-                        .toList()
-        );
+    public ResponseEntity<List<MessageLog>> getAllLogs(
+            @RequestParam(defaultValue = Paging.FROM_THE_NEWEST) long before,
+            @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit) {
+        return ResponseEntity.ok(messageLogRepository
+                .findByIdLessThanOrderByIdDesc(before, Paging.of(limit)));
     }
 
     // ─────────────────────────────────────────────────
@@ -148,7 +146,8 @@ public class CommunicationController {
         return ResponseEntity.ok(
                 messageLogRepository
                         .findByRecipientPhoneOrderByCreatedAtDesc(
-                                PhoneNumbers.parse(phone).orElse(phone))
+                                PhoneNumbers.parse(phone).orElse(phone),
+                                Paging.of(NEWEST))
         );
     }
 
@@ -164,7 +163,8 @@ public class CommunicationController {
         return ResponseEntity.ok(
                 messageLogRepository
                         .findByStatusOrderByCreatedAtDesc(
-                                MessageLog.DeliveryStatus.FAILED)
+                                MessageLog.DeliveryStatus.FAILED,
+                                Paging.of(NEWEST))
         );
     }
 }

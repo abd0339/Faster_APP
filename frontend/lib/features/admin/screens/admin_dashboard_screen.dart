@@ -14,6 +14,7 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/edit_name_dialog.dart';
+import '../../../shared/widgets/paged_list.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
@@ -38,11 +39,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<dynamic> _drivers = [];
   List<dynamic> _pendingDrivers = [];
   List<dynamic> _merchants = [];
-  List<dynamic> _orders = [];
+  final _orderList = PagedList(ApiConstants.adminOrders);
   List<dynamic> _disputedOrders = [];
   List<dynamic> _priceFlaggedOrders = [];
   List<dynamic> _distanceFlaggedOrders = [];
-  List<dynamic> _ledger = [];
+  final _ledgerList = PagedList(ApiConstants.adminLedger);
   // NEW — Feedback tab data
   List<dynamic> _feedback = [];
 
@@ -182,19 +183,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (!mounted) return;
     setState(() => _ordersLoading = true);
     try {
-      final results = await Future.wait([
-        ApiService.instance.get(ApiConstants.adminOrders),
+      final results = await Future.wait<dynamic>([
+        _orderList.refresh(),
         ApiService.instance.get(ApiConstants.adminOrdersDisputed),
         ApiService.instance.get(ApiConstants.adminOrdersPriceFlagged),
         ApiService.instance.get(ApiConstants.adminOrdersDistanceFlagged),
       ]);
       if (!mounted) return;
-      final o = results[0].data;
       final d = results[1].data;
       final pf = results[2].data;
       final df = results[3].data;
       setState(() {
-        _orders = o is List ? o : [];
         _disputedOrders = d is List ? d : [];
         _priceFlaggedOrders = pf is List ? pf : [];
         _distanceFlaggedOrders = df is List ? df : [];
@@ -211,10 +210,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (!mounted) return;
     setState(() => _ledgerLoading = true);
     try {
-      final res = await ApiService.instance.get(ApiConstants.adminLedger);
-      if (!mounted) return;
-      final d = res.data;
-      setState(() => _ledger = d is List ? d : []);
+      await _ledgerList.refresh();
     } catch (e) {
       if (mounted) _showError(ApiService.getErrorMessage(e));
     } finally {
@@ -1631,11 +1627,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             const SizedBox(height: 20),
           ],
 
-          _sectionHeader('All Orders', '${_orders.length}', AppColors.primary),
-          if (_orders.isEmpty)
+          _sectionHeader('All Orders', _orderList.count, AppColors.primary),
+          if (_orderList.items.isEmpty)
             _emptyState('No orders yet')
           else
-            ..._orders.map((o) => _orderCard(o as Map<String, dynamic>)),
+            ..._orderList.items
+                .map((o) => _orderCard(o as Map<String, dynamic>)),
+          if (_orderList.hasMore)
+            ShowOlderButton(list: _orderList, onLoaded: () => setState(() {})),
         ],
       ),
     );
@@ -1777,12 +1776,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
         children: [
           _sectionHeader(
-              'All Transactions', '${_ledger.length}', AppColors.primary),
-          if (_ledger.isEmpty)
+              'All Transactions', _ledgerList.count, AppColors.primary),
+          if (_ledgerList.items.isEmpty)
             _emptyState('No transactions yet')
           else
-            ..._ledger
+            ..._ledgerList.items
                 .map((entry) => _ledgerCard(entry as Map<String, dynamic>)),
+          if (_ledgerList.hasMore)
+            ShowOlderButton(list: _ledgerList, onLoaded: () => setState(() {})),
         ],
       ),
     );

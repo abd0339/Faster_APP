@@ -69,7 +69,7 @@ class AdminServiceDistanceFlagTest {
     @Test
     void getDistanceFlaggedOrders_delegatesToRepository() {
         Order order = new Order();
-        when(orderRepository.findByIsDistanceFlaggedTrueOrderByCreatedAtDesc())
+        when(orderRepository.findByIsDistanceFlaggedTrueOrderByCreatedAtDesc(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(order));
 
         assertEquals(List.of(order), adminService.getDistanceFlaggedOrders());

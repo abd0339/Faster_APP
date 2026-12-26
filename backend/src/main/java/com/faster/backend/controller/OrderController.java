@@ -3,6 +3,7 @@ package com.faster.backend.controller;
 import com.faster.backend.dto.OrderQuoteResponse;
 import com.faster.backend.dto.OrderRequest;
 import com.faster.backend.dto.OrderStatusRequest;
+import com.faster.backend.dto.OrderSummary;
 import com.faster.backend.dto.PublicTracking;
 import com.faster.backend.dto.SharedLocationRequest;
 import com.faster.backend.entity.Order;
@@ -14,6 +15,7 @@ import com.faster.backend.security.AuthenticatedUserResolver;
 import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
 import com.faster.backend.service.TrackingLinks;
+import com.faster.backend.util.Paging;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -373,10 +375,12 @@ public class OrderController {
         // ─────────────────────────────────────────────────
         @GetMapping("/api/orders/merchant")
         public ResponseEntity<List<Order>> getMerchantOrders(
-                        Authentication auth) {
+                        Authentication auth,
+                        @RequestParam(defaultValue = Paging.FROM_THE_NEWEST) long before,
+                        @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit) {
                 User user = authResolver.resolve(auth);
                 return ResponseEntity.ok(
-                                orderService.getMerchantOrders(user.getId()));
+                                orderService.getMerchantOrders(user.getId(), before, limit));
         }
 
         // ─────────────────────────────────────────────────
@@ -384,10 +388,22 @@ public class OrderController {
         // ─────────────────────────────────────────────────
         @GetMapping("/api/orders/driver")
         public ResponseEntity<List<Order>> getDriverOrders(
-                        Authentication auth) {
+                        Authentication auth,
+                        @RequestParam(defaultValue = Paging.FROM_THE_NEWEST) long before,
+                        @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit) {
                 User user = authResolver.resolve(auth);
                 return ResponseEntity.ok(
-                                orderService.getDriverOrders(user.getId()));
+                                orderService.getDriverOrders(user.getId(), before, limit));
+        }
+
+        // ─────────────────────────────────────────────────
+        // GET /api/orders/summary
+        // Totals over all orders of the signed-in driver or store.
+        // ─────────────────────────────────────────────────
+        @GetMapping("/api/orders/summary")
+        public ResponseEntity<OrderSummary> getSummary(Authentication auth) {
+                return ResponseEntity.ok(
+                                orderService.getSummary(authResolver.resolveId(auth)));
         }
 
         // ─────────────────────────────────────────────────
@@ -406,10 +422,12 @@ public class OrderController {
         // ─────────────────────────────────────────────────
         @GetMapping("/api/orders/customer")
         public ResponseEntity<List<Order>> getCustomerOrders(
-                        Authentication auth) {
+                        Authentication auth,
+                        @RequestParam(defaultValue = Paging.FROM_THE_NEWEST) long before,
+                        @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit) {
                 Long customerId = authResolver.resolve(auth).getId();
                 return ResponseEntity.ok(
-                                orderService.getCustomerOrders(customerId));
+                                orderService.getCustomerOrders(customerId, before, limit));
         }
 
         // ─────────────────────────────────────────────────

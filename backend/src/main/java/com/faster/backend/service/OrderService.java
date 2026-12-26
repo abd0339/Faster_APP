@@ -2,6 +2,7 @@ package com.faster.backend.service;
 
 import com.faster.backend.dto.CartPrice;
 import com.faster.backend.dto.OrderItemLineRequest;
+import com.faster.backend.dto.OrderSummary;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.RideVehicle;
 import com.faster.backend.entity.User;
@@ -11,6 +12,7 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.AfterCommit;
+import com.faster.backend.util.Paging;
 import com.faster.backend.util.PhoneNumbers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -825,9 +827,9 @@ public class OrderService {
         // ─────────────────────────────────────────────────
         // GET CUSTOMER ORDERS
         // ─────────────────────────────────────────────────
-        public List<Order> getCustomerOrders(Long customerId) {
+        public List<Order> getCustomerOrders(Long customerId, long before, int limit) {
                 return pricingService.attachItems(orderRepository
-                                .findByCustomerIdOrderByCreatedAtDesc(customerId));
+                                .findOfCustomer(customerId, before, Paging.of(limit)));
         }
 
         // ─────────────────────────────────────────────────
@@ -1612,14 +1614,32 @@ public class OrderService {
                 return pricingService.attachItems(List.of(order)).get(0);
         }
 
-        public List<Order> getMerchantOrders(Long merchantId) {
+        // The newest orders below the id "before". See Paging.
+        public List<Order> getMerchantOrders(Long merchantId, long before, int limit) {
                 return pricingService.attachItems(orderRepository
-                                .findByMerchantIdOrderByCreatedAtDesc(merchantId));
+                                .findOfMerchant(merchantId, before, Paging.of(limit)));
         }
 
-        public List<Order> getDriverOrders(Long driverId) {
+        // Counted here, because the apps hold only the newest orders.
+        public OrderSummary getSummary(Long driverOrMerchantId) {
+                long active = 0;
+                long delivered = 0;
+                BigDecimal fees = BigDecimal.ZERO;
+                for (Object[] row : orderRepository.totalsByStatus(driverOrMerchantId)) {
+                        long orders = ((Number) row[1]).longValue();
+                        if (row[0] == Order.OrderStatus.DELIVERED) {
+                                delivered = orders;
+                                fees = new BigDecimal(row[2].toString());
+                        } else if (row[0] != Order.OrderStatus.CANCELLED) {
+                                active += orders;
+                        }
+                }
+                return new OrderSummary(active, delivered, fees);
+        }
+
+        public List<Order> getDriverOrders(Long driverId, long before, int limit) {
                 List<Order> orders = orderRepository
-                                .findByDriverIdOrderByCreatedAtDesc(driverId);
+                                .findOfDriver(driverId, before, Paging.of(limit));
                 orders.forEach(OrderService::showPhonesWhileCarried);
                 return pricingService.attachItems(orders);
         }

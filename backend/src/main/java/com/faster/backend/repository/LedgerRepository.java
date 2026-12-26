@@ -21,12 +21,12 @@ public interface LedgerRepository
     // LedgerEntry.order is lazy but serialized, so it must be fetched
     // here: the session is closed by the time the response is written.
     @Query("SELECT l FROM LedgerEntry l LEFT JOIN FETCH l.order " +
-           "ORDER BY l.createdAt DESC")
-    List<LedgerEntry> findAllWithOrder();
+           "WHERE l.id < :before ORDER BY l.id DESC")
+    List<LedgerEntry> findAllWithOrder(@Param("before") long before, Pageable page);
 
     // ─── All entries for a user ───────────────────────
     List<LedgerEntry> findByUserIdOrderByCreatedAtDesc(
-            Long userId);
+            Long userId, Pageable page);
 
     // ─── Entries by category ──────────────────────────
     List<LedgerEntry> findByUserIdAndCategoryOrderByCreatedAtDesc(

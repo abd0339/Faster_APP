@@ -91,6 +91,9 @@ class ApiConstants {
   static const String activeOrders = '/api/orders/driver/active';
   static const String customerOrders = '/api/orders/customer';
 
+  // Totals over all orders of a driver or a store.
+  static const String ordersSummary = '/api/orders/summary';
+
   // ─── Ledger ───────────────────────────────────────
   static const String myLedger = '/api/ledger/my';
   static const String myDebt = '/api/ledger/my/debt';

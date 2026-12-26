@@ -1,6 +1,7 @@
 package com.faster.backend.repository;
 
 import com.faster.backend.entity.OrderFeedback;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,8 +18,8 @@ public interface OrderFeedbackRepository
     Optional<OrderFeedback> findByOrderId(Long orderId);
     boolean existsByOrderId(Long orderId);
 
-    // Admin — all feedback, newest first
-    List<OrderFeedback> findAllByOrderByCreatedAtDesc();
+    // Admin — newest first
+    List<OrderFeedback> findAllByOrderByIdDesc(Pageable page);
 
     // Admin — the queue that actually needs attention:
     // negative feedback not yet resolved

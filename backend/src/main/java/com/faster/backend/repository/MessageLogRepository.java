@@ -1,6 +1,7 @@
 package com.faster.backend.repository;
 
 import com.faster.backend.entity.MessageLog;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -13,7 +14,10 @@ public interface MessageLogRepository
     // ─── Find all messages for a phone number ─────────
     // Used by admin to see all messages sent to a person
     List<MessageLog> findByRecipientPhoneOrderByCreatedAtDesc(
-            String phone);
+            String phone, Pageable page);
+
+    // ─── Every message, newest first ─────────────────
+    List<MessageLog> findByIdLessThanOrderByIdDesc(long before, Pageable page);
 
     // ─── Find all messages for an order ──────────────
     List<MessageLog> findByRelatedOrderIdOrderByCreatedAtDesc(
@@ -26,7 +30,7 @@ public interface MessageLogRepository
     // ─── Find failed messages ─────────────────────────
     // Used for retry logic or admin alerts
     List<MessageLog> findByStatusOrderByCreatedAtDesc(
-            MessageLog.DeliveryStatus status);
+            MessageLog.DeliveryStatus status, Pageable page);
 
     // ─── NEW — used by VonageWebhookController ────────
     // Looks up the log entry(ies) for a given provider

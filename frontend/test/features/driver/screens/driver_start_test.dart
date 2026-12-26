@@ -153,6 +153,29 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  // The app holds the newest 50 orders, not all of them.
+  testWidgets('earnings come from the server, not from the loaded orders',
+      (tester) async {
+    api.on('GET /api/driver/status',
+        {'isOnline': false, 'verificationStatus': 'APPROVED'});
+    api.on('GET /api/orders/driver', [
+      {
+        'id': 900,
+        'trackingCode': 'FST-NEW',
+        'status': 'DELIVERED',
+        'deliveryFee': 3.0,
+      }
+    ]);
+    api.on('GET /api/orders/summary',
+        {'active': 0, 'delivered': 812, 'deliveryFees': 2150.5});
+    await open(tester);
+    await tester.tap(find.text('Earnings').last);
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    expect(find.text('812'), findsOneWidget);
+    expect(find.text(r'$2150.50'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('but not once it has been collected', (tester) async {
     withOrder('PICKED_UP');
     await open(tester);

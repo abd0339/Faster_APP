@@ -1,5 +1,6 @@
 package com.faster.backend.database;
 
+import com.faster.backend.dto.OrderSummary;
 import com.faster.backend.entity.Category;
 import com.faster.backend.entity.Item;
 import com.faster.backend.entity.Offer;
@@ -42,6 +43,7 @@ import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Starts the whole backend on a real PostgreSQL and Redis, with nothing that
@@ -241,6 +243,33 @@ class RealDatabaseTest {
                 "SELECT name || ' ' || stock_quantity FROM items WHERE id = ?", String.class, item));
         assertEquals("Big deal 1", jdbc.queryForObject(
                 "SELECT title || ' ' || usage_count FROM offers WHERE id = ?", String.class, offer));
+    }
+
+    // A store that has been open for a year.
+    @Test
+    void aLongHistoryIsReadInParts() {
+        User store = users.save(person(User.Role.MERCHANT).build());
+        jdbc.update("INSERT INTO orders (tracking_code, merchant_id, status, order_type, delivery_fee,"
+                + " total_price, created_at, updated_at, hidden_by_customer, hidden_by_merchant)"
+                + " SELECT 'LONG-' || ? || '-' || n, ?, CASE WHEN n % 10 = 0 THEN 'CANCELLED'"
+                + " WHEN n > 9995 THEN 'PENDING' ELSE 'DELIVERED' END, 'LOGISTICS', 1.50, 10, now(), now(), false, false"
+                + " FROM generate_series(1, 10000) n", store.getId(), store.getId());
+
+        long start = System.nanoTime();
+        List<Order> first = orderService.getMerchantOrders(store.getId(), Long.MAX_VALUE, 50);
+        OrderSummary totals = orderService.getSummary(store.getId());
+        long millis = (System.nanoTime() - start) / 1_000_000;
+        System.out.println("First 50 of 10000 orders and the totals: " + millis + " ms");
+        assertTrue(millis < 3000, millis + " ms");
+
+        List<Order> second = orderService.getMerchantOrders(store.getId(), first.get(49).getId(), 50);
+        assertEquals(50, first.size());
+        assertEquals(50, second.size());
+        assertEquals(first.get(49).getId() - 1, second.get(0).getId());
+        assertEquals(500, orderService.getMerchantOrders(store.getId(), Long.MAX_VALUE, 100_000).size());
+        assertEquals(4, totals.active());
+        assertEquals(8996, totals.delivered());
+        assertEquals(0, new BigDecimal("13494").compareTo(totals.deliveryFees()));
     }
 
     // The app sends an order again because the answer was lost.

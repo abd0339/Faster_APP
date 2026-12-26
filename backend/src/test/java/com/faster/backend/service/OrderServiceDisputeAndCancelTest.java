@@ -242,17 +242,17 @@ class OrderServiceDisputeAndCancelTest {
         order.setCustomer(User.builder().id(CUSTOMER_ID).fullName("Rana Khalil")
                 .phone("+96170000001").build());
         order.setOfflineCustomerPhone("+96170000002");
-        when(orderRepository.findByDriverIdOrderByCreatedAtDesc(DRIVER_ID))
+        when(orderRepository.findOfDriver(eq(DRIVER_ID), eq(Long.MAX_VALUE), any()))
                 .thenReturn(List.of(order));
         when(pricingService.attachItems(any())).thenAnswer(call -> call.getArgument(0));
 
-        JsonNode now = JSON.valueToTree(orderService.getDriverOrders(DRIVER_ID).get(0));
+        JsonNode now = JSON.valueToTree(orderService.getDriverOrders(DRIVER_ID, Long.MAX_VALUE, 50).get(0));
         assertEquals("Rana", now.get("customerName").asText());
         assertEquals("+96170000001", now.get("customerPhone").asText());
         assertEquals("+96170000002", now.get("offlineCustomerPhone").asText());
 
         order.setStatus(Order.OrderStatus.DELIVERED);
-        String later = JSON.writeValueAsString(orderService.getDriverOrders(DRIVER_ID).get(0));
+        String later = JSON.writeValueAsString(orderService.getDriverOrders(DRIVER_ID, Long.MAX_VALUE, 50).get(0));
         assertFalse(later.contains("+9617000000"), later);
         assertFalse(later.contains("Rana"), later);
         // Only hidden, not removed from the order.

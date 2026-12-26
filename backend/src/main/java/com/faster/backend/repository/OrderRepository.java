@@ -2,6 +2,7 @@ package com.faster.backend.repository;
 
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.RideVehicle;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -35,8 +36,8 @@ public interface OrderRepository
 
     // ─── Every order, newest first (admin) ────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
-           "ORDER BY o.createdAt DESC")
-    List<Order> findAllWithDriver();
+           "WHERE o.id < :before ORDER BY o.id DESC")
+    List<Order> findAllWithDriver(@Param("before") long before, Pageable page);
 
     // ─── Does this user appear on any order? ──────────
     @Query("SELECT COUNT(o) > 0 FROM Order o " +
@@ -80,9 +81,9 @@ public interface OrderRepository
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.merchant.id = :merchantId " +
            "AND o.hiddenByMerchant = false " +
-           "ORDER BY o.createdAt DESC")
-    List<Order> findByMerchantIdOrderByCreatedAtDesc(
-            @Param("merchantId") Long merchantId);
+           "AND o.id < :before ORDER BY o.id DESC")
+    List<Order> findOfMerchant(@Param("merchantId") Long merchantId,
+            @Param("before") long before, Pageable page);
 
     // ─── Active orders for a merchant ─────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
@@ -98,9 +99,16 @@ public interface OrderRepository
            "LEFT JOIN FETCH o.merchant " +
            "LEFT JOIN FETCH o.customer " +
            "WHERE o.driver.id = :driverId " +
-           "ORDER BY o.createdAt DESC")
-    List<Order> findByDriverIdOrderByCreatedAtDesc(
-            @Param("driverId") Long driverId);
+           "AND o.id < :before ORDER BY o.id DESC")
+    List<Order> findOfDriver(@Param("driverId") Long driverId,
+            @Param("before") long before, Pageable page);
+
+    // ─── Totals of a driver or a store ────────────────
+    // One row per status: status, number of orders, delivery fees.
+    @Query("SELECT o.status, COUNT(o), COALESCE(SUM(o.deliveryFee), 0) FROM Order o " +
+           "WHERE o.driver.id = :userId OR o.merchant.id = :userId " +
+           "GROUP BY o.status")
+    List<Object[]> totalsByStatus(@Param("userId") Long userId);
 
     // ─── Active orders for a driver ───────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
@@ -114,9 +122,9 @@ public interface OrderRepository
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.customer.id = :customerId " +
            "AND o.hiddenByCustomer = false " +
-           "ORDER BY o.createdAt DESC")
-    List<Order> findByCustomerIdOrderByCreatedAtDesc(
-            @Param("customerId") Long customerId);
+           "AND o.id < :before ORDER BY o.id DESC")
+    List<Order> findOfCustomer(@Param("customerId") Long customerId,
+            @Param("before") long before, Pageable page);
 
     // ─── Find by single status ordered ────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
@@ -141,7 +149,7 @@ public interface OrderRepository
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.isPriceFlagged = true " +
            "ORDER BY o.createdAt DESC")
-    List<Order> findByIsPriceFlaggedTrueOrderByCreatedAtDesc();
+    List<Order> findByIsPriceFlaggedTrueOrderByCreatedAtDesc(Pageable page);
 
     // ─── Orders with a flagged delivery distance ─────────
     // (input-hardening) — review queue, not a block. See
@@ -149,7 +157,7 @@ public interface OrderRepository
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.isDistanceFlagged = true " +
            "ORDER BY o.createdAt DESC")
-    List<Order> findByIsDistanceFlaggedTrueOrderByCreatedAtDesc();
+    List<Order> findByIsDistanceFlaggedTrueOrderByCreatedAtDesc(Pageable page);
 
     // ─── Find pending orders for a merchant ───────────
     @Query("SELECT o FROM Order o " +

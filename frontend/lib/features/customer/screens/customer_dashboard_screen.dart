@@ -25,6 +25,7 @@ import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
+import '../../../shared/widgets/paged_list.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
@@ -48,7 +49,8 @@ class CustomerDashboardScreen extends StatefulWidget {
 class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
     with LazyTabMixin {
   int _currentIndex = 0;
-  List<dynamic> _myOrders = [];
+  final _orderList = PagedList(ApiConstants.customerOrders);
+  List<dynamic> get _myOrders => _orderList.items;
   bool _ordersLoading = false;
   bool _ordersLoadFailed = false;
 
@@ -1109,16 +1111,25 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                           onRefresh: _loadOrders,
                           color: AppColors.primary,
                           child: Builder(builder: (context) {
-                            final entries = orderSections(_myOrders);
+                            final entries = [
+                              ...orderSections(_myOrders),
+                              if (_orderList.hasMore)
+                                ShowOlderButton(
+                                    list: _orderList,
+                                    onLoaded: () => setState(() {})),
+                            ];
                             return ListView.separated(
                               padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
                               itemCount: entries.length,
                               separatorBuilder: (_, __) =>
                                   const SizedBox(height: 12),
-                              itemBuilder: (context, i) => entries[i] is String
-                                  ? OrderSectionHeading(entries[i] as String)
-                                  : _buildOrderListItem(context, i,
-                                      entries[i] as Map<String, dynamic>),
+                              itemBuilder: (context, i) => switch (entries[i]) {
+                                final Widget button => button,
+                                final String title =>
+                                  OrderSectionHeading(title),
+                                final order => _buildOrderListItem(
+                                    context, i, order as Map<String, dynamic>),
+                              },
                             );
                           }),
                         ),
@@ -1134,11 +1145,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
       _ordersLoadFailed = false;
     });
     try {
-      final res = await ApiService.instance.get('/api/orders/customer');
-      if (!mounted) return;
-      final d = res.data;
-      setState(() =>
-          _myOrders = d is List ? d : (d as Map?)?['content'] as List? ?? []);
+      await _orderList.refresh();
     } catch (_) {
       // Recorded rather than rethrown: an empty list after a failed load
       // shows AppErrorState with a retry instead of "No orders yet".

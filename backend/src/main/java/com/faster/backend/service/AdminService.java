@@ -14,6 +14,7 @@ import com.faster.backend.repository.UserRepository;
 import com.faster.backend.security.LiveSessions;
 import com.faster.backend.util.AfterCommit;
 import com.faster.backend.util.BusinessDay;
+import com.faster.backend.util.Paging;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -321,8 +322,8 @@ public class AdminService {
     // ORDER MANAGEMENT
     // ─────────────────────────────────────────────────
 
-    public List<Order> getAllOrders() {
-        return orderRepository.findAllWithDriver();
+    public List<Order> getAllOrders(long before, int limit) {
+        return orderRepository.findAllWithDriver(before, Paging.of(limit));
     }
 
     // ─── Permanently delete an order ──────────────────
@@ -352,16 +353,19 @@ public class AdminService {
                 Order.OrderStatus.DISPUTED);
     }
 
+    // Flags are never cleared, so only the newest are worth a look.
+    private static final int REVIEW_QUEUE = 100;
+
     // ─── O2O orders with a suspiciously low manual price ─
     // (M3 fix) — review queue, not a block.
     public List<Order> getPriceFlaggedOrders() {
-        return orderRepository.findByIsPriceFlaggedTrueOrderByCreatedAtDesc();
+        return orderRepository.findByIsPriceFlaggedTrueOrderByCreatedAtDesc(Paging.of(REVIEW_QUEUE));
     }
 
     // ─── Orders with a flagged delivery distance ──────────
     // (input-hardening) — review queue, not a block.
     public List<Order> getDistanceFlaggedOrders() {
-        return orderRepository.findByIsDistanceFlaggedTrueOrderByCreatedAtDesc();
+        return orderRepository.findByIsDistanceFlaggedTrueOrderByCreatedAtDesc(Paging.of(REVIEW_QUEUE));
     }
 
     // ─── All in-progress orders ───────────────────────
@@ -425,8 +429,8 @@ public class AdminService {
     }
 
     // ─── Get full platform ledger ─────────────────────
-    public List<LedgerEntry> getFullLedger() {
-        return ledgerRepository.findAllWithOrder();
+    public List<LedgerEntry> getFullLedger(long before, int limit) {
+        return ledgerRepository.findAllWithOrder(before, Paging.of(limit));
     }
 
     // ─── Get all driver commission entries ────────────

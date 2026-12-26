@@ -61,7 +61,7 @@ class OrderFeedbackServiceAdminResponseTest {
                 .resolved(false)
                 .build();
 
-        when(feedbackRepository.findAllByOrderByCreatedAtDesc())
+        when(feedbackRepository.findAllByOrderByIdDesc(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(feedback));
 
         User driver = User.builder().id(DRIVER_ID).fullName("Samir Khoury").build();
@@ -96,7 +96,7 @@ class OrderFeedbackServiceAdminResponseTest {
                 .resolved(false)
                 .build();
 
-        when(feedbackRepository.findAllByOrderByCreatedAtDesc())
+        when(feedbackRepository.findAllByOrderByIdDesc(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of(feedback));
         when(userRepository.findAllById(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(List.of());
@@ -106,5 +106,19 @@ class OrderFeedbackServiceAdminResponseTest {
         assertEquals(1, result.size());
         assertNull(result.get(0).getDriverName());
         assertNull(result.get(0).getMerchantName());
+    }
+
+    // An old complaint must not fall off the end of the list.
+    @Test
+    void openComplaintsComeEvenWhenTheyAreOld() {
+        OrderFeedback old = OrderFeedback.builder().id(3L).driverThumbsUp(false).resolved(false).build();
+        OrderFeedback recent = OrderFeedback.builder().id(900L).driverThumbsUp(true).build();
+        when(feedbackRepository.findByDriverThumbsUpFalseAndResolvedFalseOrderByCreatedAtAsc())
+                .thenReturn(List.of(old));
+        when(feedbackRepository.findAllByOrderByIdDesc(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(List.of(recent, old));
+
+        assertEquals(List.of(3L, 900L), feedbackService.getAllFeedbackForAdmin().stream()
+                .map(AdminFeedbackResponse::getId).toList());
     }
 }

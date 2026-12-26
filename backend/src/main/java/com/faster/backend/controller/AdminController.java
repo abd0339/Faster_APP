@@ -15,6 +15,7 @@ import com.faster.backend.service.FileStorageService;
 import com.faster.backend.service.LedgerService;
 import com.faster.backend.service.NameService;
 import com.faster.backend.service.ProfilePhotoService;
+import com.faster.backend.util.Paging;
 import com.faster.backend.controller.CurrentUserController.NameRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -172,9 +173,11 @@ public class AdminController {
 
         // GET /api/admin/orders
         @GetMapping("/orders")
-        public ResponseEntity<List<Order>> getAllOrders() {
+        public ResponseEntity<List<Order>> getAllOrders(
+                        @RequestParam(defaultValue = Paging.FROM_THE_NEWEST) long before,
+                        @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit) {
                 return ResponseEntity.ok(
-                                adminService.getAllOrders());
+                                adminService.getAllOrders(before, limit));
         }
 
         // DELETE /api/admin/orders/{id}
@@ -238,9 +241,11 @@ public class AdminController {
 
         // GET /api/admin/ledger
         @GetMapping("/ledger")
-        public ResponseEntity<List<LedgerEntry>> getFullLedger() {
+        public ResponseEntity<List<LedgerEntry>> getFullLedger(
+                        @RequestParam(defaultValue = Paging.FROM_THE_NEWEST) long before,
+                        @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit) {
                 return ResponseEntity.ok(
-                                adminService.getFullLedger());
+                                adminService.getFullLedger(before, limit));
         }
 
         // GET /api/admin/ledger/driver/{id}

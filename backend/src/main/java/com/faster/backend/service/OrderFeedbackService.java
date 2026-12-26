@@ -10,12 +10,14 @@ import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderFeedbackRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.util.Paging;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -95,11 +97,17 @@ public class OrderFeedbackService {
     }
 
     // ─────────────────────────────────────────────────
-    // ADMIN — list everything, newest first
+    // ADMIN — everything still open, then the newest
     // ─────────────────────────────────────────────────
-    public List<OrderFeedback> getAllFeedback() {
-        return feedbackRepository.findAllByOrderByCreatedAtDesc();
+    private List<OrderFeedback> getFeedbackToRead() {
+        Map<Long, OrderFeedback> feedback = new LinkedHashMap<>();
+        getUnresolvedNegativeFeedback().forEach(f -> feedback.put(f.getId(), f));
+        feedbackRepository.findAllByOrderByIdDesc(Paging.of(NEWEST))
+                .forEach(f -> feedback.putIfAbsent(f.getId(), f));
+        return List.copyOf(feedback.values());
     }
+
+    private static final int NEWEST = 200;
 
     // ─────────────────────────────────────────────────
     // ADMIN — same list, with driver/merchant names resolved
@@ -109,7 +117,7 @@ public class OrderFeedbackService {
     // list (not one lookup per row) avoids trading that gap for an N+1.
     // ─────────────────────────────────────────────────
     public List<AdminFeedbackResponse> getAllFeedbackForAdmin() {
-        List<OrderFeedback> feedback = getAllFeedback();
+        List<OrderFeedback> feedback = getFeedbackToRead();
 
         Set<Long> userIds = new HashSet<>();
         for (OrderFeedback f : feedback) {

@@ -26,6 +26,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/call_button.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/order_contents.dart';
+import '../../../shared/widgets/paged_list.dart';
 import '../../../shared/widgets/report_problem_button.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
@@ -90,7 +91,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
   int _currentIndex = 0;
   bool _isOnline = false;
   String _currentMode = 'PACKAGE';
-  List<dynamic> _orders = [];
+  final _orderList = PagedList(ApiConstants.driverOrders);
+  List<dynamic> get _orders => _orderList.items;
+  Map? _summary;
   Map<String, dynamic>? _debtInfo;
   Map<String, dynamic>? _activeOrder;
   bool _isLoading = false;
@@ -222,19 +225,17 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
       _loadFailed = false;
     });
     try {
-      final results = await Future.wait([
-        ApiService.instance.get(ApiConstants.driverOrders),
+      final (_, debt, summary) = await (
+        _orderList.refresh(),
         ApiService.instance.get(ApiConstants.myDebt),
-      ]);
+        loadOrderSummary(),
+      ).wait;
       if (_disposed || !mounted || load < _shownLoad) return;
       _shownLoad = load;
 
-      final ordersData = results[0].data;
       setState(() {
-        _orders = ordersData is List
-            ? ordersData
-            : (ordersData as Map?)?['content'] as List? ?? [];
-        _debtInfo = results[1].data as Map<String, dynamic>?;
+        _debtInfo = debt.data as Map<String, dynamic>?;
+        _summary = summary;
         _activeOrder = _orders.cast<Map<String, dynamic>?>().firstWhere(
               (o) =>
                   o?['status'] == 'ACCEPTED' ||
@@ -1437,9 +1438,14 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                     onRefresh: _loadData,
                     color: AppColors.primary,
                     child: ListView.separated(
-                      itemCount: _orders.length,
+                      itemCount: _orders.length + (_orderList.hasMore ? 1 : 0),
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (_, i) {
+                        if (i == _orders.length) {
+                          return ShowOlderButton(
+                              list: _orderList,
+                              onLoaded: () => setState(() {}));
+                        }
                         final order = _orders[i] as Map<String, dynamic>;
                         return GlassCard(
                           padding: const EdgeInsets.all(16),
@@ -1492,11 +1498,11 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
   // ═══════════════════════════════════════════════════
   Widget _buildEarningsTab() {
     final debt = (_debtInfo?['currentDebt'] as num?)?.toDouble() ?? 0.0;
-    final totalDeliveries =
-        _orders.where((o) => o['status'] == 'DELIVERED').length;
-    final totalEarned = _orders
-        .where((o) => o['status'] == 'DELIVERED')
-        .fold<double>(
+    // Added up by the server: only the newest orders are here.
+    final delivered = _orders.where((o) => o['status'] == 'DELIVERED');
+    final totalDeliveries = _summary?['delivered'] as int? ?? delivered.length;
+    final totalEarned = _summary?['deliveryFees'] as num? ??
+        delivered.fold<double>(
             0, (s, o) => s + ((o['deliveryFee'] as num?)?.toDouble() ?? 0.0));
 
     return SafeArea(
