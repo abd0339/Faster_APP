@@ -139,9 +139,22 @@ class LoginThrottleTest {
         when(passwordEncoder.matches("wrong", "hash")).thenReturn(false);
         BusinessException e = assertThrows(BusinessException.class,
                 () -> service.login(request("wrong")));
-        assertEquals("Incorrect password. Please try again", e.getMessage());
+        assertEquals("The email or the password is not right. Please try again.", e.getMessage());
         verify(mockThrottle).recordFailure(7L);
         verify(mockThrottle, never()).clear(7L);
+    }
+
+    // Otherwise anybody could ask which numbers have an account.
+    @Test
+    void login_anUnknownAccountSoundsLikeAWrongPassword() {
+        AuthService service = auth();
+        when(passwordEncoder.matches("wrong", "hash")).thenReturn(false);
+        LoginRequest unknown = request("wrong");
+        unknown.setEmail("nobody@example.test");
+        Exception wrong = assertThrows(BusinessException.class, () -> service.login(request("wrong")));
+        Exception none = assertThrows(BusinessException.class, () -> service.login(unknown));
+        assertEquals(wrong.getMessage(), none.getMessage());
+        verify(passwordEncoder).encode("wrong");
     }
 
     @Test

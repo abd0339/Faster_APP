@@ -127,6 +127,7 @@ services:
       ROUTING_TIME_FACTOR: ${ROUTING_TIME_FACTOR:-1.3}
       # Map pictures; empty = OpenStreetMap (see application.properties)
       # A key in it is public: restrict it at the map provider.
+      # Add its address to Content-Security-Policy in nginx.conf too.
       MAP_TILES_URL: ${MAP_TILES_URL:-}
       MAP_ATTRIBUTION: ${MAP_ATTRIBUTION:-}
     volumes:

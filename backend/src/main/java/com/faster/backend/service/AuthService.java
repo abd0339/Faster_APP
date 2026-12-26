@@ -366,15 +366,17 @@ public class AuthService {
             throw new BusinessException("Please provide your email or phone number");
         }
 
-        User user;
-        if (request.getEmail() != null && !request.getEmail().isBlank()) {
-            user = userRepository.findByEmail(request.getEmail().toLowerCase())
-                    .orElseThrow(() -> new NotFoundException(
-                            "No account found with this email address"));
-        } else {
-            user = findByPhone(request.getPhone())
-                    .orElseThrow(() -> new NotFoundException(
-                            "No account found with this phone number"));
+        boolean byEmail = request.getEmail() != null && !request.getEmail().isBlank();
+        // The same words whether or not the account exists.
+        String wrong = "The " + (byEmail ? "email" : "phone number")
+                + " or the password is not right. Please try again.";
+        User user = (byEmail
+                ? userRepository.findByEmail(request.getEmail().toLowerCase())
+                : findByPhone(request.getPhone())).orElse(null);
+        if (user == null) {
+            // Takes as long as checking a real password.
+            passwordEncoder.encode(String.valueOf(request.getPassword()));
+            throw new BusinessException(wrong);
         }
 
         loginThrottle.checkNotLocked(user.getId());
@@ -382,7 +384,7 @@ public class AuthService {
             if (loginThrottle.recordFailure(user.getId())) {
                 throw new BusinessException(loginThrottle.lockedMessage());
             }
-            throw new BusinessException("Incorrect password. Please try again");
+            throw new BusinessException(wrong);
         }
         loginThrottle.clear(user.getId());
 

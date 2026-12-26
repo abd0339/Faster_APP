@@ -31,7 +31,6 @@ import com.faster.backend.dto.RegisterRequest;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
-import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.OtpVerificationRepository;
 import com.faster.backend.repository.UserRepository;
@@ -158,7 +157,7 @@ class PhoneSpellingTest {
     void anOldAccountIsFoundByItsOldSpelling() {
         lenient().when(userRepository.findByPhone("71234567")).thenReturn(Optional.of(user));
         assertThat(auth.login(login("71234567")).getFullName()).isEqualTo("Sami");
-        assertThatThrownBy(() -> auth.login(login("70000000"))).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> auth.login(login("70000000"))).isInstanceOf(BusinessException.class);
         verify(userRepository, never()).findByEmail(anyString());
     }
 }
