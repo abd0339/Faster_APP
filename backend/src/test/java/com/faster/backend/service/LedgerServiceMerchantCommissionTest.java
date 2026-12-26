@@ -3,12 +3,16 @@ package com.faster.backend.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -30,6 +34,7 @@ import com.faster.backend.entity.LedgerEntry.EntryCategory;
 import com.faster.backend.entity.LedgerEntry.EntryType;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
+import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
@@ -141,5 +146,35 @@ class LedgerServiceMerchantCommissionTest {
         ArgumentCaptor<LedgerEntry> refund = ArgumentCaptor.forClass(LedgerEntry.class);
         verify(ledgerRepository, times(2)).save(refund.capture());
         assertEquals(new BigDecimal("0.34"), refund.getValue().getAmount());
+    }
+
+    @Test
+    void aStorePaysAtMostWhatItOwes() {
+        when(ledgerRepository.getLatestBalance(7L)).thenReturn(new BigDecimal("12.00"));
+
+        assertThrows(BusinessException.class, () -> ledgerService.settleMerchantCommission(
+                7L, new BigDecimal("12.01"), "ref", 1L));
+        assertEquals(new BigDecimal("0.00"), ledgerService.settleMerchantCommission(
+                7L, new BigDecimal("12.00"), "ref", 1L).getBalanceAfter());
+    }
+
+    // Anyone's number was accepted as a store.
+    @Test
+    void onlyAStorePaysStoreCommission() {
+        assertThrows(BusinessException.class, () -> ledgerService.settleMerchantCommission(
+                5L, BigDecimal.ONE, "ref", 1L));
+        verifyNoInteractions(ledgerRepository);
+    }
+
+    @Test
+    void aDeactivatedStoreIsStillBilled() {
+        User closed = User.builder().id(7L).role(User.Role.MERCHANT).isActive(false).build();
+        when(userRepository.findByRole(User.Role.MERCHANT)).thenReturn(List.of(closed));
+        LedgerService billing = mock(LedgerService.class);
+        ReflectionTestUtils.setField(ledgerService, "self", billing);
+
+        ledgerService.recordDailyMerchantCommissions();
+
+        verify(billing).recordMerchantDailyCommission(eq(closed), any());
     }
 }

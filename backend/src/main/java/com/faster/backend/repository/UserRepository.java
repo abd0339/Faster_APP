@@ -39,7 +39,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailVerifyTokenHash(String emailVerifyTokenHash);
 
     // ─── Find all active users by role ───────────────
-    // Used by LedgerService daily merchant commission job
+    // Used by LedgerService's daily summary of driver debts
     List<User> findByRoleAndIsActiveTrue(User.Role role);
 
     // ─── Find users by role ───────────────────────────

@@ -218,7 +218,7 @@ public class LedgerService {
         pricingService.rejectIfScaleIsDangerous(amountPaid);
 
         // New balance after payment
-        BigDecimal newBalance = applyPaymentFlooredAtZero(
+        BigDecimal newBalance = balanceAfterPayment(
                 driver.getDebtAmount(), amountPaid);
 
         // ─── Create credit ledger entry ───────────────
@@ -341,9 +341,8 @@ public class LedgerService {
 
         LocalDate yesterday = BusinessDay.today().minusDays(1);
 
-        // Get all active merchants
-        List<User> merchants = userRepository
-                .findByRoleAndIsActiveTrue(User.Role.MERCHANT);
+        // Also the deactivated ones: their last sales still have to be billed.
+        List<User> merchants = userRepository.findByRole(User.Role.MERCHANT);
 
         for (User merchant : merchants) {
             try {
@@ -524,6 +523,10 @@ public class LedgerService {
                 .orElseThrow(() -> new NotFoundException(
                         "Merchant not found"));
 
+        if (merchant.getRole() != User.Role.MERCHANT) {
+            throw new BusinessException("User is not a store");
+        }
+
         if (amountPaid == null ||
                 amountPaid.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException(
@@ -534,7 +537,7 @@ public class LedgerService {
         // forces scale realignment regardless of magnitude.
         pricingService.rejectIfScaleIsDangerous(amountPaid);
 
-        BigDecimal newBalance = applyPaymentFlooredAtZero(
+        BigDecimal newBalance = balanceAfterPayment(
                 ledgerRepository.getLatestBalance(merchantId), amountPaid);
 
         LedgerEntry entry = LedgerEntry.builder()
@@ -624,22 +627,19 @@ public class LedgerService {
                 "to", to != null ? to.toString() : "now");
     }
 
-    // FIX: "default null balance to ZERO -> subtract the payment ->
-    // round -> never let it go negative" was copy-pasted identically in
-    // both settleDriverDebt and settleMerchantCommission — the same
-    // pattern PricingService.calculateDistanceFee was already unified
-    // for ("a bug fix to the clamping/rounding logic had to land in
-    // both"). A future settlement type (e.g. a refund entry) now has
-    // one implementation to reuse instead of a third copy to write.
-    private BigDecimal applyPaymentFlooredAtZero(
-            BigDecimal currentBalance, BigDecimal amountPaid) {
-        BigDecimal current = currentBalance != null ? currentBalance : BigDecimal.ZERO;
-        BigDecimal newBalance = current
-                .subtract(amountPaid)
+    // What is left after a payment. More than the debt is refused: there is no
+    // credit, so the rest would be lost from the books.
+    private static BigDecimal balanceAfterPayment(BigDecimal currentBalance, BigDecimal amountPaid) {
+        BigDecimal owed = (currentBalance != null ? currentBalance : BigDecimal.ZERO)
                 .setScale(2, RoundingMode.HALF_UP);
-        // An overpayment is not credited, but a refund credit that already
-        // took the balance below zero is kept.
-        return newBalance.max(current.min(BigDecimal.ZERO));
+        if (owed.signum() <= 0) {
+            throw new BusinessException("Nothing is owed right now.");
+        }
+        if (amountPaid.compareTo(owed) > 0) {
+            throw new BusinessException(
+                    "Only $" + owed + " is owed. Enter this amount or less.");
+        }
+        return owed.subtract(amountPaid).setScale(2, RoundingMode.HALF_UP);
     }
 
     // FIX: the ledger description/notification text for both commission

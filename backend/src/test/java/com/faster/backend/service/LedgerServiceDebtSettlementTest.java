@@ -2,9 +2,11 @@ package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -20,6 +22,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import com.faster.backend.entity.LedgerEntry;
 import com.faster.backend.entity.User;
+import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
@@ -108,18 +111,31 @@ class LedgerServiceDebtSettlementTest {
         assertEquals(BigDecimal.ZERO.setScale(2), driver.getDebtAmount());
     }
 
+    // The rest used to disappear: $100 on a debt of $0.32 left no trace of
+    // the other $99.68.
     @Test
-    void overpayment_clampsToZeroAndUnblocks() {
-        User driver = blockedDriverWithDebt(new BigDecimal("100.00"));
+    void moreThanTheDebtIsRefusedAndNothingChanges() {
+        User driver = blockedDriverWithDebt(new BigDecimal("0.32"));
         when(userRepository.findByIdForUpdate(DRIVER_ID))
                 .thenReturn(Optional.of(driver));
-        when(ledgerRepository.save(any(LedgerEntry.class)))
-                .thenAnswer(inv -> inv.getArgument(0));
 
-        ledgerService.settleDriverDebt(
-                DRIVER_ID, new BigDecimal("150.00"), "ref-3", 1L);
+        BusinessException refused = assertThrows(BusinessException.class,
+                () -> ledgerService.settleDriverDebt(
+                        DRIVER_ID, new BigDecimal("100.00"), "ref-3", 1L));
 
-        assertFalse(driver.getIsBlocked());
-        assertEquals(0, BigDecimal.ZERO.compareTo(driver.getDebtAmount()));
+        assertEquals("Only $0.32 is owed. Enter this amount or less.", refused.getMessage());
+        assertTrue(driver.getIsBlocked());
+        assertEquals(new BigDecimal("0.32"), driver.getDebtAmount());
+        verifyNoInteractions(ledgerRepository, messagingTemplate);
+    }
+
+    @Test
+    void nothingCanBePaidWithoutADebt() {
+        when(userRepository.findByIdForUpdate(DRIVER_ID))
+                .thenReturn(Optional.of(blockedDriverWithDebt(new BigDecimal("-2.00"))));
+
+        assertThrows(BusinessException.class, () -> ledgerService.settleDriverDebt(
+                DRIVER_ID, new BigDecimal("1.00"), "ref-4", 1L));
+        verifyNoInteractions(ledgerRepository);
     }
 }
