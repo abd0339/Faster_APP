@@ -1,6 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,12 +14,13 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   Object answer = {};
 
-  setUpAll(() => HttpOverrides.global =
-      TestHttpOverrides(RoutingHttpClient((url) async {
+  setUpAll(() =>
+      HttpOverrides.global = TestHttpOverrides(RoutingHttpClient((url) async {
         if (url.path != ApiConstants.mapSource) {
           throw const SocketException('Connection refused');
         }
-        return FakeHttpClientRequest(FakeHttpClientResponse(jsonEncode(answer)));
+        return FakeHttpClientRequest(
+            FakeHttpClientResponse(jsonEncode(answer)));
       })));
 
   setUp(() {
@@ -28,6 +29,7 @@ void main() {
             const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
             (_) async => null);
     MapSource.current.value = MapSource.openStreetMap;
+    MapSource.debugForget();
   });
 
   test('the server can name another map source', () async {
@@ -41,7 +43,13 @@ void main() {
   });
 
   test('OpenStreetMap stays without a usable one', () async {
-    for (final url in ['', 'http://a.example/{z}/{x}/{y}.png', 'https://a.b/']) {
+    for (final url in [
+      '',
+      'http://a.example/{z}/{x}/{y}.png',
+      'https://a.b/',
+      // The map cannot fill in {apikey}: every picture would fail.
+      'https://a.b/{z}/{x}/{y}.png?key={apikey}',
+    ]) {
       answer = {'tilesUrl': url, 'attribution': 'x'};
       await MapSource.load();
       expect(MapSource.current.value, MapSource.openStreetMap, reason: url);
@@ -51,22 +59,34 @@ void main() {
     expect(MapSource.current.value, MapSource.openStreetMap);
   });
 
-  test('a map picture is kept on the phone and asked for by name', () async {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-            const MethodChannel('plugins.flutter.io/path_provider'),
-            (_) async => Directory.systemTemp.createTempSync('map').path);
+  test('the server is asked again when it could not be reached', () async {
+    answer = 'not what we expect';
+    await MapSource.refresh();
+    answer = {
+      'tilesUrl': 'https://tiles.example.com/{z}/{x}/{y}.png',
+      'attribution': 'x',
+    };
+    await MapSource.refresh();
+    expect(MapSource.current.value.tilesUrl, startsWith('https://tiles.exa'));
+
+    // The answer is still fresh: no second question.
+    answer = {'tilesUrl': 'https://b.example/{z}/{x}/{y}.png'};
+    await MapSource.refresh();
+    expect(MapSource.current.value.tilesUrl, startsWith('https://tiles.exa'));
+  });
+
+  test('a map picture is asked for with the name of the app', () {
     final tiles = StoredTiles();
     final layer = TileLayer(
       urlTemplate: MapSource.openStreetMap.tilesUrl,
       userAgentPackageName: 'com.faster.app',
       tileProvider: tiles,
     );
-    final picture = tiles.getImage(const TileCoordinates(19617, 13103, 15), layer)
-        as CachedNetworkImageProvider;
+    final picture = tiles.getImageWithCancelLoadingSupport(
+        const TileCoordinates(19617, 13103, 15),
+        layer,
+        Completer<void>().future) as StoredTile;
     expect(picture.url, 'https://tile.openstreetmap.org/15/19617/13103.png');
-    expect(picture.headers!['User-Agent'], contains('com.faster.app'));
-    expect(picture.cacheManager, isNotNull);
-    await pumpEventQueue();
+    expect(picture.headers['User-Agent'], contains('com.faster.app'));
   });
 }

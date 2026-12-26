@@ -20,16 +20,33 @@ class MapSource {
 
   static final current = ValueNotifier<MapSource>(openStreetMap);
 
-  /// Asks the server once, when the app starts. OpenStreetMap stays when it
-  /// names nothing usable.
+  static DateTime? _askedAt;
+
+  @visibleForTesting
+  static void debugForget() => _askedAt = null;
+
+  /// Asks the server again when a map opens and the last answer is old, or
+  /// there was none.
+  static Future<void> refresh() async {
+    final asked = _askedAt;
+    if (asked == null ||
+        DateTime.now().difference(asked) > const Duration(hours: 6)) {
+      await load();
+    }
+  }
+
+  /// Asks the server. OpenStreetMap stays when it names nothing usable.
   static Future<void> load() async {
     try {
       final res = await ApiService.instance.get(ApiConstants.mapSource);
       final data = res.data as Map;
+      _askedAt = DateTime.now();
       final url = data['tilesUrl'] as String? ?? '';
       final credit = data['attribution'] as String? ?? '';
       if (!url.startsWith('https://') ||
-          !['{z}', '{x}', '{y}'].every(url.contains)) {
+          !['{z}', '{x}', '{y}'].every(url.contains) ||
+          // Any other placeholder would break every map.
+          url.replaceAll(RegExp('{[zxyr]}'), '').contains('{')) {
         return;
       }
       current.value =

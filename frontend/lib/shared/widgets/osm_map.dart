@@ -1,14 +1,26 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:async';
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart' show SynchronousFuture, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/services/map_pictures.dart';
 import '../../core/services/map_source.dart';
 
 /// The map background every map in the app draws on.
-class OsmTiles extends StatelessWidget {
+class OsmTiles extends StatefulWidget {
   const OsmTiles({super.key});
+
+  @override
+  State<OsmTiles> createState() => _OsmTilesState();
+}
+
+class _OsmTilesState extends State<OsmTiles> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(MapSource.refresh());
+  }
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -22,23 +34,57 @@ class OsmTiles extends StatelessWidget {
       );
 }
 
-/// Keeps map pictures on the phone. People look at the same streets every
-/// day: this saves their data, and OpenStreetMap asks apps to do it.
+/// Map pictures from [MapPictures], kept on the phone.
 class StoredTiles extends TileProvider {
-  // About 40 MB. The server says how long each picture is good for.
-  static final _store = CacheManager(Config(
-    'mapTiles',
-    stalePeriod: const Duration(days: 30),
-    maxNrOfCacheObjects: 2000,
-  ));
+  static final _pictures = MapPictures();
 
   @override
-  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
-      CachedNetworkImageProvider(
-        getTileUrl(coordinates, options),
-        headers: headers,
-        cacheManager: _store,
-      );
+  bool get supportsCancelLoading => true;
+
+  @override
+  ImageProvider getImageWithCancelLoadingSupport(TileCoordinates coordinates,
+          TileLayer options, Future<void> cancelLoading) =>
+      StoredTile(getTileUrl(coordinates, options), headers, cancelLoading);
+}
+
+@immutable
+class StoredTile extends ImageProvider<StoredTile> {
+  final String url;
+  final Map<String, String> headers;
+  final Future<void> unwanted;
+
+  const StoredTile(this.url, this.headers, this.unwanted);
+
+  @override
+  Future<StoredTile> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+          StoredTile key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(_load(decode));
+
+  Future<ImageInfo> _load(ImageDecoderCallback decode) async {
+    try {
+      final bytes = await StoredTiles._pictures
+          .get(url, headers: headers, unwanted: unwanted);
+      final codec =
+          await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      return ImageInfo(image: frame.image, debugLabel: url);
+    } catch (_) {
+      // Ask again the next time instead of remembering the failure.
+      scheduleMicrotask(() => imageCache.evict(this));
+      rethrow;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) => other is StoredTile && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
 }
 
 /// The credit the map's licence asks for, in the map's corner.

@@ -10,6 +10,9 @@ import java.util.Map;
  * Where the apps load their map pictures from. OpenStreetMap's own server is
  * free but may refuse an app that has become big; with this the source can be
  * changed on the server, without a new version of the apps.
+ *
+ * Everyone can read a key in this address, like in every map on the web: at
+ * the map provider, allow it only for faster-app.org and the apps.
  */
 @RestController
 public class MapSourceController {
