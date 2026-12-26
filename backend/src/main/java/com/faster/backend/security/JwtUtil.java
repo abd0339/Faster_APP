@@ -94,6 +94,14 @@ public class JwtUtil {
     private Claims parseClaims(String token) {
         return Jwts.parserBuilder()
                 .setSigningKey(signingKey)
+                // Asked before the content is unpacked, which happens before
+                // the signature is checked. Our own tokens are never packed.
+                .setCompressionCodecResolver(header -> {
+                    if (header.getCompressionAlgorithm() != null) {
+                        throw new UnsupportedJwtException("Compressed tokens are not accepted");
+                    }
+                    return null;
+                })
                 .build()
                 .parseClaimsJws(token)   // throws on bad signature / expiry
                 .getBody();
