@@ -404,7 +404,7 @@ public class OrderService {
                 // No-ops when recipientPhone is null/blank (the common
                 // case — most rides are for the customer themselves, not
                 // booked for someone else).
-                communicationService.sendO2OTrackingLink(saved);
+                afterCommit(() -> communicationService.sendO2OTrackingLink(saved));
 
                 notifyNearestDrivers(
                                 saved, pickupLat, pickupLng,
@@ -497,14 +497,14 @@ public class OrderService {
                         broadcast(
                                         "/topic/merchant/" + saved.getMerchant().getId(),
                                         buildStatusUpdate(saved));
-                        pushNotificationService.sendToUser(
+                        afterCommit(() -> pushNotificationService.sendToUser(
                                         saved.getMerchant().getId(),
                                         "Order cancelled",
                                         "Order " + saved.getTrackingCode()
                                                         + " was cancelled by the customer.",
                                         Map.of("type", "order_cancelled",
                                                         "orderId", String.valueOf(saved.getId()),
-                                                        "trackingCode", saved.getTrackingCode()));
+                                                        "trackingCode", saved.getTrackingCode())));
                 }
 
                 log.info("🚫 Order {} cancelled by customer", orderId);
@@ -654,7 +654,7 @@ public class OrderService {
 
                 // Tell the recipient their parcel is coming (push if
                 // they're a user, SMS if not — handled downstream).
-                communicationService.sendO2OTrackingLink(saved);
+                afterCommit(() -> communicationService.sendO2OTrackingLink(saved));
 
                 notifyNearestDrivers(
                                 saved, pickupLat, pickupLng,
@@ -794,7 +794,7 @@ public class OrderService {
                                 saved, effectivePickupLat, effectivePickupLng,
                                 Order.OrderType.LOGISTICS);
 
-                communicationService.sendO2OTrackingLink(saved);
+                afterCommit(() -> communicationService.sendO2OTrackingLink(saved));
 
                 return saved;
         }
@@ -911,7 +911,7 @@ public class OrderService {
                         // order flow if it fails — see PushNotificationService.
                         // Only a ride comes to the customer first.
                         boolean ride = saved.getOrderType() == Order.OrderType.MOBILITY;
-                        pushNotificationService.sendToUser(
+                        afterCommit(() -> pushNotificationService.sendToUser(
                                         saved.getCustomer().getId(),
                                         ride ? "Driver on the way! 🚗" : "Driver found",
                                         driver.getFullName() + (ride
@@ -919,11 +919,11 @@ public class OrderService {
                                                         : " is going to collect your order."),
                                         Map.of("type", "order_status",
                                                         "orderId", String.valueOf(orderId),
-                                                        "trackingCode", saved.getTrackingCode()));
+                                                        "trackingCode", saved.getTrackingCode())));
                 }
 
                 if (saved.getOfflineCustomerPhone() != null) {
-                        communicationService.sendDriverAssignedNotification(saved);
+                        afterCommit(() -> communicationService.sendDriverAssignedNotification(saved));
                 }
 
                 return saved;
@@ -1045,7 +1045,7 @@ public class OrderService {
                                 default -> null;
                         };
                         if (pushTitle != null) {
-                                pushNotificationService.sendToUser(
+                                afterCommit(() -> pushNotificationService.sendToUser(
                                                 saved.getCustomer().getId(),
                                                 pushTitle,
                                                 "Order " + saved.getTrackingCode()
@@ -1054,7 +1054,7 @@ public class OrderService {
                                                                                 : " — tap to view details."),
                                                 Map.of("type", "order_status",
                                                                 "orderId", String.valueOf(orderId),
-                                                                "trackingCode", saved.getTrackingCode()));
+                                                                "trackingCode", saved.getTrackingCode())));
                         }
                 }
 
@@ -1282,25 +1282,25 @@ public class OrderService {
                 }
 
                 if (saved.getCustomer() != null) {
-                        pushNotificationService.sendToUser(
+                        afterCommit(() -> pushNotificationService.sendToUser(
                                         saved.getCustomer().getId(),
                                         "Order Disputed",
                                         "Order " + saved.getTrackingCode()
                                                         + " has been disputed and is under review.",
                                         Map.of("type", "order_status",
                                                         "orderId", String.valueOf(orderId),
-                                                        "trackingCode", saved.getTrackingCode()));
+                                                        "trackingCode", saved.getTrackingCode())));
                 }
 
                 if (saved.getDriver() != null) {
-                        pushNotificationService.sendToUser(
+                        afterCommit(() -> pushNotificationService.sendToUser(
                                         saved.getDriver().getId(),
                                         "Order Disputed",
                                         "Order " + saved.getTrackingCode()
                                                         + " has been disputed and is under review.",
                                         Map.of("type", "order_status",
                                                         "orderId", String.valueOf(orderId),
-                                                        "trackingCode", saved.getTrackingCode()));
+                                                        "trackingCode", saved.getTrackingCode())));
                 }
 
                 broadcast(

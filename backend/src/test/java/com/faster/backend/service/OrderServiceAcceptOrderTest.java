@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
@@ -16,6 +19,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
@@ -116,6 +121,32 @@ class OrderServiceAcceptOrderTest {
         lenient().when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
 
         assertDoesNotThrow(() -> orderService.acceptOrder(DRIVER_ID, ORDER_ID));
+    }
+
+    // A push or an SMS cannot be taken back when saving fails.
+    @Test
+    void acceptOrder_nobodyIsToldBeforeItIsSaved() {
+        User driver = driverWith(User.DriverVerificationStatus.APPROVED, false);
+        Order order = Order.builder().id(ORDER_ID).trackingCode("FST-1")
+                .orderType(Order.OrderType.LOGISTICS)
+                .customer(User.builder().id(5L).build())
+                .offlineCustomerPhone("+96170000000").build();
+        when(userRepository.findByIdForUpdate(DRIVER_ID)).thenReturn(Optional.of(driver));
+        when(orderRepository.assignDriver(anyLong(), anyLong(), any())).thenReturn(1);
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order));
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            orderService.acceptOrder(DRIVER_ID, ORDER_ID);
+            verifyNoInteractions(pushNotificationService, communicationService);
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+            verify(pushNotificationService).sendToUser(eq(5L), any(), any(), any());
+            verify(communicationService).sendDriverAssignedNotification(order);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test

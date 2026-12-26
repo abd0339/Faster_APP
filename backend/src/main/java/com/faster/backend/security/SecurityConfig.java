@@ -90,6 +90,7 @@ public class SecurityConfig {
                                                                 "/api/auth/reset-password",
                                                                 "/api/auth/verify-email",
                                                                 "/api/health",
+                                                                "/api/health/live",
                                                                 "/api/tracking/public/**",
                                                                 "/api/store/**",
                                                                 "/uploads/**",

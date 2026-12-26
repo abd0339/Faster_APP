@@ -31,6 +31,8 @@ RUN addgroup -S faster && adduser -S faster -G faster
 # Copy the compiled JAR from builder stage
 COPY --from=builder /build/target/backend-0.0.1-SNAPSHOT.jar app.jar
 
+COPY healthcheck.sh healthcheck.sh
+
 # Create uploads directory and set ownership
 RUN mkdir -p /app/uploads/items /app/uploads/offers /app/uploads/profiles \
         /app/private-uploads/drivers && \
@@ -42,9 +44,8 @@ USER faster
 # Expose Spring Boot port
 EXPOSE 8080
 
-# Health check — Docker restarts container if unhealthy
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
-    CMD wget -qO- http://localhost:8080/api/health || exit 1
+    CMD sh /app/healthcheck.sh
 
 # Run — prod profile activates application-prod.properties
 ENTRYPOINT ["java", \

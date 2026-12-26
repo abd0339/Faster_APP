@@ -132,6 +132,25 @@ class OrderServiceUpdateStatusTest {
         }
     }
 
+    @Test
+    void thePickupPushWaitsForTheSave() {
+        Order collected = order(OrderStatus.READY_FOR_PICKUP);
+        collected.setCustomer(User.builder().id(2L).build());
+        allowStep(collected);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            orderService.updateStatus(9L, OrderStatus.PICKED_UP, 5L, null);
+            verifyNoInteractions(pushNotificationService);
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+            verify(pushNotificationService).sendToUser(eq(2L), any(), any(), any());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
     // ─── Who presses which step ───────────────────────
 
     private void allowStep(Order order) {
