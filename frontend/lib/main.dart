@@ -58,13 +58,13 @@ void main() async {
     debugPrint('⚠️ Firebase initialization failed: $e');
   }
 
-  // FIX: enables real browser paths (faster-app.org/tracking/...)
-  // instead of Flutter web's default hash-based URLs
-  // (faster-app.org/#/tracking/...). Required for the public
-  // tracking link — the backend puts a real path into the
-  // WhatsApp/SMS message, so the app must be able to read it.
+  // Real browser paths (faster-app.org/tracking/...) instead of Flutter
+  // web's default (faster-app.org/#/tracking/...). On a tracking link the
+  // app must not touch the address at all: it would change it to "/", and
+  // whoever refreshes the page would see the sign-in page.
+  final trackingCode = _extractPublicTrackingCode();
   if (kIsWeb) {
-    usePathUrlStrategy();
+    trackingCode == null ? usePathUrlStrategy() : setUrlStrategy(null);
   }
 
   await SystemChrome.setPreferredOrientations([
@@ -103,7 +103,6 @@ void main() async {
   // session/auth setup on purpose, since it must work
   // identically whether or not the visitor has ever
   // used the app before.
-  final trackingCode = _extractPublicTrackingCode();
   if (trackingCode != null) {
     runApp(_PublicTrackingApp(
       trackingCode: trackingCode,
