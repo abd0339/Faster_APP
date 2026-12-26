@@ -36,6 +36,20 @@ void main() {
     expect(keys().last, isNot(keys().first));
   });
 
+  // The server can say "is being placed" or fail while the first request is
+  // still at work. A new key would then make a second order.
+  for (final status in [409, 422, 500, 502]) {
+    test('after a $status the same order keeps its key', () async {
+      api.on('POST /api/orders', {'message': 'no'}, status: status);
+      await expectLater(
+          OrderSender.send({'merchantId': 7}), throwsA(isA<DioException>()));
+
+      api.on('POST /api/orders', {'id': 1});
+      await OrderSender.send({'merchantId': 7});
+      expect(keys().toSet(), hasLength(1));
+    });
+  }
+
   test('another order gets another key', () async {
     api.onCall('POST /api/orders',
         (_) => throw const SocketException('Connection lost'));

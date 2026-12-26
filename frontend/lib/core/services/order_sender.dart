@@ -22,15 +22,12 @@ class OrderSender {
               16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'))
           .join();
     }
-    try {
-      final answer = await ApiService.instance
-          .post(ApiConstants.orders, data: {...order, 'requestKey': _key});
-      _unanswered = null;
-      return answer;
-    } on DioException catch (e) {
-      // The server said no: the next try is a new order.
-      if (e.response != null) _unanswered = null;
-      rethrow;
-    }
+    // Kept after every error, also when the server answered: an earlier try
+    // may still be at work there. The server forgets the key of a refused
+    // order, so the next try with it is a new order.
+    final answer = await ApiService.instance
+        .post(ApiConstants.orders, data: {...order, 'requestKey': _key});
+    _unanswered = null;
+    return answer;
   }
 }
