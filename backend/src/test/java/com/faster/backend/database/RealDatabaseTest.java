@@ -5,6 +5,7 @@ import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.service.LocationService;
 import com.faster.backend.service.OrderService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -51,6 +53,7 @@ class RealDatabaseTest {
     @Autowired private OrderService orderService;
     @Autowired private OrderRepository orders;
     @Autowired private UserRepository users;
+    @Autowired private LocationService locations;
 
     // The start itself proves the rest: Hibernate compares every table with
     // the code and stops when a column is missing.
@@ -127,6 +130,39 @@ class RealDatabaseTest {
             assertEquals(1, winners.size());
             assertEquals(winners.get(0), jdbc.queryForObject(
                     "SELECT status FROM orders WHERE id = ?", String.class, order));
+        }
+    }
+
+    // 25 drivers were read and the busy ones removed afterwards, so a free one
+    // a little further away was never found.
+    @Test
+    void busyDriversDoNotHideAFreeOne() {
+        List<Long> drivers = LongStream.rangeClosed(900_001, 900_131).boxed().toList();
+        Long free = drivers.get(130);
+        try {
+            for (Long driver : drivers) {
+                // About 1 metre apart, the free one 1 km away.
+                double lat = driver.equals(free) ? 33.910 : 33.900 + (driver - 900_000) * 0.00001;
+                locations.driverOnline(driver, lat, 35.5, "PACKAGE", "MOTO", BigDecimal.ZERO);
+                if (!driver.equals(free)) {
+                    locations.markBusy(driver, 1L);
+                }
+            }
+
+            assertEquals(List.of(free), locations.findCandidates(LocationService.Pool.PACKAGE,
+                    33.9, 35.5, 3, 25, 10, c -> true).stream()
+                    .map(LocationService.Candidate::driverId).toList());
+
+            locations.clearBusy(drivers.get(3));
+            locations.clearBusy(drivers.get(60));
+            assertEquals(List.of(drivers.get(3), drivers.get(60)), locations.findCandidates(
+                    LocationService.Pool.PACKAGE, 33.9, 35.5, 3, 25, 2, c -> true).stream()
+                    .map(LocationService.Candidate::driverId).toList());
+        } finally {
+            drivers.forEach(driver -> {
+                locations.clearBusy(driver);
+                locations.driverOffline(driver);
+            });
         }
     }
 

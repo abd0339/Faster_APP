@@ -45,6 +45,8 @@ public class DispatchService {
 
     static final String ACTIVE_PREFIX = "dispatch:active:";
     static final String NOTIFIED_PREFIX = "dispatch:notified:";
+    // Drivers compared by driving time for each one who gets the offer.
+    private static final int COMPARED_PER_OFFER = 2;
     private static final Duration STATE_TTL = Duration.ofHours(2);
 
     /** One order to place, with everything the waves need already worked out. */
@@ -157,15 +159,13 @@ public class DispatchService {
                     .members(NOTIFIED_PREFIX + offer.orderId());
             List<LocationService.Candidate> eligible = locationService
                     .findCandidates(offer.pool(), offer.lat(), offer.lng(),
-                            wave.getRadiusKm(), properties.getCandidateLimit())
-                    .stream()
-                    .filter(c -> alreadyOffered == null
-                            || !alreadyOffered.contains(Long.toString(c.driverId())))
-                    .filter(allowed)
-                    .filter(c -> c.debt().compareTo(properties.getMaxDriverDebt()) <= 0)
-                    .filter(c -> offer.vehicle() == null
-                            || offer.vehicle().isServedBy(c.vehicleType()))
-                    .toList();
+                            wave.getRadiusKm(), properties.getCandidateLimit(),
+                            COMPARED_PER_OFFER * wave.getDrivers(),
+                            allowed.and(c -> alreadyOffered == null
+                                            || !alreadyOffered.contains(Long.toString(c.driverId())))
+                                    .and(c -> c.debt().compareTo(properties.getMaxDriverDebt()) <= 0)
+                                    .and(c -> offer.vehicle() == null
+                                            || offer.vehicle().isServedBy(c.vehicleType())));
             List<Long> chosen = soonestByRoad(eligible, wave.getDrivers(), offer).stream()
                     .map(LocationService.Candidate::driverId)
                     .toList();
@@ -216,7 +216,7 @@ public class DispatchService {
             return nearestFirst;
         }
         List<LocationService.Candidate> compared = nearestFirst
-                .subList(0, Math.min(nearestFirst.size(), 2 * wanted));
+                .subList(0, Math.min(nearestFirst.size(), COMPARED_PER_OFFER * wanted));
         List<Double> seconds = routingService.secondsTo(
                 new RoutingService.Place(offer.lat(), offer.lng()),
                 compared.stream()

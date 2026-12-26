@@ -22,9 +22,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Where online drivers are, kept only in Redis so that matching an order to
@@ -189,13 +192,32 @@ public class LocationService {
     }
 
     // ─── Nearby drivers ───────────────────────────────
-    // One GEOSEARCH, O(log N + M) for N drivers in the set and M inside the
-    // radius, then one pipelined round trip for the M state hashes and busy
-    // flags: two network round trips in total, whatever M is. Drivers whose
-    // state hash has expired are removed from the geo sets on the way.
+    // The nearest suitable drivers, nearest first. Busy and unsuitable ones are
+    // left out while searching: with a fixed number read first, 25 busy drivers
+    // around a shop hid the free one behind them. Read in steps that get four
+    // times bigger, until enough are found or nobody is left in the radius.
+    // Usually the first step is enough: two round trips to Redis.
     public List<Candidate> findCandidates(Pool pool, double lat, double lng,
-            double radiusKm, int limit) {
-        List<GeoResult<RedisGeoCommands.GeoLocation<String>>> found;
+            double radiusKm, int firstStep, int wanted, Predicate<Candidate> suitable) {
+        List<Candidate> candidates = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (int limit = firstStep;; limit *= 4) {
+            List<GeoResult<RedisGeoCommands.GeoLocation<String>>> found =
+                    nearest(pool, lat, lng, radiusKm, limit);
+            List<GeoResult<RedisGeoCommands.GeoLocation<String>>> unseen = found.stream()
+                    .filter(result -> seen.add(result.getContent().getName()))
+                    .toList();
+            freeDrivers(unseen).stream().filter(suitable).forEach(candidates::add);
+            if (candidates.size() >= wanted || found.size() < limit) {
+                return candidates;
+            }
+        }
+    }
+
+    // One GEOSEARCH, O(log N + M) for N drivers in the set and M inside the
+    // radius.
+    private List<GeoResult<RedisGeoCommands.GeoLocation<String>>> nearest(
+            Pool pool, double lat, double lng, double radiusKm, int limit) {
         try {
             GeoResults<RedisGeoCommands.GeoLocation<String>> results = redis.opsForGeo().search(
                     GEO_PREFIX + pool,
@@ -206,11 +228,16 @@ public class LocationService {
                             .includeCoordinates()
                             .sortAscending()
                             .limit(limit));
-            found = results == null ? List.of() : results.getContent();
+            return results == null ? List.of() : results.getContent();
         } catch (DataAccessException e) {
             log.error("Driver search failed: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    // One pipelined round trip for all state hashes and busy flags. Drivers
+    // whose state hash has expired are removed from the geo sets on the way.
+    private List<Candidate> freeDrivers(List<GeoResult<RedisGeoCommands.GeoLocation<String>>> found) {
         if (found.isEmpty()) {
             return List.of();
         }

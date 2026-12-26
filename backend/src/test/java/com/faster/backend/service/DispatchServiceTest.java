@@ -97,8 +97,16 @@ class DispatchServiceTest {
     }
 
     private void nearby(double radiusKm, Candidate... drivers) {
-        when(locations.findCandidates(eq(Pool.PEOPLE), anyDouble(), anyDouble(), eq(radiusKm), anyInt()))
-                .thenReturn(List.of(drivers));
+        when(locations.findCandidates(eq(Pool.PEOPLE), anyDouble(), anyDouble(), eq(radiusKm),
+                anyInt(), anyInt(), any())).thenAnswer(suitable(drivers));
+    }
+
+    // Like the real search: only drivers who pass the given condition.
+    private static org.mockito.stubbing.Answer<List<Candidate>> suitable(Candidate... drivers) {
+        return search -> {
+            java.util.function.Predicate<Candidate> condition = search.getArgument(6);
+            return java.util.Arrays.stream(drivers).filter(condition).toList();
+        };
     }
 
     @SuppressWarnings("unchecked")
@@ -158,7 +166,8 @@ class DispatchServiceTest {
         verify(messaging).convertAndSend(eq("/topic/driver/2"),
                 eq((Object) Map.of("type", "ORDER_TAKEN", "orderId", 9L,
                         "message", "Another driver took this order.")));
-        verify(locations, never()).findCandidates(any(), anyDouble(), anyDouble(), eq(8.0), anyInt());
+        verify(locations, never()).findCandidates(any(), anyDouble(), anyDouble(), eq(8.0),
+                anyInt(), anyInt(), any());
         verify(messaging, never()).convertAndSend(eq("/topic/order/9"), any(Object.class));
     }
 
@@ -191,8 +200,8 @@ class DispatchServiceTest {
 
     @Test
     void aDeliveryIgnoresVehicles() {
-        when(locations.findCandidates(eq(Pool.PACKAGE), anyDouble(), anyDouble(), eq(3.0), anyInt()))
-                .thenReturn(List.of(driver(1, 0.2, "", "0"), driver(2, 0.3, "MOTO", "0")));
+        when(locations.findCandidates(eq(Pool.PACKAGE), anyDouble(), anyDouble(), eq(3.0),
+                anyInt(), anyInt(), any())).thenAnswer(suitable(driver(1, 0.2, "", "0"), driver(2, 0.3, "MOTO", "0")));
         dispatch.start(new DispatchService.Offer(9L, Pool.PACKAGE, null, 33.9, 35.5,
                 Map.of("type", "NEW_ORDER"), "New delivery order", "Pickup"));
         scheduled.get(0).run();
@@ -227,7 +236,8 @@ class DispatchServiceTest {
 
         dispatch.reoffer(ride(RideVehicle.CAR), Set.of(), () -> true);
 
-        verify(locations, never()).findCandidates(any(), anyDouble(), anyDouble(), anyDouble(), anyInt());
+        verify(locations, never()).findCandidates(any(), anyDouble(), anyDouble(), anyDouble(),
+                anyInt(), anyInt(), any());
     }
 
     @Test

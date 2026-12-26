@@ -24,7 +24,7 @@ public class DispatchProperties {
     /** Drivers owing more than this get no offers. */
     private BigDecimal maxDriverDebt = new BigDecimal("20.00");
 
-    /** Nearest drivers looked at per wave, before filtering. */
+    /** Nearest drivers read first in a wave; more follow if too few are free. */
     private int candidateLimit = 25;
 
     /** After this many seconds without an accept the customer is told. */
