@@ -281,6 +281,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
     // editable, ignored feeCtrl field)
     double? quotedFee;
     bool isQuotingFee = false;
+    bool feeFailed = false;
 
     showModalBottomSheet(
       context: context,
@@ -305,7 +306,11 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               return;
             }
             final asked = (pickupLat, pickupLng, deliveryLat, deliveryLng);
-            setSheet(() => isQuotingFee = true);
+            setSheet(() {
+              isQuotingFee = true;
+              quotedFee = null; // the fee of the places before
+              feeFailed = false;
+            });
             try {
               final res = await ApiService.instance.post(
                 ApiConstants.quoteDeliveryFee,
@@ -330,7 +335,11 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               // Quote failed — leave the fee blank rather than
               // showing a wrong number. The order still works;
               // the real fee comes back on creation.
-              setSheet(() => isQuotingFee = false);
+              if (!ctx.mounted) return;
+              setSheet(() {
+                isQuotingFee = false;
+                feeFailed = true;
+              });
             }
           }
 
@@ -339,7 +348,11 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
             setSheet(() => isDetectingPickup = true);
             try {
               final pos = await LocationService.instance.getCurrentPosition();
-              if (pos == null) return;
+              if (!ctx.mounted) return;
+              if (pos == null) {
+                AppToast.error(ctx, noLocationMessage);
+                return;
+              }
               pickupLat = pos.latitude;
               pickupLng = pos.longitude;
               try {
@@ -364,8 +377,10 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                 setSheet(() => pickupCtrl.text =
                     '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}');
               }
-            } catch (_) {}
-            setSheet(() => isDetectingPickup = false);
+            } catch (_) {
+            } finally {
+              if (ctx.mounted) setSheet(() => isDetectingPickup = false);
+            }
             // Pickup coords may now be set — try quoting the fee
             fetchDeliveryFee();
           }
@@ -592,6 +607,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                               pickupLat = result.lat;
                               pickupLng = result.lng;
                               quotedFee = null;
+                              feeFailed = false;
                             });
                             fetchDeliveryFee();
                           },
@@ -627,6 +643,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                               deliveryLat = result.lat;
                               deliveryLng = result.lng;
                               quotedFee = null;
+                              feeFailed = false;
                             });
                             // Both coords likely set now — quote the fee
                             fetchDeliveryFee();
@@ -768,6 +785,10 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                                           strokeWidth: 2,
                                           color: AppColors.primary),
                                     )
+                                  else if (feeFailed)
+                                    TextButton(
+                                        onPressed: fetchDeliveryFee,
+                                        child: const Text('No fee. Try again'))
                                   else
                                     Text(
                                       quotedFee != null

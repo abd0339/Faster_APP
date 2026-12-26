@@ -662,6 +662,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
     // a live, read-only, server-quoted fee display instead.
     double? quotedFee;
     bool isQuotingFee = false;
+    bool feeFailed = false;
 
     showModalBottomSheet(
       context: context,
@@ -686,7 +687,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 o2oDeliveryLng == null) {
               return;
             }
-            setSheet(() => isQuotingFee = true);
+            setSheet(() {
+              isQuotingFee = true;
+              quotedFee = null; // the fee of the places before
+              feeFailed = false;
+            });
             try {
               final res = await ApiService.instance.post(
                 ApiConstants.quoteDeliveryFee,
@@ -707,7 +712,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
               // Quote failed — leave the fee blank rather than showing
               // a wrong number. The order still works; the real fee
               // comes back on creation.
-              setSheet(() => isQuotingFee = false);
+              if (!ctx.mounted) return;
+              setSheet(() {
+                isQuotingFee = false;
+                feeFailed = true;
+              });
             }
           }
 
@@ -716,7 +725,11 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
             setSheet(() => isDetectingPickup = true);
             try {
               final pos = await LocationService.instance.getCurrentPosition();
-              if (pos == null) return;
+              if (!ctx.mounted) return;
+              if (pos == null) {
+                AppToast.error(ctx, noLocationMessage);
+                return;
+              }
               pickupLat = pos.latitude;
               pickupLng = pos.longitude;
               fetchDeliveryFee();
@@ -743,8 +756,10 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                     pickupCtrl.text = '${pos.latitude.toStringAsFixed(4)}, '
                         '${pos.longitude.toStringAsFixed(4)}');
               }
-            } catch (_) {}
-            setSheet(() => isDetectingPickup = false);
+            } catch (_) {
+            } finally {
+              if (ctx.mounted) setSheet(() => isDetectingPickup = false);
+            }
           }
 
           // ─── Lookup customer by phone ────────────
@@ -1000,6 +1015,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                           o2oDeliveryLat = null;
                           o2oDeliveryLng = null;
                           quotedFee = null;
+                          feeFailed = false;
                         }),
                         activeColor: AppColors.accent,
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1325,6 +1341,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                   o2oDeliveryLat = result.lat;
                                   o2oDeliveryLng = result.lng;
                                   quotedFee = null;
+                                  feeFailed = false;
                                 });
                                 fetchDeliveryFee();
                               },
@@ -1350,6 +1367,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                   o2oDeliveryLat = result.lat;
                                   o2oDeliveryLng = result.lng;
                                   quotedFee = null;
+                                  feeFailed = false;
                                 });
                                 fetchDeliveryFee();
                               },
@@ -1702,6 +1720,10 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                                           strokeWidth: 2,
                                           color: AppColors.primary),
                                     )
+                                  else if (feeFailed)
+                                    TextButton(
+                                        onPressed: fetchDeliveryFee,
+                                        child: const Text('No fee. Try again'))
                                   else
                                     Text(
                                       quotedFee != null

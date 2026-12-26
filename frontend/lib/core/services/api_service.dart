@@ -162,7 +162,8 @@ class ApiService {
         case DioExceptionType.receiveTimeout:
           return 'Server is taking too long to respond.';
         case DioExceptionType.connectionError:
-          return 'Cannot connect to server. Is the backend running?';
+          return 'Cannot reach Faster. Check your internet connection and '
+              'try again.';
         default:
           return 'Something went wrong. Please try again.';
       }

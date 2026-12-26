@@ -79,7 +79,8 @@ void main() {
         // Same fixed message ApiService.getErrorMessage gives for a
         // connection error; see frontend/lib/core/services/api_service.dart.
         expect(
-          find.text('Cannot connect to server. Is the backend running?'),
+          find.text('Cannot reach Faster. Check your internet connection and '
+              'try again.'),
           findsOneWidget,
         );
         expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);

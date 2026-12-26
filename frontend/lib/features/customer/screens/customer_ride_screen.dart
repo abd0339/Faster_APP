@@ -163,11 +163,16 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     } catch (_) {}
   }
 
-  Future<void> _detectPickup() async {
+  // [asked]: the customer pressed the button and waits for an answer.
+  Future<void> _detectPickup({bool asked = false}) async {
     setState(() => _isLocating = true);
     try {
       final pos = await LocationService.instance.getCurrentPosition();
-      if (pos == null) return;
+      if (!mounted) return;
+      if (pos == null) {
+        if (asked) _showErr(noLocationMessage);
+        return;
+      }
 
       // Update coordinates
       _pickupLat = pos.latitude;
@@ -194,8 +199,10 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         setState(() => _pickupCtrl.text =
             '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}');
       }
-    } catch (_) {}
-    setState(() => _isLocating = false);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _isLocating = false);
+    }
   }
 
   void _useDestination(SavedDestination d) {
@@ -546,7 +553,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               WrapRow(children: [
                 Text('Pickup Location', style: AppTextStyles.headlineSmall),
                 Tappable(
-                  onTap: _detectPickup,
+                  onTap: () => _detectPickup(asked: true),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: AppSpacing.md, vertical: AppSpacing.sm),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:animate_do/animate_do.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_motion.dart';
@@ -7,6 +8,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/location_service.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/profile_avatar.dart';
@@ -51,6 +53,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
   Map<String, dynamic>? _order;
   bool _isLoading = true;
   String? _error;
+  bool _notFound = false;
 
   bool _isSharingLocation = false;
   bool _locationShared = false;
@@ -110,7 +113,12 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = silent ? _error : 'Order not found. Check your tracking link.';
+        if (!silent) {
+          _notFound = e is DioException && e.response?.statusCode == 404;
+          _error = _notFound
+              ? 'Order not found. Check your tracking link.'
+              : ApiService.getErrorMessage(e);
+        }
         _isLoading = false;
       });
     }
@@ -121,9 +129,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     try {
       final position = await LocationService.instance.getCurrentPosition();
       if (position == null) {
-        _showMessage(
-            'Could not get your location. Please allow location access.',
-            isError: true);
+        _showMessage(noLocationMessage, isError: true);
         return;
       }
 
@@ -206,6 +212,9 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
   }
 
   Widget _buildError() {
+    if (!_notFound) {
+      return AppErrorState(message: _error!, onRetry: _fetchOrder);
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),

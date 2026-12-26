@@ -8,6 +8,7 @@ import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/tappable.dart';
 import 'merchant_items_screen.dart';
@@ -171,6 +172,7 @@ class MerchantCategoriesScreen extends StatefulWidget {
 class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
   List<dynamic> _categories = [];
   bool _isLoading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -181,7 +183,10 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
   // ─── LOAD ─────────────────────────────────────────
   Future<void> _loadCategories() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _failed = false;
+    });
     try {
       final res = await ApiService.instance.get(ApiConstants.categories);
       if (!mounted) return;
@@ -190,6 +195,7 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
           data is List ? data : (data as Map?)?['content'] as List? ?? []);
     } catch (e) {
       if (!mounted) return;
+      setState(() => _failed = true);
       _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -272,9 +278,13 @@ class _MerchantCategoriesScreenState extends State<MerchantCategoriesScreen> {
                           color: AppColors.primary,
                         ),
                       )
-                    : _categories.isEmpty
-                        ? _buildEmptyState()
-                        : _buildCategoryList(),
+                    : _failed && _categories.isEmpty
+                        ? AppErrorState(
+                            message: 'We could not load your categories.',
+                            onRetry: _loadCategories)
+                        : _categories.isEmpty
+                            ? _buildEmptyState()
+                            : _buildCategoryList(),
               ),
             ],
           ),

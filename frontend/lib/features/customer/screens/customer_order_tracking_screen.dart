@@ -12,6 +12,7 @@ import '../../../core/services/websocket_service.dart';
 import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/profile_avatar.dart';
@@ -50,6 +51,7 @@ class _CustomerOrderTrackingScreenState
     extends State<CustomerOrderTrackingScreen> with RefreshAfterGap {
   Map<String, dynamic>? _order;
   bool _isLoading = true;
+  String? _error;
   String _currentStatus = 'PENDING';
   // NEW — guards against showing the feedback prompt more
   // than once per screen session (e.g. on WebSocket
@@ -188,13 +190,14 @@ class _CustomerOrderTrackingScreenState
       final data = res.data as Map<String, dynamic>;
       setState(() {
         _order = data;
+        _error = null;
         _currentStatus = data['status'] as String? ?? 'PENDING';
       });
       _onTheWay.value = _currentStatus == 'PICKED_UP';
       _maybeShowFeedbackPrompt();
     } catch (e) {
-      // Fallback — show with tracking code
-      if (mounted) setState(() => _isLoading = false);
+      // A later refresh that fails keeps the order that is on the screen.
+      if (mounted) setState(() => _error = ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -322,8 +325,7 @@ class _CustomerOrderTrackingScreenState
       final position = await LocationService.instance.getCurrentPosition();
       if (position == null) {
         if (mounted) {
-          AppToast.error(context,
-              'Could not get your location. Please allow location access.');
+          AppToast.error(context, noLocationMessage);
         }
         return;
       }
@@ -432,250 +434,255 @@ class _CustomerOrderTrackingScreenState
                       itemBuilder: (_, i) =>
                           AppSkeletonCard(height: _loadingSkeletonHeights[i]),
                     )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(children: [
-                        // ─── Status hero ─────────
-                        GlassCard(
+                  : _order == null && _error != null
+                      ? AppErrorState(message: _error!, onRetry: _loadOrder)
+                      : SingleChildScrollView(
                           padding: const EdgeInsets.all(24),
                           child: Column(children: [
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 400),
-                              width: 80,
-                              height: 80,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isDelivered
-                                    ? AppColors.accent.withValues(alpha: 0.15)
-                                    : isCancelled
-                                        ? AppColors.error
+                            // ─── Status hero ─────────
+                            GlassCard(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(children: [
+                                AnimatedContainer(
+                                  duration: const Duration(milliseconds: 400),
+                                  width: 80,
+                                  height: 80,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: isDelivered
+                                        ? AppColors.accent
                                             .withValues(alpha: 0.15)
-                                        : AppColors.primary
-                                            .withValues(alpha: 0.15),
-                                border: Border.all(
-                                  color: isDelivered
-                                      ? AppColors.accent
-                                      : isCancelled
-                                          ? AppColors.error
-                                          : AppColors.primary,
-                                  width: 2,
+                                        : isCancelled
+                                            ? AppColors.error
+                                                .withValues(alpha: 0.15)
+                                            : AppColors.primary
+                                                .withValues(alpha: 0.15),
+                                    border: Border.all(
+                                      color: isDelivered
+                                          ? AppColors.accent
+                                          : isCancelled
+                                              ? AppColors.error
+                                              : AppColors.primary,
+                                      width: 2,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: (isDelivered
+                                                ? AppColors.accent
+                                                : AppColors.primary)
+                                            .withValues(alpha: 0.3),
+                                        blurRadius: 20,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Icon(
+                                    _statusIcons[_currentStatus] ??
+                                        Icons.local_shipping,
+                                    color: isDelivered
+                                        ? AppColors.accent
+                                        : isCancelled
+                                            ? AppColors.error
+                                            : AppColors.primary,
+                                    size: 36,
+                                  ),
                                 ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: (isDelivered
-                                            ? AppColors.accent
-                                            : AppColors.primary)
-                                        .withValues(alpha: 0.3),
-                                    blurRadius: 20,
+                                const SizedBox(height: 16),
+                                Text(
+                                  _statusLabels[_currentStatus] ??
+                                      _currentStatus,
+                                  style: AppTextStyles.headlineLarge,
+                                ),
+                                if (isCancelled &&
+                                    _order?['cancelReason'] != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Reason: ${_order!['cancelReason']}',
+                                      style: AppTextStyles.bodyMedium,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                                const SizedBox(height: 4),
+                                StatusBadge(
+                                  status: _currentStatus,
+                                  isRide: _isRide,
+                                ),
+                                if (_order != null &&
+                                    _currentStatus == 'PICKED_UP') ...[
+                                  const SizedBox(height: 20),
+                                  AppButton(
+                                    label: 'Track your driver live',
+                                    icon: Icons.map_rounded,
+                                    onPressed: _openLiveMap,
                                   ),
                                 ],
-                              ),
-                              child: Icon(
-                                _statusIcons[_currentStatus] ??
-                                    Icons.local_shipping,
-                                color: isDelivered
-                                    ? AppColors.accent
-                                    : isCancelled
-                                        ? AppColors.error
-                                        : AppColors.primary,
-                                size: 36,
-                              ),
+                              ]),
                             ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _statusLabels[_currentStatus] ?? _currentStatus,
-                              style: AppTextStyles.headlineLarge,
-                            ),
-                            if (isCancelled && _order?['cancelReason'] != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  'Reason: ${_order!['cancelReason']}',
-                                  style: AppTextStyles.bodyMedium,
-                                  textAlign: TextAlign.center,
+
+                            const SizedBox(height: 20),
+
+                            // ─── Progress steps ───────
+                            if (!isCancelled)
+                              GlassCard(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  children: List.generate(
+                                    _statusSteps.length,
+                                    (i) => _buildAnimatedStep(
+                                      i,
+                                      currentIdx,
+                                    ),
+                                  ),
                                 ),
                               ),
-                            const SizedBox(height: 4),
-                            StatusBadge(
-                              status: _currentStatus,
-                              isRide: _isRide,
-                            ),
+
+                            const SizedBox(height: 20),
+
+                            // ─── Confirm my location ───
+                            // Only for an O2O order addressed to this
+                            // logged-in user's own phone (see
+                            // OrderService.confirmRecipientLocation) — a
+                            // regular order placed through this customer's
+                            // own cart has no offlineCustomerPhone, so this
+                            // section stays hidden for the common case.
                             if (_order != null &&
-                                _currentStatus == 'PICKED_UP') ...[
+                                _order!['offlineCustomerPhone'] != null &&
+                                _order!['deliveryLat'] == null &&
+                                !_locationShared &&
+                                canChangePlace(_currentStatus)) ...[
+                              if (_locationFlagged) ...[
+                                GlassCard(
+                                  padding: const EdgeInsets.all(14),
+                                  borderColor:
+                                      AppColors.warning.withValues(alpha: 0.5),
+                                  child: Row(children: [
+                                    const Icon(Icons.info_outline_rounded,
+                                        color: AppColors.warning, size: 18),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'That location looked outside our '
+                                        'delivery area, so our team will '
+                                        'review it. You can try sharing again '
+                                        'below.',
+                                        style: AppTextStyles.bodyMedium,
+                                      ),
+                                    ),
+                                  ]),
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              GlassCard(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      const Icon(Icons.location_on_outlined,
+                                          color: AppColors.primary, size: 20),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text('Share your exact location',
+                                            style: AppTextStyles.headlineSmall),
+                                      ),
+                                    ]),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'This helps us calculate the correct '
+                                      'delivery fee and helps your driver find '
+                                      'you faster.',
+                                      style: AppTextStyles.bodyMedium,
+                                    ),
+                                    const SizedBox(height: 14),
+                                    AppButton(
+                                      label: _locationFlagged
+                                          ? 'Try Sharing Again'
+                                          : 'Share My Location',
+                                      icon: Icons.my_location_rounded,
+                                      isLoading: _isSharingLocation,
+                                      onPressed: _confirmMyLocation,
+                                    ),
+                                  ],
+                                ),
+                              ),
                               const SizedBox(height: 20),
-                              AppButton(
-                                label: 'Track your driver live',
-                                icon: Icons.map_rounded,
-                                onPressed: _openLiveMap,
+                            ] else if (_locationShared) ...[
+                              GlassCard(
+                                padding: const EdgeInsets.all(14),
+                                borderColor:
+                                    AppColors.accent.withValues(alpha: 0.4),
+                                child: Row(children: [
+                                  const Icon(Icons.check_circle_rounded,
+                                      color: AppColors.accent, size: 18),
+                                  const SizedBox(width: 8),
+                                  Text('Location shared',
+                                      style: AppTextStyles.bodyMedium),
+                                ]),
+                              ),
+                              const SizedBox(height: 20),
+                            ],
+
+                            // ─── Driver (once assigned) ──
+                            if (_order?['driver'] is Map) ...[
+                              _driverCard(_order!['driver'] as Map),
+                              const SizedBox(height: 20),
+                            ],
+
+                            // ─── Order details ────────
+                            if (_order != null)
+                              GlassCard(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Order Details',
+                                        style: AppTextStyles.headlineSmall),
+                                    const SizedBox(height: 12),
+                                    _detailRow('Tracking', widget.trackingCode,
+                                        AppColors.primary),
+                                    _detailRow(
+                                        'Total',
+                                        money(_order!['grandTotal'] ?? 0),
+                                        AppColors.accent),
+                                    if (_order!['deliveryAddress'] != null)
+                                      _detailRow(
+                                          'Delivery',
+                                          _order!['deliveryAddress'].toString(),
+                                          AppColors.textPrimary),
+                                    if (_order!['customerNotes'] != null &&
+                                        (_order!['customerNotes'] as String)
+                                            .isNotEmpty)
+                                      _detailRow(
+                                          'Notes',
+                                          _order!['customerNotes'].toString(),
+                                          AppColors.textHint),
+                                  ],
+                                ),
+                              ),
+
+                            if (isDelivered) ...[
+                              const SizedBox(height: 20),
+                              GlassCard(
+                                color: AppColors.accent,
+                                padding: const EdgeInsets.all(20),
+                                child: Column(children: [
+                                  const Icon(Icons.check_circle,
+                                      color: AppColors.accent, size: 36),
+                                  const SizedBox(height: 12),
+                                  Text('Order Delivered!',
+                                      style: AppTextStyles.headlineMedium
+                                          .copyWith(color: AppColors.accent)),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'Thank you for ordering with Faster.',
+                                    style: AppTextStyles.bodyMedium,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ]),
                               ),
                             ],
                           ]),
                         ),
-
-                        const SizedBox(height: 20),
-
-                        // ─── Progress steps ───────
-                        if (!isCancelled)
-                          GlassCard(
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              children: List.generate(
-                                _statusSteps.length,
-                                (i) => _buildAnimatedStep(
-                                  i,
-                                  currentIdx,
-                                ),
-                              ),
-                            ),
-                          ),
-
-                        const SizedBox(height: 20),
-
-                        // ─── Confirm my location ───
-                        // Only for an O2O order addressed to this
-                        // logged-in user's own phone (see
-                        // OrderService.confirmRecipientLocation) — a
-                        // regular order placed through this customer's
-                        // own cart has no offlineCustomerPhone, so this
-                        // section stays hidden for the common case.
-                        if (_order != null &&
-                            _order!['offlineCustomerPhone'] != null &&
-                            _order!['deliveryLat'] == null &&
-                            !_locationShared &&
-                            canChangePlace(_currentStatus)) ...[
-                          if (_locationFlagged) ...[
-                            GlassCard(
-                              padding: const EdgeInsets.all(14),
-                              borderColor:
-                                  AppColors.warning.withValues(alpha: 0.5),
-                              child: Row(children: [
-                                const Icon(Icons.info_outline_rounded,
-                                    color: AppColors.warning, size: 18),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'That location looked outside our '
-                                    'delivery area, so our team will '
-                                    'review it. You can try sharing again '
-                                    'below.',
-                                    style: AppTextStyles.bodyMedium,
-                                  ),
-                                ),
-                              ]),
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          GlassCard(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(children: [
-                                  const Icon(Icons.location_on_outlined,
-                                      color: AppColors.primary, size: 20),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text('Share your exact location',
-                                        style: AppTextStyles.headlineSmall),
-                                  ),
-                                ]),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'This helps us calculate the correct '
-                                  'delivery fee and helps your driver find '
-                                  'you faster.',
-                                  style: AppTextStyles.bodyMedium,
-                                ),
-                                const SizedBox(height: 14),
-                                AppButton(
-                                  label: _locationFlagged
-                                      ? 'Try Sharing Again'
-                                      : 'Share My Location',
-                                  icon: Icons.my_location_rounded,
-                                  isLoading: _isSharingLocation,
-                                  onPressed: _confirmMyLocation,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                        ] else if (_locationShared) ...[
-                          GlassCard(
-                            padding: const EdgeInsets.all(14),
-                            borderColor:
-                                AppColors.accent.withValues(alpha: 0.4),
-                            child: Row(children: [
-                              const Icon(Icons.check_circle_rounded,
-                                  color: AppColors.accent, size: 18),
-                              const SizedBox(width: 8),
-                              Text('Location shared',
-                                  style: AppTextStyles.bodyMedium),
-                            ]),
-                          ),
-                          const SizedBox(height: 20),
-                        ],
-
-                        // ─── Driver (once assigned) ──
-                        if (_order?['driver'] is Map) ...[
-                          _driverCard(_order!['driver'] as Map),
-                          const SizedBox(height: 20),
-                        ],
-
-                        // ─── Order details ────────
-                        if (_order != null)
-                          GlassCard(
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Order Details',
-                                    style: AppTextStyles.headlineSmall),
-                                const SizedBox(height: 12),
-                                _detailRow('Tracking', widget.trackingCode,
-                                    AppColors.primary),
-                                _detailRow(
-                                    'Total',
-                                    money(_order!['grandTotal'] ?? 0),
-                                    AppColors.accent),
-                                if (_order!['deliveryAddress'] != null)
-                                  _detailRow(
-                                      'Delivery',
-                                      _order!['deliveryAddress'].toString(),
-                                      AppColors.textPrimary),
-                                if (_order!['customerNotes'] != null &&
-                                    (_order!['customerNotes'] as String)
-                                        .isNotEmpty)
-                                  _detailRow(
-                                      'Notes',
-                                      _order!['customerNotes'].toString(),
-                                      AppColors.textHint),
-                              ],
-                            ),
-                          ),
-
-                        if (isDelivered) ...[
-                          const SizedBox(height: 20),
-                          GlassCard(
-                            color: AppColors.accent,
-                            padding: const EdgeInsets.all(20),
-                            child: Column(children: [
-                              const Icon(Icons.check_circle,
-                                  color: AppColors.accent, size: 36),
-                              const SizedBox(height: 12),
-                              Text('Order Delivered!',
-                                  style: AppTextStyles.headlineMedium
-                                      .copyWith(color: AppColors.accent)),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Thank you for ordering with Faster.',
-                                style: AppTextStyles.bodyMedium,
-                                textAlign: TextAlign.center,
-                              ),
-                            ]),
-                          ),
-                        ],
-                      ]),
-                    ),
             ),
           ],
         ),

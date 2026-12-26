@@ -1,53 +1,52 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:faster_app/core/constants/api_constants.dart';
 import 'package:faster_app/features/merchant/screens/merchant_categories_screen.dart';
 import 'package:faster_app/shared/widgets/app_toast.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 
-const _secureStorageChannel =
-    MethodChannel('plugins.it_nomads.com/flutter_secure_storage');
+import '../../../helpers/fake_api.dart';
 
 void main() {
-  setUpAll(() {
-    // Every API call fired by the screen must fail immediately rather than
-    // hang on a real network timeout — nothing here needs the backend up.
-  });
-
+  late FakeApi api;
+  setUpAll(() => api = FakeApi.install());
   setUp(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(_secureStorageChannel, (call) async => null);
+    api.reset();
+    mockSecureStorage();
   });
+  tearDown(AppToast.debugReset);
 
-  tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(_secureStorageChannel, null);
-    AppToast.debugReset();
-  });
-
-  testWidgets(
-      'a failed categories load shows an AppToast error, not a SnackBar, '
-      'and the empty state renders the folder icon', (tester) async {
+  Future<void> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1200, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
+    await tester
+        .pumpWidget(const MaterialApp(home: MerchantCategoriesScreen()));
+    await pumpFor(tester, const Duration(seconds: 1));
+  }
 
-    await tester.pumpWidget(
-      const MaterialApp(home: MerchantCategoriesScreen()),
-    );
-    await tester.pump();
-    for (var i = 0; i < 30; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
+  testWidgets(
+      'a failed categories load shows an AppToast error, not a SnackBar, '
+      'and does not look like an empty store', (tester) async {
+    api.on('GET ${ApiConstants.categories}', null, status: 500);
+    await open(tester);
 
     expect(find.byIcon(Icons.cancel_rounded), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
-
-    // Categories list stays empty after the failed load — the empty state
-    // now shows a folder icon instead of the decorative 🗂️ emoji.
-    expect(find.byIcon(Icons.folder_open_rounded), findsOneWidget);
-    expect(find.text('🗂️'), findsNothing);
+    expect(find.byIcon(Icons.folder_open_rounded), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
 
     await tester.pump(AppToast.displayDuration);
     await tester.pump();
+  });
+
+  // A folder icon instead of the decorative 🗂️ emoji.
+  testWidgets('a store without categories sees the folder icon',
+      (tester) async {
+    api.on('GET ${ApiConstants.categories}', []);
+    await open(tester);
+
+    expect(find.byIcon(Icons.folder_open_rounded), findsOneWidget);
+    expect(find.text('🗂️'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
   });
 }

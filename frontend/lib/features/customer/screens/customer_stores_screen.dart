@@ -5,6 +5,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/profile_avatar.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import 'customer_store_menu_screen.dart';
 
@@ -18,6 +19,7 @@ class CustomerStoresScreen extends StatefulWidget {
 class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
   List<dynamic> _merchants = [];
   bool _isLoading = true;
+  bool _failed = false;
   String _search = '';
 
   @override
@@ -28,7 +30,10 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _failed = false;
+    });
     try {
       // Public endpoint — no auth needed
       final res = await ApiService.instance.get(ApiConstants.allStores);
@@ -37,6 +42,7 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
       setState(() => _merchants = d is List ? d : []);
     } catch (e) {
       if (!mounted) return;
+      setState(() => _failed = true);
       _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -84,26 +90,30 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
           child: _isLoading
               ? const Center(
                   child: CircularProgressIndicator(color: AppColors.primary))
-              : _filtered.isEmpty
-                  ? Center(
-                      child: Text(
-                        _search.isEmpty
-                            ? 'No stores available yet'
-                            : 'No stores match "$_search"',
-                        style: AppTextStyles.bodyMedium,
-                      ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      color: AppColors.primary,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(24, 0, 24, 100),
-                        itemCount: _filtered.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (_, i) =>
-                            _merchantCard(_filtered[i] as Map<String, dynamic>),
-                      ),
-                    ),
+              : _failed && _merchants.isEmpty
+                  ? AppErrorState(
+                      message: 'We could not load the stores.', onRetry: _load)
+                  : _filtered.isEmpty
+                      ? Center(
+                          child: Text(
+                            _search.isEmpty
+                                ? 'No stores available yet'
+                                : 'No stores match "$_search"',
+                            style: AppTextStyles.bodyMedium,
+                          ),
+                        )
+                      : RefreshIndicator(
+                          onRefresh: _load,
+                          color: AppColors.primary,
+                          child: ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(24, 0, 24, 100),
+                            itemCount: _filtered.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 12),
+                            itemBuilder: (_, i) => _merchantCard(
+                                _filtered[i] as Map<String, dynamic>),
+                          ),
+                        ),
         ),
       ],
     );

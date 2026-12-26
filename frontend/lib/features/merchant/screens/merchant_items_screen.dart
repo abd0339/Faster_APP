@@ -10,6 +10,7 @@ import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/app_input.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
 import '../../../shared/widgets/tappable.dart';
@@ -30,6 +31,7 @@ class MerchantItemsScreen extends StatefulWidget {
 class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
   List<dynamic> _items = [];
   bool _isLoading = true;
+  bool _failed = false;
   // Track which item is uploading image
   final Set<int> _uploadingImageIds = {};
 
@@ -42,7 +44,10 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
   // ─── LOAD ─────────────────────────────────────────
   Future<void> _loadItems() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _failed = false;
+    });
     try {
       final res = await ApiService.instance.get(ApiConstants.items);
       if (!mounted) return;
@@ -55,6 +60,7 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
           .toList());
     } catch (e) {
       if (!mounted) return;
+      setState(() => _failed = true);
       _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -206,9 +212,13 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                   ? const Center(
                       child:
                           CircularProgressIndicator(color: AppColors.primary))
-                  : _items.isEmpty
-                      ? _buildEmptyState()
-                      : _buildItemList(),
+                  : _failed && _items.isEmpty
+                      ? AppErrorState(
+                          message: 'We could not load your items.',
+                          onRetry: _loadItems)
+                      : _items.isEmpty
+                          ? _buildEmptyState()
+                          : _buildItemList(),
             ),
           ],
         ),

@@ -11,6 +11,7 @@ import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/app_input.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
 import '../../../shared/widgets/tappable.dart';
@@ -29,6 +30,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
   List<dynamic> _categories = [];
   List<dynamic> _allItems = [];
   bool _isLoading = true;
+  bool _failed = false;
   final Set<int> _uploadingIds = {};
   late TabController _tabController;
 
@@ -48,7 +50,10 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
   // ─── Load offers + categories + items in parallel ──
   Future<void> _loadAll() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _failed = false;
+    });
     try {
       final results = await Future.wait([
         ApiService.instance.get(ApiConstants.offers),
@@ -68,6 +73,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
       });
     } catch (e) {
       if (!mounted) return;
+      setState(() => _failed = true);
       _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -204,13 +210,17 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                     ? const Center(
                         child:
                             CircularProgressIndicator(color: AppColors.primary))
-                    : TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildList(live),
-                          _buildList(_offers),
-                        ],
-                      ),
+                    : _failed && _offers.isEmpty
+                        ? AppErrorState(
+                            message: 'We could not load your offers.',
+                            onRetry: _loadAll)
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              _buildList(live),
+                              _buildList(_offers),
+                            ],
+                          ),
               ),
             ],
           ),

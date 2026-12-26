@@ -95,12 +95,17 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
     await _detectLocation();
   }
 
-  Future<void> _detectLocation() async {
+  // [asked]: the customer pressed the button and waits for an answer.
+  Future<void> _detectLocation({bool asked = false}) async {
     if (!mounted) return;
     setState(() => _isDetectingLocation = true);
     try {
       final position = await LocationService.instance.getCurrentPosition();
-      if (position == null || !mounted) return;
+      if (!mounted) return;
+      if (position == null) {
+        if (asked) _showError(noLocationMessage);
+        return;
+      }
 
       setState(() {
         _deliveryLat = position.latitude;
@@ -194,8 +199,16 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
       });
     } catch (e) {
       if (mounted && requestId == _quoteRequestId) {
-        setState(
-            () => _quoteError = 'Could not calculate price. Pull to refresh.');
+        setState(() {
+          _quoteError = ApiService.getErrorMessage(e);
+          // The numbers on the screen are of another cart or address.
+          _serverTotalPrice = null;
+          _serverDeliveryFee = null;
+          _serverGrandTotal = null;
+          _serverSubtotal = null;
+          _discount = 0;
+          _offerTitle = null;
+        });
       }
     } finally {
       if (mounted && requestId == _quoteRequestId) {
@@ -351,7 +364,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                 style: AppTextStyles.headlineSmall),
                             // GPS detect button
                             Tappable(
-                              onTap: _detectLocation,
+                              onTap: () => _detectLocation(asked: true),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: AppSpacing.md,
@@ -477,6 +490,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                 Text(_quoteError!,
                                     style: AppTextStyles.caption
                                         .copyWith(color: AppColors.error)),
+                                TextButton(
+                                    onPressed: _fetchQuote,
+                                    child: const Text('Try again')),
                               ],
                             ]),
                           ),

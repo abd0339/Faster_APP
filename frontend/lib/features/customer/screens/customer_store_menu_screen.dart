@@ -9,6 +9,7 @@ import '../../../core/services/api_service.dart';
 import '../../../core/utils/offer_label.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
+import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../models/cart_item.dart';
@@ -36,6 +37,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
   List<dynamic> _offers = [];
   Map<String, dynamic>? _storeStatus;
   bool _isLoading = true;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -45,7 +47,10 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
 
   Future<void> _load() async {
     if (!mounted) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _failed = false;
+    });
     try {
       final results = await Future.wait([
         ApiService.instance.get(ApiConstants.storeMenu(widget.merchantId)),
@@ -65,6 +70,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
       });
     } catch (e) {
       if (!mounted) return;
+      setState(() => _failed = true);
       _showError(ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -260,6 +266,10 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
   }
 
   Widget _buildMenu() {
+    if (_failed && _categories.isEmpty) {
+      return AppErrorState(
+          message: 'We could not load the menu.', onRetry: _load);
+    }
     if (_categories.isEmpty) {
       return Center(
         child: Text('No items available', style: AppTextStyles.bodyMedium),

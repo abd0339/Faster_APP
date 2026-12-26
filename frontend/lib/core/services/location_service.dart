@@ -2,6 +2,10 @@ import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:geolocator/geolocator.dart';
 
+/// For every "use my location" button that got no answer from the phone.
+const noLocationMessage =
+    'Could not get your location. Please allow location access.';
+
 class LocationService {
   LocationService._();
   static final LocationService instance = LocationService._();
