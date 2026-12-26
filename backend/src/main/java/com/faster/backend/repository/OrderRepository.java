@@ -232,7 +232,7 @@ public interface OrderRepository
     @Query("UPDATE Order o SET o.status = 'CANCELLED', " +
            "o.updatedAt = :now " +
            "WHERE o.id = :orderId " +
-           "AND o.status = 'PENDING'")
+           "AND o.status = 'PENDING' AND o.storeStartedAt IS NULL")
     int cancelIfPending(
             @Param("orderId") Long orderId,
             @Param("now") LocalDateTime now);
@@ -243,6 +243,7 @@ public interface OrderRepository
     @Query("UPDATE Order o SET o.driver = null, " +
            "o.status = 'PENDING', " +
            "o.acceptedAt = null, " +
+           "o.noDriverAlertAt = null, " +
            "o.updatedAt = :now " +
            "WHERE o.id = :orderId AND o.driver.id = :driverId " +
            "AND o.status IN ('ACCEPTED', 'PREPARING', 'READY_FOR_PICKUP')")
@@ -255,8 +256,22 @@ public interface OrderRepository
     // A waiting order changes when it is made, when a driver leaves it and
     // when its place is corrected: from then on somebody waits for it.
     @Query("SELECT o.id FROM Order o WHERE o.status = 'PENDING' " +
-           "AND o.updatedAt < :before ORDER BY o.id")
+           "AND o.storeStartedAt IS NULL AND o.updatedAt < :before ORDER BY o.id")
     List<Long> findUntaken(@Param("before") LocalDateTime before);
+
+    // The store has made it, so it is not simply closed.
+    @Query("SELECT o.id FROM Order o WHERE o.status = 'PENDING' " +
+           "AND o.storeStartedAt IS NOT NULL AND o.updatedAt < :before ORDER BY o.id")
+    List<Long> findPreparedUntaken(@Param("before") LocalDateTime before);
+
+    @Modifying
+    @Query("UPDATE Order o SET o.noDriverAlertAt = :now " +
+           "WHERE o.id = :orderId AND o.status = 'PENDING' " +
+           "AND o.updatedAt < :before AND o.noDriverAlertAt IS NULL")
+    int noteNoDriverAlert(
+            @Param("orderId") Long orderId,
+            @Param("before") LocalDateTime before,
+            @Param("now") LocalDateTime now);
 
     @Modifying
     @Query("UPDATE Order o SET o.status = 'CANCELLED', " +

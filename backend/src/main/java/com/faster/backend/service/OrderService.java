@@ -463,6 +463,14 @@ public class OrderService {
                                                         + "support if there is a problem.");
                 }
 
+                // Its driver left, but the store has made it.
+                if (order.getStoreStartedAt() != null) {
+                        throw new BusinessException(
+                                        "The store has already prepared this order, so it can no "
+                                                        + "longer be cancelled. We are looking for another "
+                                                        + "driver. Please contact support if there is a problem.");
+                }
+
                 // Atomic write — the checks above ran against a snapshot that
                 // can go stale the instant a driver's acceptOrder commits
                 // first; this WHERE-guarded update (not the checks above) is
@@ -892,6 +900,12 @@ public class OrderService {
                 Order saved = orderRepository.findById(orderId)
                                 .orElseThrow(() -> new NotFoundException("Order not found"));
 
+                // The driver before left after the store had started: this one
+                // can collect it, the store need not start again.
+                if (saved.getStoreStartedAt() != null) {
+                        saved.setStatus(Order.OrderStatus.PREPARING);
+                }
+
                 afterCommit(() -> dispatchService.taken(orderId, driverId));
 
                 if (saved.getMerchant() != null) {
@@ -990,6 +1004,8 @@ public class OrderService {
                 }
 
                 switch (newStatus) {
+                        case PREPARING ->
+                                order.setStoreStartedAt(now);
                         case PICKED_UP ->
                                 order.setPickedUpAt(now);
                         case DELIVERED ->
@@ -1128,6 +1144,21 @@ public class OrderService {
                                 "No driver took order " + order.getTrackingCode()
                                                 + ", so it was cancelled. You can order again.");
                 tellRecipientAboutCancellation(order);
+        }
+
+        /** Tells both sides once that no driver comes for a prepared order. */
+        @Transactional
+        public Optional<String> warnNoDriver(Long orderId, LocalDateTime before) {
+                if (orderRepository.noteNoDriverAlert(orderId, before, LocalDateTime.now()) == 0) {
+                        return Optional.empty();
+                }
+                Order order = orderRepository.findById(orderId)
+                                .orElseThrow(() -> new NotFoundException("Order not found"));
+                tellCustomerAndStore(order, "Still looking for a driver",
+                                "No driver has taken order " + order.getTrackingCode()
+                                                + " yet. We keep looking, and our support team knows about it.");
+                log.warn("⌛ Order {}: prepared, but no driver", orderId);
+                return Optional.of(order.getTrackingCode());
         }
 
         // On the open screen, and by push for everybody else.
@@ -1694,13 +1725,17 @@ public class OrderService {
         public void reofferWaitingOrders() {
                 LocalDateTime now = LocalDateTime.now();
                 LocalDateTime oldest = now.minusMinutes(dispatchProperties.getCloseAfterMinutes());
+                LocalDateTime oldestPrepared = now.minusMinutes(
+                                dispatchProperties.getClosePreparedAfterMinutes());
                 LocalDateTime newest = now.minusSeconds(
                                 dispatchProperties.getGiveUpAfterSeconds() + 10);
                 Set<Long> alreadyServed = new HashSet<>();
                 for (Order order : orderRepository
                                 .findByStatusAndDriverIsNullAndUpdatedAtBetweenOrderByCreatedAtAsc(
-                                                Order.OrderStatus.PENDING, oldest, newest)) {
+                                                Order.OrderStatus.PENDING, oldestPrepared, newest)) {
                         if (order.getPickupLat() == null || order.getPickupLng() == null)
+                                continue;
+                        if (order.getStoreStartedAt() == null && order.getUpdatedAt().isBefore(oldest))
                                 continue;
                         try {
                                 alreadyServed.addAll(dispatchService.reoffer(

@@ -37,7 +37,8 @@ class MessageLimitServiceTest {
 
     @BeforeEach
     void setUp() {
-        limits = new MessageLimitService(counter, userRepository, emailService, 2, 5, 3, 4);
+        limits = new MessageLimitService(counter,
+                new AdminAlerts(userRepository, emailService), 2, 5, 3, 4);
     }
 
     private User user(long id, User.Role role) {

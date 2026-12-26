@@ -3,6 +3,7 @@ package com.faster.backend.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -114,6 +115,26 @@ class OrderServiceNoDriverTest {
         when(orderRepository.cancelIfPending(eq(9L), any())).thenReturn(1);
         orderService.cancelOrderByCustomer(9L, 2L);
         verify(communicationService).sendOrderCancelledNotification(order);
+    }
+
+    // The store has made the food and its driver left.
+    @Test
+    void preparedFoodIsNotCancelledByTheCustomer() {
+        order(OrderStatus.PENDING).setStoreStartedAt(now);
+        assertTrue(assertThrows(BusinessException.class,
+                () -> orderService.cancelOrderByCustomer(9L, 2L))
+                .getMessage().contains("already prepared"));
+        verify(orderRepository, never()).cancelIfPending(anyLong(), any());
+        verifyNoInteractions(pricingService);
+    }
+
+    @Test
+    void bothSidesAreToldOnceThatNoDriverComes() {
+        order(OrderStatus.PENDING);
+        when(orderRepository.noteNoDriverAlert(eq(9L), eq(now), any())).thenReturn(1);
+        assertEquals(Optional.of("FST-TEST"), orderService.warnNoDriver(9L, now));
+        verify(push).sendToUser(eq(2L), anyString(), contains("keep looking"), any());
+        verify(push).sendToUser(eq(3L), anyString(), contains("keep looking"), any());
     }
 
     // ─── Nobody takes it ──────────────────────────────

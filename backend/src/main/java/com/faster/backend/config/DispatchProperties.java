@@ -36,6 +36,9 @@ public class DispatchProperties {
     /** Until then drivers who come online still get a waiting order; then it is closed. */
     private long closeAfterMinutes = 60;
 
+    /** The same for an order the store has already prepared; support is told after closeAfterMinutes. */
+    private long closePreparedAfterMinutes = 120;
+
     /** A driver gets waiting orders this long after going online, once their app is listening. */
     private long reofferSettleSeconds = 10;
 

@@ -23,7 +23,11 @@ import java.time.LocalDateTime;
     @Index(name = "idx_msglog_status",
            columnList = "status"),
     @Index(name = "idx_msglog_created",
-           columnList = "created_at")
+           columnList = "created_at"),
+    @Index(name = "idx_msglog_provider_message",
+           columnList = "provider_message_id"),
+    @Index(name = "idx_msglog_related_order",
+           columnList = "related_order_id")
 })
 @Data
 @Builder

@@ -34,6 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -102,6 +103,12 @@ class RealDatabaseTest {
             ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/migration/V1__first_schema.sql"));
             JdbcTemplate old = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             old.update("UPDATE exchange_rate SET usd_to_lbp_rate = 90000");
+            old.update("INSERT INTO users (id, full_name, phone, email, password, role)"
+                    + " VALUES (1, 'Store', '+96170000001', 'a@test.invalid', 'x', 'MERCHANT')");
+            old.update("INSERT INTO orders (id, tracking_code, merchant_id, status, order_type, total_price,"
+                    + " updated_at, hidden_by_customer, hidden_by_merchant) VALUES"
+                    + " (1, 'A', 1, 'PREPARING', 'LOGISTICS', 1, now(), false, false),"
+                    + " (2, 'B', 1, 'ACCEPTED', 'LOGISTICS', 1, now(), false, false)");
 
             Flyway.configure().dataSource(dataSource).schemas("before_flyway")
                     .baselineOnMigrate(true).baselineVersion("1").load().migrate();
@@ -110,6 +117,9 @@ class RealDatabaseTest {
                     "SELECT type FROM flyway_schema_history WHERE version = '1'", String.class));
             assertEquals(90000, old.queryForObject(
                     "SELECT usd_to_lbp_rate FROM exchange_rate", Integer.class));
+            // An order in work on the day of the update.
+            assertEquals(List.of(1L), old.queryForList(
+                    "SELECT id FROM orders WHERE store_started_at IS NOT NULL", Long.class));
             connection.setSchema("public");
         }
         jdbc.execute("DROP SCHEMA before_flyway CASCADE");
@@ -184,6 +194,56 @@ class RealDatabaseTest {
         assertEquals("CANCELLED", status(id));
         assertEquals("No driver was available.", jdbc.queryForObject(
                 "SELECT cancel_reason FROM orders WHERE id = ?", String.class, id));
+    }
+
+    // The store cooked, its driver left: the customer cannot cancel, support is
+    // told after an hour, and the next driver can collect it at once.
+    @Test
+    void aPreparedOrderWaitsForAnotherDriver() {
+        User store = users.save(person(User.Role.MERCHANT).build());
+        User customer = users.save(person(User.Role.CUSTOMER).build());
+        Long driver = newDriver();
+        Long id = orders.save(Order.builder().trackingCode("TEST-" + System.nanoTime())
+                .merchant(store).customer(customer).pickupLat(33.9).pickupLng(35.5)
+                .deliveryFee(BigDecimal.ONE).totalPrice(BigDecimal.TEN).build()).getId();
+        orderService.acceptOrder(driver, id);
+        orderService.updateStatus(id, Order.OrderStatus.PREPARING, store.getId(), null);
+        orderService.updateStatus(id, Order.OrderStatus.CANCELLED, driver, null);
+
+        assertThrows(BusinessException.class,
+                () -> orderService.cancelOrderByCustomer(id, customer.getId()));
+        untakenOrders.close();
+        assertEquals("PENDING, support told: false", alert(id));
+        later(id, 61);
+        untakenOrders.close();
+        assertEquals("PENDING, support told: true", alert(id));
+
+        orderService.acceptOrder(driver, id);
+        assertEquals("PREPARING", status(id));
+        orderService.updateStatus(id, Order.OrderStatus.PICKED_UP, driver, null);
+        assertEquals("PICKED_UP", status(id));
+    }
+
+    @Test
+    void aPreparedOrderNobodyTakesEndsAfterTwoHours() {
+        Long id = orders.save(Order.builder().trackingCode("TEST-" + System.nanoTime())
+                .storeStartedAt(LocalDateTime.now()).totalPrice(BigDecimal.TEN).build()).getId();
+        later(id, 119);
+        untakenOrders.close();
+        assertEquals("PENDING", status(id));
+        later(id, 2);
+        untakenOrders.close();
+        assertEquals("CANCELLED", status(id));
+    }
+
+    private void later(Long order, int minutes) {
+        jdbc.update("UPDATE orders SET updated_at = updated_at - ? * interval '1 minute' WHERE id = ?",
+                minutes, order);
+    }
+
+    private String alert(Long order) {
+        return jdbc.queryForObject("SELECT status || ', support told: ' || (no_driver_alert_at IS NOT NULL)"
+                + " FROM orders WHERE id = ?", String.class, order);
     }
 
     private String status(Long order) {

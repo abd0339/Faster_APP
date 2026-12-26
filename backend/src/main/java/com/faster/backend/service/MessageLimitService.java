@@ -5,7 +5,6 @@ import org.springframework.stereotype.Service;
 
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
-import com.faster.backend.repository.UserRepository;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,8 +24,7 @@ public class MessageLimitService {
     private static final String CODES_KEY = "messages:day:codes";
 
     private final RedisDailyCounterService counter;
-    private final UserRepository userRepository;
-    private final EmailService emailService;
+    private final AdminAlerts adminAlerts;
     private final int maxPerCustomer;
     private final int maxPerStore;
     private final int maxOrderMessages;
@@ -34,15 +32,13 @@ public class MessageLimitService {
 
     public MessageLimitService(
             RedisDailyCounterService counter,
-            UserRepository userRepository,
-            EmailService emailService,
+            AdminAlerts adminAlerts,
             @Value("${app.messages.max-per-customer-day:10}") int maxPerCustomer,
             @Value("${app.messages.max-per-store-day:100}") int maxPerStore,
             @Value("${app.messages.max-order-messages-day:300}") int maxOrderMessages,
             @Value("${app.messages.max-codes-day:300}") int maxCodes) {
         this.counter = counter;
-        this.userRepository = userRepository;
-        this.emailService = emailService;
+        this.adminAlerts = adminAlerts;
         this.maxPerCustomer = maxPerCustomer;
         this.maxPerStore = maxPerStore;
         this.maxOrderMessages = maxOrderMessages;
@@ -95,13 +91,9 @@ public class MessageLimitService {
 
     private void tellAdmins(int max, String what) {
         log.error("Daily limit of {} {} reached, no more are sent today", max, what);
-        userRepository.findByRole(User.Role.ADMIN).stream()
-                .map(User::getEmail)
-                .filter(email -> email != null && !email.isBlank())
-                .forEach(email -> emailService.sendAdminAlert(email,
-                        "Faster: daily SMS limit reached",
-                        "The limit of " + max + " " + what + " per day is reached. "
-                                + "No more are sent until the 24 hours are over. "
-                                + "Please check the message log for unusual senders."));
+        adminAlerts.send("Faster: daily SMS limit reached",
+                "The limit of " + max + " " + what + " per day is reached. "
+                        + "No more are sent until the 24 hours are over. "
+                        + "Please check the message log for unusual senders.");
     }
 }

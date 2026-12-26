@@ -19,6 +19,7 @@ import java.util.List;
 @Table(name = "orders", indexes = {
                 @Index(name = "idx_order_merchant", columnList = "merchant_id"),
                 @Index(name = "idx_order_driver", columnList = "driver_id"),
+                @Index(name = "idx_order_customer", columnList = "customer_id"),
                 @Index(name = "idx_order_status", columnList = "status"),
                 @Index(name = "idx_order_tracking", columnList = "tracking_code"),
                 @Index(name = "idx_order_created", columnList = "created_at")
@@ -216,6 +217,12 @@ public class Order {
         private LocalDateTime pickedUpAt;
         @JsonSerialize(using = UtcTimestampSerializer.class)
         private LocalDateTime deliveredAt;
+        // Stays when the driver leaves: a customer cannot cancel food that is
+        // already being made.
+        @JsonSerialize(using = UtcTimestampSerializer.class)
+        private LocalDateTime storeStartedAt;
+        @JsonIgnore
+        private LocalDateTime noDriverAlertAt;
 
         @Builder.Default
         private Integer estimatedPrepMinutes = 15;
