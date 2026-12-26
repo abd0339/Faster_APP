@@ -6,6 +6,7 @@ import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.CategoryRepository;
 import com.faster.backend.repository.ItemRepository;
+import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,7 @@ public class CategoryService {
     private final UserRepository userRepository;
     private final ItemRepository itemRepository;
     private final MenuCacheService menuCacheService;
+    private final OfferRepository offerRepository;
 
     // ─── Create ───────────────────────────────────────
     @Transactional
@@ -128,6 +130,9 @@ public class CategoryService {
                     "Cannot delete a category that still has items. "
                     + "Move or delete its items first.");
         }
+
+        ItemService.requireNoOffer(category.getName(),
+                offerRepository.findTitlesWithCategory(categoryId));
 
         categoryRepository.delete(category);
         menuCacheService.evictMenuCache(merchantId);

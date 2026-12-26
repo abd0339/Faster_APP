@@ -12,9 +12,11 @@ import org.springframework.web.multipart.MultipartFile;
 import com.faster.backend.entity.Category;
 import com.faster.backend.entity.Item;
 import com.faster.backend.entity.User;
+import com.faster.backend.exception.BusinessException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.CategoryRepository;
 import com.faster.backend.repository.ItemRepository;
+import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.AfterCommit;
 
@@ -32,6 +34,7 @@ public class ItemService {
     private final FileStorageService fileStorageService;
     private final MenuCacheService menuCacheService;
     private final PricingService pricingService;
+    private final OfferRepository offerRepository;
 
     // ─── Create item ──────────────────────────────────
     @Transactional
@@ -227,11 +230,20 @@ public class ItemService {
                 .orElseThrow(() -> new NotFoundException(
                         "Item not found"));
 
+        requireNoOffer(item.getName(), offerRepository.findTitlesWithItem(itemId));
+
         String image = item.getImageUrl();
         itemRepository.delete(item);
-        // An item that was ordered cannot be deleted and keeps its picture.
         AfterCommit.run(() -> fileStorageService.deleteImage(image));
         menuCacheService.evictMenuCache(merchantId);
+    }
+
+    // Without its last item an offer would count for the whole store.
+    static void requireNoOffer(String name, List<String> offers) {
+        if (!offers.isEmpty()) {
+            throw new BusinessException("\"" + name + "\" is in the offer \"" + offers.get(0)
+                    + "\". Take it out of the offer first.");
+        }
     }
 
     // ─── Decrement stock (called when order placed) ───

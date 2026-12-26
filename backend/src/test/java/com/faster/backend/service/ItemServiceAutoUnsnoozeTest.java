@@ -50,7 +50,8 @@ class ItemServiceAutoUnsnoozeTest {
     void setUp() {
         itemService = new ItemService(
                 itemRepository, categoryRepository, userRepository,
-                fileStorageService, menuCacheService, pricingService);
+                fileStorageService, menuCacheService, pricingService,
+                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class));
     }
 
     @Test

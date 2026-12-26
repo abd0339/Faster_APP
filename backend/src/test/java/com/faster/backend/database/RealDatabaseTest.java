@@ -12,7 +12,9 @@ import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
+import com.faster.backend.service.CategoryService;
 import com.faster.backend.service.DriverService;
+import com.faster.backend.service.ItemService;
 import com.faster.backend.service.LocationService;
 import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
@@ -74,6 +76,8 @@ class RealDatabaseTest {
     @Autowired private CategoryRepository categories;
     @Autowired private ItemRepository items;
     @Autowired private OfferRepository offers;
+    @Autowired private ItemService itemService;
+    @Autowired private CategoryService categoryService;
     @Autowired private TransactionTemplate transaction;
     @Autowired private OrderRequests orderRequests;
     @Autowired private DriverService driverService;
@@ -270,6 +274,32 @@ class RealDatabaseTest {
         assertEquals(4, totals.active());
         assertEquals(8996, totals.delivered());
         assertEquals(0, new BigDecimal("13494").compareTo(totals.deliveryFees()));
+    }
+
+    // "This could not be saved. Please check what you entered."
+    @Test
+    void whatIsInAnOfferCannotBeDeleted() {
+        User store = users.save(person(User.Role.MERCHANT).build());
+        Category cakes = categories.save(Category.builder().name("Cakes").merchant(store).build());
+        Item cake = items.save(Item.builder().name("Cake").price(BigDecimal.TEN)
+                .category(cakes).merchant(store).build());
+        Category empty = categories.save(Category.builder().name("Drinks").merchant(store).build());
+        Offer offer = offers.save(Offer.builder().title("Cake week").merchant(store)
+                .offerType(Offer.OfferType.PERCENTAGE).discountPercent(BigDecimal.TEN)
+                .appliedToItems(List.of(cake)).appliedToCategories(List.of(empty)).build());
+
+        assertEquals("\"Cake\" is in the offer \"Cake week\". Take it out of the offer first.",
+                assertThrows(BusinessException.class,
+                        () -> itemService.deleteItem(store.getId(), cake.getId())).getMessage());
+        assertEquals("\"Drinks\" is in the offer \"Cake week\". Take it out of the offer first.",
+                assertThrows(BusinessException.class,
+                        () -> categoryService.deleteCategory(store.getId(), empty.getId())).getMessage());
+
+        offers.delete(offer);
+        itemService.deleteItem(store.getId(), cake.getId());
+        categoryService.deleteCategory(store.getId(), empty.getId());
+        assertTrue(items.findById(cake.getId()).isEmpty());
+        assertTrue(categories.findById(empty.getId()).isEmpty());
     }
 
     // The app sends an order again because the answer was lost.

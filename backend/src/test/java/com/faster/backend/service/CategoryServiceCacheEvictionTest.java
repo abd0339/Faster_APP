@@ -52,7 +52,8 @@ class CategoryServiceCacheEvictionTest {
     @BeforeEach
     void setUp() {
         categoryService = new CategoryService(
-                categoryRepository, userRepository, itemRepository, menuCacheService);
+                categoryRepository, userRepository, itemRepository, menuCacheService,
+                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class));
     }
 
     @Test

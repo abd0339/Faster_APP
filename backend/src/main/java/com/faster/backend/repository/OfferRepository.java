@@ -27,6 +27,13 @@ public interface OfferRepository
     Optional<Offer> findByIdAndMerchantId(
             Long id, Long merchantId);
 
+    // ─── Offers that name an item or category ─────────
+    @Query("SELECT o.title FROM Offer o JOIN o.appliedToItems i WHERE i.id = :itemId ORDER BY o.id")
+    List<String> findTitlesWithItem(@Param("itemId") Long itemId);
+
+    @Query("SELECT o.title FROM Offer o JOIN o.appliedToCategories c WHERE c.id = :categoryId ORDER BY o.id")
+    List<String> findTitlesWithCategory(@Param("categoryId") Long categoryId);
+
     // ─── Currently live offers (within date window) ──
     // Used for customer-facing offer banner display
     @Query("SELECT o FROM Offer o " +

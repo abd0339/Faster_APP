@@ -192,13 +192,10 @@ public class OfferService {
         if (offerType != null) {
             offer.setOfferType(offerType);
         }
-        // Allow setting dates to null to clear them
+        // The form sends these three every time: without a value it is cleared.
         offer.setStartDate(startDate);
         offer.setEndDate(endDate);
-
-        if (usageLimit != null) {
-            offer.setUsageLimit(usageLimit);
-        }
+        offer.setUsageLimit(usageLimit);
 
         // ─── Update categories ────────────────────────
         if (categoryIds != null) {

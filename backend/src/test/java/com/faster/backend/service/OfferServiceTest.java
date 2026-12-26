@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -139,5 +140,16 @@ class OfferServiceTest {
         assertThatThrownBy(() -> service.updateOffer(STORE, 9L, null, null, null, null,
                 null, null, 0, null, null, null))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    // "Offer updated!", but the old limit stayed.
+    @Test
+    void anEmptyLimitRemovesTheOldOne() {
+        Offer offer = Offer.builder().id(9L).offerType(Offer.OfferType.PERCENTAGE)
+                .discountPercent(new BigDecimal("50")).usageLimit(20).build();
+        when(offerRepository.findByIdAndMerchantId(9L, STORE)).thenReturn(Optional.of(offer));
+
+        assertThat(service.updateOffer(STORE, 9L, "Cake week", null, null, null,
+                null, null, null, null, null, null).getUsageLimit()).isNull();
     }
 }
