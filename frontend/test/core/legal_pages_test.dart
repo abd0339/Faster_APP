@@ -24,6 +24,15 @@ void main() {
     expect(privacy, contains('$away days on Google Drive'));
   });
 
+  // The app stores this number with each sign-up as what was agreed to.
+  test('both pages have the version of the app', () {
+    final version = RegExp("version = '(.*)'")
+        .firstMatch(File('lib/core/constants/legal.dart').readAsStringSync())
+        ?.group(1);
+    expect(privacy, contains('Version $version '));
+    expect(terms, contains('Version $version '));
+  });
+
   test('the policy names what OpenStreetMap receives', () {
     expect(
         privacy, contains('your position when the app looks up its address'));
