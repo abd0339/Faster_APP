@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/order_sender.dart';
 import '../../../core/services/location_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
@@ -240,9 +240,8 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
       final cart = CartService.instance;
       // Only sends WHAT was ordered — never a price.
       // The server computes totalPrice/deliveryFee itself.
-      final res = await ApiService.instance.post(
-        ApiConstants.orders,
-        data: {
+      final res = await OrderSender.send(
+        {
           'merchantId': cart.merchantId,
           'items': _buildItemLines(),
           'deliveryAddress': _addressCtrl.text.trim(),

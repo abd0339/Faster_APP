@@ -6,6 +6,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_motion.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/order_sender.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/exchange_rate_service.dart';
 import '../../../core/utils/currency_converter.dart';
@@ -462,9 +463,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                 }
               }
 
-              final res = await ApiService.instance.post(
-                ApiConstants.orders,
-                data: {
+              final res = await OrderSender.send(
+                {
                   // Customer's own declared value for the package
                   // they're sending. Only matters for the driver's
                   // cash collection.

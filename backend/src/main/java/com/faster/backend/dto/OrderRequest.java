@@ -28,6 +28,11 @@ import java.util.List;
 @Data
 public class OrderRequest {
 
+    // The app's own number for this order. The same number again gives the
+    // same order instead of a second one (see OrderRequests).
+    @Size(max = 64, message = "Invalid request key")
+    private String requestKey;
+
     // ─── Which merchant (LOGISTICS / O2O orders only) ─
     // NOT required for MOBILITY (ride requests)
     private Long merchantId;

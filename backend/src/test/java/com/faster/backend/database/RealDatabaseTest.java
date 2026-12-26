@@ -12,6 +12,7 @@ import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.service.LocationService;
+import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
@@ -30,8 +32,10 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -66,6 +70,7 @@ class RealDatabaseTest {
     @Autowired private ItemRepository items;
     @Autowired private OfferRepository offers;
     @Autowired private TransactionTemplate transaction;
+    @Autowired private OrderRequests orderRequests;
 
     // The start itself proves the rest: Hibernate compares every table with
     // the code and stops when a column is missing.
@@ -202,6 +207,33 @@ class RealDatabaseTest {
                 "SELECT name || ' ' || stock_quantity FROM items WHERE id = ?", String.class, item));
         assertEquals("Big deal 1", jdbc.queryForObject(
                 "SELECT title || ' ' || usage_count FROM offers WHERE id = ?", String.class, offer));
+    }
+
+    // The app sends an order again because the answer was lost.
+    @Test
+    void theSameRequestAtTheSameMomentMakesOneOrder() throws Exception {
+        String key = UUID.randomUUID().toString();
+        AtomicInteger made = new AtomicInteger();
+        CountDownLatch start = new CountDownLatch(1);
+        List<CompletableFuture<Object>> answers = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            answers.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    start.await();
+                    return orderRequests.once(1L, key, () -> {
+                        made.incrementAndGet();
+                        return ResponseEntity.ok(Order.builder().id(1L).build());
+                    });
+                } catch (BusinessException stillInWork) {
+                    return stillInWork;
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }));
+        }
+        start.countDown();
+        answers.forEach(CompletableFuture::join);
+        assertEquals(1, made.get());
     }
 
     private Long newDriver() {

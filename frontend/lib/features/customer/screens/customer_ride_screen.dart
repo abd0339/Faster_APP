@@ -9,6 +9,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/order_sender.dart';
 import '../../../core/services/location_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
@@ -379,7 +380,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
       final vLabel =
           (_vehicles.firstWhere((v) => v['value'] == _selectedVehicle)['label']
               as String);
-      final res = await ApiService.instance.post(ApiConstants.orders, data: {
+      final res = await OrderSender.send({
         'pickupAddress': _pickupCtrl.text.trim(),
         'pickupLat': _pickupLat,
         'pickupLng': _pickupLng,

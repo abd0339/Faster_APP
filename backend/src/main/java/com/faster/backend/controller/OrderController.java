@@ -11,6 +11,7 @@ import com.faster.backend.exception.ForbiddenException;
 import com.faster.backend.exception.NotFoundException;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.security.AuthenticatedUserResolver;
+import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
 import com.faster.backend.service.TrackingLinks;
 import jakarta.validation.Valid;
@@ -33,6 +34,7 @@ public class OrderController {
         private final OrderRepository orderRepository;
         private final AuthenticatedUserResolver authResolver;
         private final TrackingLinks trackingLinks;
+        private final OrderRequests orderRequests;
 
         // ─────────────────────────────────────────────────
         // POST /api/orders/quote
@@ -128,6 +130,11 @@ public class OrderController {
                         Authentication auth) {
 
                 User user = authResolver.resolve(auth);
+                return orderRequests.once(user.getId(), req.getRequestKey(),
+                                () -> placeOrder(req, user));
+        }
+
+        private ResponseEntity<?> placeOrder(OrderRequest req, User user) {
                 Order order;
 
                 // ─── O2O: Merchant creates for offline customer ──

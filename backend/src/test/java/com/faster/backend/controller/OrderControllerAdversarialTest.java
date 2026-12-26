@@ -28,6 +28,7 @@ import com.faster.backend.entity.User;
 import com.faster.backend.exception.GlobalExceptionHandler;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.security.AuthenticatedUserResolver;
+import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
 import com.faster.backend.service.TrackingLinks;
 
@@ -65,7 +66,8 @@ class OrderControllerAdversarialTest {
     @BeforeEach
     void setUp() {
         OrderController controller =
-                new OrderController(orderService, orderRepository, authResolver, LINKS);
+                new OrderController(orderService, orderRepository, authResolver, LINKS,
+                        new OrderRequests(null, orderRepository));
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 // Standalone MockMvc does NOT wire up bean validation unless
                 // told to — without this, @Valid on OrderRequest's new

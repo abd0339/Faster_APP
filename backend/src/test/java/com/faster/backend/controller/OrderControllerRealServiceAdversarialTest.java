@@ -37,6 +37,7 @@ import com.faster.backend.service.CommunicationService;
 import com.faster.backend.service.LedgerService;
 import com.faster.backend.service.LocationService;
 import com.faster.backend.service.MenuCacheService;
+import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
 import com.faster.backend.service.TrackingLinks;
 import com.faster.backend.service.PricingService;
@@ -112,7 +113,8 @@ class OrderControllerRealServiceAdversarialTest {
                 org.mockito.Mockito.mock(com.faster.backend.service.StoreScheduleService.class));
 
         OrderController controller =
-                new OrderController(orderService, orderRepository, authResolver, LINKS);
+                new OrderController(orderService, orderRepository, authResolver, LINKS,
+                        new OrderRequests(null, orderRepository));
 
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())

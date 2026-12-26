@@ -10,6 +10,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_motion.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/services/order_sender.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/store_alerts.dart';
@@ -930,7 +931,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                 };
               }
 
-              await ApiService.instance.post(ApiConstants.orders, data: body);
+              await OrderSender.send(body);
 
               if (ctx.mounted) Navigator.pop(ctx);
               await _loadData();
