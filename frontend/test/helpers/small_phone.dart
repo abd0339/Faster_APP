@@ -14,17 +14,18 @@ Future<void> loadRealLetters() async {
       ByteData.sublistView(File('$folder/$name').readAsBytesSync());
 
   // The app's own letters come from the internet. These are about as wide.
+  // Linux needs the capitals in the names, Windows does not.
   for (final (family, name) in [
-    ('Roboto', 'roboto-regular.ttf'),
-    ('Poppins_regular', 'roboto-black.ttf'),
-    ('Poppins_500', 'roboto-black.ttf'),
-    ('Poppins_600', 'roboto-black.ttf'),
-    ('Poppins_700', 'roboto-black.ttf'),
-    ('OpenSans_regular', 'roboto-medium.ttf'),
-    ('OpenSans_500', 'roboto-medium.ttf'),
-    ('OpenSans_600', 'roboto-bold.ttf'),
-    ('OpenSans_700', 'roboto-bold.ttf'),
-    ('MaterialIcons', 'materialicons-regular.otf'),
+    ('Roboto', 'Roboto-Regular.ttf'),
+    ('Poppins_regular', 'Roboto-Black.ttf'),
+    ('Poppins_500', 'Roboto-Black.ttf'),
+    ('Poppins_600', 'Roboto-Black.ttf'),
+    ('Poppins_700', 'Roboto-Black.ttf'),
+    ('OpenSans_regular', 'Roboto-Medium.ttf'),
+    ('OpenSans_500', 'Roboto-Medium.ttf'),
+    ('OpenSans_600', 'Roboto-Bold.ttf'),
+    ('OpenSans_700', 'Roboto-Bold.ttf'),
+    ('MaterialIcons', 'MaterialIcons-Regular.otf'),
   ]) {
     await (FontLoader(family)..addFont(file(name))).load();
   }
