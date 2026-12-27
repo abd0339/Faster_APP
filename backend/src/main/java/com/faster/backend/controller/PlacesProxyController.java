@@ -5,16 +5,24 @@ import com.faster.backend.service.PlacesRateLimitService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.RequestEntity;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
 
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * PlacesProxyController .
@@ -30,13 +38,12 @@ import java.util.Optional;
  * cannot be extracted from the app at all.
  *
  * Authenticated on purpose: only signed-in users can search
- * addresses, so a scraper can't burn quota anonymously. HTTP
- * referrer restrictions in Google Cloud Console remain a useful
- * second layer.
+ * addresses, so a scraper can't burn quota anonymously. In Google
+ * Cloud the key is limited to this server's IP address and to
+ * "Places API (New)".
  *
- * Responses are passed through unchanged so the existing Flutter
- * parsing logic keeps working — the only change on the client is
- * the URL it calls.
+ * The answers keep the names of Google's older Places API, because
+ * the apps that are already installed read them.
  */
 @Slf4j
 @RestController
@@ -52,9 +59,13 @@ public class PlacesProxyController {
     private String placesApiKey;
 
     private static final String AUTOCOMPLETE_URL =
-            "https://maps.googleapis.com/maps/api/place/autocomplete/json";
+            "https://places.googleapis.com/v1/places:autocomplete";
     private static final String DETAILS_URL =
-            "https://maps.googleapis.com/maps/api/place/details/json";
+            "https://places.googleapis.com/v1/places/{id}";
+    // Only what the app uses: more fields put a call in a dearer price group.
+    private static final String DETAILS_FIELDS = "location,formattedAddress";
+    private static final String KEY_HEADER = "X-Goog-Api-Key";
+    private static final Pattern REASON = Pattern.compile("\"reason\"\\s*:\\s*\"([A-Z_]+)\"");
 
     // §2.3 fix — below this, Google returns nothing useful anyway
     // and every call is billable; above this, it's not a real
@@ -65,12 +76,11 @@ public class PlacesProxyController {
     private static final int MAX_INPUT_LENGTH = 200;
 
     // ─────────────────────────────────────────────────
-    // GET /api/places/autocomplete?input=...&components=...
+    // GET /api/places/autocomplete?input=...
     // ─────────────────────────────────────────────────
     @GetMapping("/autocomplete")
     public ResponseEntity<?> autocomplete(
             @RequestParam String input,
-            @RequestParam(required = false) String components,
             @RequestParam(required = false) String language,
             Authentication auth) {
 
@@ -94,19 +104,15 @@ public class PlacesProxyController {
                     "message", "Search text is too long"));
         }
 
-        UriComponentsBuilder builder = UriComponentsBuilder
-                .fromUriString(AUTOCOMPLETE_URL)
-                .queryParam("input", input)
-                .queryParam("key", placesApiKey);
-
-        // Defaults tuned for this app's market, overridable by the
-        // caller (e.g. a merchant searching outside Lebanon).
-        builder.queryParam("components",
-                components != null ? components : "country:lb");
-        builder.queryParam("language",
-                language != null ? language : "en");
-
-        return callGooglePlaces(builder, "Address search failed. Please try again.");
+        return askGoogle(RequestEntity.post(URI.create(AUTOCOMPLETE_URL))
+                        .header(KEY_HEADER, placesApiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of(
+                                "input", input,
+                                "includedRegionCodes", List.of("lb"),
+                                "languageCode", language != null ? language : "en")),
+                PlacesProxyController::predictions,
+                "Address search failed. Please try again.");
     }
 
     // ─────────────────────────────────────────────────
@@ -115,7 +121,6 @@ public class PlacesProxyController {
     @GetMapping("/details")
     public ResponseEntity<?> details(
             @RequestParam String placeId,
-            @RequestParam(required = false) String fields,
             Authentication auth) {
 
         Optional<ResponseEntity<?>> rejected = checkRateLimitAndApiKey(
@@ -124,16 +129,15 @@ public class PlacesProxyController {
             return rejected.get();
         }
 
-        UriComponentsBuilder builder = UriComponentsBuilder
-                .fromUriString(DETAILS_URL)
-                .queryParam("place_id", placeId)
-                .queryParam("key", placesApiKey)
-                // Only what the app actually uses — fewer fields also
-                // means a cheaper Google billing tier.
-                .queryParam("fields",
-                        fields != null ? fields : "geometry,formatted_address");
-
-        return callGooglePlaces(builder, "Address lookup failed. Please try again.");
+        // encode() first, so nothing in the id can lead to another address.
+        URI uri = UriComponentsBuilder.fromUriString(DETAILS_URL)
+                .encode().buildAndExpand(placeId).toUri();
+        return askGoogle(RequestEntity.get(uri)
+                        .header(KEY_HEADER, placesApiKey)
+                        .header("X-Goog-FieldMask", DETAILS_FIELDS)
+                        .build(),
+                PlacesProxyController::place,
+                "Address lookup failed. Please try again.");
     }
 
     // FIX: autocomplete and details each independently repeated this
@@ -160,30 +164,57 @@ public class PlacesProxyController {
         return Optional.empty();
     }
 
-    private ResponseEntity<?> callGooglePlaces(
-            UriComponentsBuilder builder, String failureMessage) {
+    private ResponseEntity<?> askGoogle(RequestEntity<?> question,
+            Function<JsonNode, Map<String, Object>> toOldNames, String failureMessage) {
         try {
-            Object body = restTemplate.getForObject(
-                    buildUri(builder), Object.class);
-            return ResponseEntity.ok(body);
+            JsonNode answer = restTemplate.exchange(question, JsonNode.class).getBody();
+            return ResponseEntity.ok(toOldNames.apply(answer));
         } catch (Exception e) {
-            log.error("Places call failed: {}", e.getMessage());
+            // Without the message: it can hold the key and people's places.
+            log.error("Places call failed: {}", e instanceof RestClientResponseException refused
+                    ? refused.getStatusCode().value() + " " + reason(refused)
+                    : e.getClass().getSimpleName());
             return ResponseEntity.status(502).body(Map.of(
                     "status", "error",
                     "message", failureMessage));
         }
     }
 
-    // §2.3 fix — two bugs in one: (1) UriComponentsBuilder does NOT
-    // percent-encode query values unless encode() is called, so an
-    // address like "Rue 5 & 6" produced "...?input=Rue 5 & 6&key=...",
-    // letting Google (or an attacker) read "6" as a separate query
-    // param; (2) RestTemplate treats a String url as a URI TEMPLATE,
-    // so any literal '{' or '}' the user typed was read as a
-    // placeholder and threw IllegalArgumentException. Returning a
-    // java.net.URI skips template expansion entirely, and encode()
-    // fixes the query string.
-    private URI buildUri(UriComponentsBuilder builder) {
-        return builder.encode().build().toUri();
+    // For example API_KEY_IP_ADDRESS_BLOCKED or SERVICE_DISABLED.
+    private static String reason(RestClientResponseException refused) {
+        Matcher reason = REASON.matcher(refused.getResponseBodyAsString());
+        return reason.find() ? reason.group(1) : "without a reason";
+    }
+
+    private static Map<String, Object> predictions(JsonNode answer) {
+        List<Map<String, Object>> found = new ArrayList<>();
+        for (JsonNode suggestion : answer.path("suggestions")) {
+            JsonNode place = suggestion.path("placePrediction");
+            String id = place.path("placeId").asString("");
+            if (id.isEmpty()) {
+                continue;
+            }
+            String text = place.path("text").path("text").asString("");
+            JsonNode parts = place.path("structuredFormat");
+            found.add(Map.of(
+                    "description", text,
+                    "place_id", id,
+                    "structured_formatting", Map.of(
+                            "main_text", parts.path("mainText").path("text").asString(text),
+                            "secondary_text", parts.path("secondaryText").path("text").asString(""))));
+        }
+        return Map.of("predictions", found, "status", found.isEmpty() ? "ZERO_RESULTS" : "OK");
+    }
+
+    private static Map<String, Object> place(JsonNode answer) {
+        JsonNode lat = answer.path("location").path("latitude");
+        JsonNode lng = answer.path("location").path("longitude");
+        if (!lat.isNumber() || !lng.isNumber()) {
+            return Map.of("status", "NOT_FOUND");
+        }
+        return Map.of("status", "OK", "result", Map.of(
+                "formatted_address", answer.path("formattedAddress").asString(""),
+                "geometry", Map.of("location",
+                        Map.of("lat", lat.asDouble(), "lng", lng.asDouble()))));
     }
 }

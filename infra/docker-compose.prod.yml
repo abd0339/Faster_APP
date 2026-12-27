@@ -131,8 +131,8 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       # Optional, e.g. "Faster <no-reply@faster-app.org>" once that alias exists.
       MAIL_FROM: ${MAIL_FROM:-}
-      # H5: Places key moved out of the Flutter bundle to here
-      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY}
+      # Address search. Google project fasterapp-ec0a5, "Places API (New)"
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY}
       # Road routes from our own server
       ROUTING_URL: http://osrm:5000
       ROUTING_TIME_FACTOR: ${ROUTING_TIME_FACTOR:-1.3}
