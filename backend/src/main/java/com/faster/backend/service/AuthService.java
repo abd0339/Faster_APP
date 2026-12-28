@@ -460,8 +460,7 @@ public class AuthService {
                 + code + ". It expires in " + OTP_EXPIRY_MINUTES
                 + " minutes. If you did not request this, ignore this message.";
 
-        communicationService.sendOtpMessage(
-                user.getPhone(), message, CommunicationService.Channel.SMS);
+        communicationService.sendOtpMessage(user.getPhone(), message);
 
         log.info("📲 OTP sent to {} for user {}", Mask.phone(user.getPhone()), user.getId());
     }

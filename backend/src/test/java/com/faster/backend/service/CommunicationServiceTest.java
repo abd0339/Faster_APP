@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -25,17 +27,24 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import com.faster.backend.entity.MessageLog;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.MessageLogRepository;
+import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.SmsText;
+
+import tools.jackson.databind.ObjectMapper;
 
 /** Checks the texts we pay for. Nothing is sent: Twilio is a mock. */
 @ExtendWith(MockitoExtension.class)
@@ -55,19 +64,29 @@ class CommunicationServiceTest {
 
     private final TrackingLinks links =
             new TrackingLinks("test-secret-test-secret-test-secret", "https://example.test");
+    @Mock
+    private OrderRepository orderRepository;
     private CommunicationService service;
 
     @BeforeEach
     void setUp() {
-        service = new CommunicationService(messageLogRepository, restTemplate,
-                userRepository, pushNotificationService, links, messageLimits);
+        service = service("", "");
         lenient().when(messageLimits.allowOrderMessage()).thenReturn(true);
-        ReflectionTestUtils.setField(service, "twilioAccountSid", "test");
-        ReflectionTestUtils.setField(service, "twilioAuthToken", "test");
         lenient().when(messageLogRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         lenient().when(userRepository.findByPhone(anyString())).thenReturn(Optional.empty());
         lenient().when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(), eq(Map.class)))
                 .thenReturn(ResponseEntity.ok(Map.of("sid", "SM1")));
+    }
+
+    private CommunicationService service(String orderPlacedSid, String driverOnWaySid) {
+        CommunicationService made = new CommunicationService(messageLogRepository, restTemplate,
+                userRepository, pushNotificationService, links, messageLimits,
+                new WhatsAppTemplates(links, orderPlacedSid, driverOnWaySid),
+                orderRepository, new ObjectMapper());
+        ReflectionTestUtils.setField(made, "twilioAccountSid", "test");
+        ReflectionTestUtils.setField(made, "twilioAuthToken", "test");
+        ReflectionTestUtils.setField(made, "baseUrl", "https://example.test");
+        return made;
     }
 
     private Order parcel() {
@@ -212,6 +231,166 @@ class CommunicationServiceTest {
         service.sendO2OTrackingLink(parcel());
         assertThat(sentText()).contains("Faster App");
         verify(pushNotificationService, never()).sendToUser(any(), any(), any(), any());
+    }
+
+    // ─── WhatsApp templates ─────────────────────────
+
+    private Order storeOrder() {
+        Order order = parcel();
+        order.setOrderType(Order.OrderType.LOGISTICS);
+        order.setMerchant(person("Al Furn\nBakery").build());
+        order.setDriver(person("Ali").vehicleType("MOTO").vehiclePlate("").build());
+        return order;
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<MultiValueMap<String, String>> requests(int count) {
+        ArgumentCaptor<HttpEntity<MultiValueMap<String, String>>> request =
+                ArgumentCaptor.forClass(HttpEntity.class);
+        verify(restTemplate, times(count))
+                .exchange(anyString(), eq(HttpMethod.POST), request.capture(), eq(Map.class));
+        return request.getAllValues().stream().map(HttpEntity::getBody).toList();
+    }
+
+    private static Map<?, ?> values(MultiValueMap<String, String> form) {
+        return new ObjectMapper().readValue(form.getFirst("ContentVariables"), Map.class);
+    }
+
+    private static List<String> channels(List<MessageLog> logs) {
+        return logs.stream().map(MessageLog::getChannel).toList();
+    }
+
+    private List<MessageLog> savedLogs() {
+        ArgumentCaptor<MessageLog> saved = ArgumentCaptor.forClass(MessageLog.class);
+        verify(messageLogRepository, atLeastOnce()).save(saved.capture());
+        return saved.getAllValues().stream().distinct().toList();
+    }
+
+    @Test
+    void aStoreOrderUsesBothTemplates() {
+        service = service("HXplaced", "HXdriver");
+        Order order = storeOrder();
+
+        service.sendO2OTrackingLink(order);
+        service.sendDriverAssignedNotification(order);
+
+        var sent = requests(2);
+        String end = links.pathEndFor("FST-AAAABBBB22");
+        assertThat(sent.get(0).getFirst("To")).isEqualTo("whatsapp:+96170000000");
+        assertThat(sent.get(0).getFirst("ContentSid")).isEqualTo("HXplaced");
+        assertThat(sent.get(0).getFirst("Body")).isNull();
+        assertThat(sent.get(0).getFirst("StatusCallback"))
+                .isEqualTo("https://example.test/api/webhooks/twilio/status");
+        assertThat(values(sent.get(0))).isEqualTo(Map.of(
+                "1", "Al Furn Bakery", "2", "FST-AAAABBBB22", "3", "12.50", "4", end));
+        assertThat(sent.get(1).getFirst("ContentSid")).isEqualTo("HXdriver");
+        assertThat(values(sent.get(1))).isEqualTo(Map.of(
+                "1", "Ali", "2", "FST-AAAABBBB22", "3", "MOTO", "4", "not given", "5", end));
+        assertThat(links.urlFor("FST-AAAABBBB22")).endsWith("/tracking/public/" + end);
+        // The SMS text stays in the log, for the backup.
+        assertThat(savedLogs()).allSatisfy(log -> {
+            assertThat(log.getChannel()).isEqualTo("WHATSAPP");
+            assertThat(log.getMessageBody()).contains(links.urlFor("FST-AAAABBBB22"));
+        });
+    }
+
+    // "Your order from ..." is wrong for a parcel, "with order" for a ride.
+    @Test
+    void parcelsAndRidesGetOnlyWhatFits() {
+        service = service("HXplaced", "HXdriver");
+        Order parcel = storeOrder();
+        parcel.setMerchant(null);
+
+        service.sendO2OTrackingLink(parcel);
+        service.sendDriverAssignedNotification(parcel);
+        var sent = requests(2);
+        assertThat(sent.get(0).getFirst("Body")).contains("parcel");
+        assertThat(sent.get(1).getFirst("ContentSid")).isEqualTo("HXdriver");
+
+        clearInvocations(restTemplate);
+        parcel.setOrderType(Order.OrderType.MOBILITY);
+        service.sendO2OTrackingLink(parcel);
+        service.sendDriverAssignedNotification(parcel);
+        assertThat(requests(2)).allSatisfy(form -> assertThat(form.getFirst("ContentSid")).isNull());
+    }
+
+    @Test
+    void withoutTemplateIdsEverythingIsAnSms() {
+        service.sendO2OTrackingLink(storeOrder());
+        service.sendDriverAssignedNotification(storeOrder());
+        assertThat(requests(2)).allSatisfy(form -> {
+            assertThat(form.getFirst("To")).isEqualTo("+96170000000");
+            assertThat(form.getFirst("ContentSid")).isNull();
+        });
+    }
+
+    @Test
+    void whenTwilioRefusesWhatsAppTheSmsIsSentOnce() {
+        service = service("HXplaced", "HXdriver");
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(), eq(Map.class)))
+                .thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST))
+                .thenReturn(ResponseEntity.ok(Map.of("sid", "SM2")));
+
+        service.sendO2OTrackingLink(storeOrder());
+
+        var sent = requests(2);
+        assertThat(sent.get(1).getFirst("To")).isEqualTo("+96170000000");
+        assertThat(sent.get(1).getFirst("Body")).contains(links.urlFor("FST-AAAABBBB22"));
+        assertThat(channels(savedLogs())).containsExactly("WHATSAPP", "SMS");
+    }
+
+    // The message may be on its way: a second one would be paid and confusing.
+    @Test
+    void afterATimeoutNoSecondMessageIsSent() {
+        service = service("HXplaced", "HXdriver");
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.POST), any(), eq(Map.class)))
+                .thenThrow(new ResourceAccessException("Read timed out"));
+
+        service.sendO2OTrackingLink(storeOrder());
+
+        requests(1);
+    }
+
+    private MessageLog failedWhatsApp() {
+        return MessageLog.builder().id(3L).channel("WHATSAPP").recipientPhone("+96170000000")
+                .messageType(MessageLog.MessageType.O2O_TRACKING_LINK).relatedOrderId(7L)
+                .trackingCode("FST-AAAABBBB22").messageBody("Faster App: your order").build();
+    }
+
+    @Test
+    void anUndeliveredWhatsAppIsSentAgainAsSms() {
+        Order order = storeOrder();
+        order.setStatus(Order.OrderStatus.PENDING);
+        when(orderRepository.findById(7L)).thenReturn(Optional.of(order));
+
+        service.sendSmsInstead(failedWhatsApp());
+
+        assertThat(sentText()).isEqualTo("Faster App: your order");
+    }
+
+    @Test
+    void noLateSmsAboutAnOrderThatIsOver() {
+        Order order = storeOrder();
+        order.setStatus(Order.OrderStatus.CANCELLED);
+        when(orderRepository.findById(7L)).thenReturn(Optional.of(order));
+
+        service.sendSmsInstead(failedWhatsApp());
+
+        verifyNoInteractions(restTemplate);
+    }
+
+    @Test
+    void noLateSmsAboutADriverWhoLeft() {
+        Order order = storeOrder();
+        order.setStatus(Order.OrderStatus.PENDING);
+        order.setDriver(null);
+        when(orderRepository.findById(7L)).thenReturn(Optional.of(order));
+        MessageLog failed = failedWhatsApp();
+        failed.setMessageType(MessageLog.MessageType.O2O_DRIVER_ASSIGNED);
+
+        service.sendSmsInstead(failed);
+
+        verifyNoInteractions(restTemplate);
     }
 
     @Test

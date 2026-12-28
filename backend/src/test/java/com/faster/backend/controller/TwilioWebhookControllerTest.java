@@ -1,6 +1,9 @@
 package com.faster.backend.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -19,18 +22,20 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import com.faster.backend.entity.MessageLog;
 import com.faster.backend.repository.MessageLogRepository;
+import com.faster.backend.service.CommunicationService;
 
 /** Anybody could tell the server that a message had failed or arrived. */
 class TwilioWebhookControllerTest {
 
     private final MessageLogRepository logs = mock(MessageLogRepository.class);
-    private final MessageLog message = MessageLog.builder()
+    private final CommunicationService communication = mock(CommunicationService.class);
+    private final MessageLog message = MessageLog.builder().id(3L).channel("SMS")
             .status(MessageLog.DeliveryStatus.SENT).build();
 
     private MockMvc server(String authToken) {
         when(logs.findByProviderMessageId("SM1")).thenReturn(List.of(message));
         return MockMvcBuilders.standaloneSetup(new TwilioWebhookController(
-                logs, authToken, "https://faster.test")).build();
+                logs, authToken, "https://faster.test", communication)).build();
     }
 
     private static MockHttpServletRequestBuilder delivered() {
@@ -67,4 +72,38 @@ class TwilioWebhookControllerTest {
         server("").perform(delivered().header("X-Twilio-Signature", SIGNATURE))
                 .andExpect(status().isForbidden());
     }
+    private static final String UNDELIVERED = "9KMPl3OdWCiWS5YK2TLnTSa23xQ=";
+
+    private void undelivered(MockMvc server) throws Exception {
+        server.perform(post("/api/webhooks/twilio/status")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("MessageStatus", "undelivered")
+                .param("MessageSid", "SM1")
+                .param("AccountSid", "AC1")
+                .header("X-Twilio-Signature", UNDELIVERED))
+                .andExpect(status().isOk());
+    }
+
+    // Twilio can report the same failure twice.
+    @Test
+    void anUndeliveredWhatsAppGetsOneSms() throws Exception {
+        message.setChannel("WHATSAPP");
+        when(logs.markFailedOnce(eq(3L), anyString(), eq(MessageLog.DeliveryStatus.FAILED)))
+                .thenReturn(1, 0);
+        MockMvc server = server("test-token");
+
+        undelivered(server);
+        undelivered(server);
+
+        verify(communication, times(1)).sendSmsInstead(message);
+    }
+
+    @Test
+    void anUndeliveredSmsIsOnlyWrittenDown() throws Exception {
+        undelivered(server("test-token"));
+
+        assertEquals(MessageLog.DeliveryStatus.FAILED, message.getStatus());
+        verify(communication, never()).sendSmsInstead(any());
+    }
+
 }

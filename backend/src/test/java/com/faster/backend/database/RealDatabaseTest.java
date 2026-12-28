@@ -1,14 +1,64 @@
 package com.faster.backend.database;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import java.math.BigDecimal;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import javax.sql.DataSource;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.mock.http.client.MockClientHttpRequest;
+import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import com.faster.backend.controller.TwilioWebhookController;
 import com.faster.backend.dto.OrderSummary;
 import com.faster.backend.entity.Category;
 import com.faster.backend.entity.Item;
+import com.faster.backend.entity.MessageLog;
 import com.faster.backend.entity.Offer;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.CategoryRepository;
 import com.faster.backend.repository.ItemRepository;
+import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.repository.OfferRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
@@ -19,34 +69,6 @@ import com.faster.backend.service.LocationService;
 import com.faster.backend.service.OrderRequests;
 import com.faster.backend.service.OrderService;
 import com.faster.backend.service.UntakenOrders;
-import org.flywaydb.core.Flyway;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import org.springframework.jdbc.datasource.init.ScriptUtils;
-import org.springframework.transaction.support.TransactionTemplate;
-
-import javax.sql.DataSource;
-import java.math.BigDecimal;
-import java.sql.Connection;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.stream.LongStream;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Starts the whole backend on a real PostgreSQL and Redis, with nothing that
@@ -62,7 +84,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         "app.private-upload.dir=target/test-private-uploads",
         "firebase.service-account-path=",
         "twilio.account-sid=",
-        "twilio.auth-token=",
+        "twilio.auth-token=only-for-tests",
+        "twilio.whatsapp.order-placed-sid=HXplaced",
+        "app.base.url=https://faster.test",
         "spring.mail.host=localhost",
         "spring.mail.username="
 })
@@ -83,6 +107,9 @@ class RealDatabaseTest {
     @Autowired private OrderRequests orderRequests;
     @Autowired private DriverService driverService;
     @Autowired private UntakenOrders untakenOrders;
+    @Autowired private MessageLogRepository messageLogs;
+    @Autowired private RestTemplate restTemplate;
+    @Autowired private TwilioWebhookController twilioWebhook;
 
     // The start itself proves the rest: Hibernate compares every table with
     // the code and stops when a column is missing.
@@ -387,6 +414,73 @@ class RealDatabaseTest {
         start.countDown();
         answers.forEach(CompletableFuture::join);
         assertEquals(1, made.get());
+    }
+
+    // From the order to the SMS that replaces an undelivered WhatsApp message.
+    // Twilio is a fake: it answers inside this program.
+    @Test
+    void anUndeliveredWhatsAppMessageBecomesOneSms() throws Exception {
+        User store = users.save(person(User.Role.MERCHANT).fullName("Tony & Sons \u0641\u0631\u0646")
+                .storeLatitude(33.8938).storeLongitude(35.5018).build());
+        List<MultiValueMap<String, String>> sent = new CopyOnWriteArrayList<>();
+        ClientHttpRequestFactory real = restTemplate.getRequestFactory();
+        MockRestServiceServer.bindTo(restTemplate).build()
+                .expect(ExpectedCount.manyTimes(), requestTo(containsString("api.twilio.com")))
+                .andRespond(request -> {
+                    sent.add(UriComponentsBuilder.fromUriString("?"
+                            + ((MockClientHttpRequest) request).getBodyAsString()).build().getQueryParams());
+                    return withSuccess("{\"sid\":\"SM-real-" + sent.size() + "\"}",
+                            MediaType.APPLICATION_JSON).createResponse(request);
+                });
+        try {
+            Order order = orderService.createO2OOrder(store.getId(), "+96170123123", "Near the bank",
+                    new BigDecimal("10.00"), null, null, null, 33.8950, 35.5030);
+            List<MessageLog> logs = sentMessages(order.getId(), 1);
+            assertEquals("WHATSAPP", logs.get(0).getChannel());
+            assertEquals("HXplaced", decoded(sent.get(0), "ContentSid"));
+            assertTrue(decoded(sent.get(0), "ContentVariables")
+                    .contains("\"1\":\"Tony & Sons \u0641\u0631\u0646\""), sent.toString());
+
+            for (int twice = 0; twice < 2; twice++) {
+                assertEquals(200, twilioReports("SM-real-1", "undelivered"));
+            }
+            logs = sentMessages(order.getId(), 2);
+            Thread.sleep(500);
+            assertEquals(2, sent.size());
+            assertEquals("+96170123123", decoded(sent.get(1), "To"));
+            assertTrue(decoded(sent.get(1), "Body").contains(order.getTrackingCode() + "?k="));
+            assertEquals(List.of("SMS", "WHATSAPP"), logs.stream().map(MessageLog::getChannel).toList());
+            assertEquals(MessageLog.DeliveryStatus.FAILED, logs.get(1).getStatus());
+        } finally {
+            restTemplate.setRequestFactory(real);
+        }
+    }
+
+    private static String decoded(MultiValueMap<String, String> form, String name) {
+        return URLDecoder.decode(form.getFirst(name), StandardCharsets.UTF_8);
+    }
+
+    // Messages are sent by another thread. Newest first.
+    private List<MessageLog> sentMessages(Long order, int count) throws Exception {
+        List<MessageLog> logs = List.of();
+        for (int i = 0; i < 100; i++) {
+            logs = messageLogs.findByRelatedOrderIdOrderByCreatedAtDesc(order);
+            if (logs.size() == count && logs.get(0).getProviderMessageId() != null) {
+                return logs;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("expected " + count + " sent messages, got " + logs.size());
+    }
+
+    private int twilioReports(String sid, String status) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA1");
+        mac.init(new SecretKeySpec("only-for-tests".getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        String signature = Base64.getEncoder().encodeToString(mac.doFinal(
+                ("https://faster.test/api/webhooks/twilio/statusMessageSid" + sid + "MessageStatus" + status)
+                        .getBytes(StandardCharsets.UTF_8)));
+        return twilioWebhook.handleStatus(Map.of("MessageSid", sid, "MessageStatus", status), signature)
+                .getStatusCode().value();
     }
 
     private Long newDriver() {

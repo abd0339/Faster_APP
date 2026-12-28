@@ -5,6 +5,7 @@ import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
 import com.faster.backend.exception.BusinessException;
 import com.faster.backend.repository.MessageLogRepository;
+import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.UserRepository;
 import com.faster.backend.util.Mask;
 import com.faster.backend.util.PhoneNumbers;
@@ -17,40 +18,20 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 
 // ─────────────────────────────────────────────────────
 // CommunicationService — Twilio ONLY.
 //
-// FIX (channel default flipped): WhatsApp requires an
-// approved Meta Message Template for any message to someone
-// who hasn't messaged the business first — confirmed via
-// real testing that this blocks OTP, tracking links, and
-// broadcasts alike for brand-new recipients (error 63016,
-// every time, no exceptions). No approved template exists
-// yet. SMS has no such restriction and is proven 100%
-// reliable for real Lebanese numbers. SMS is now the
-// default/primary channel platform-wide; WhatsApp remains
-// available and will become useful again once a Message
-// Template is approved by Meta — a separate, future task.
-//
-// Much simpler than Vonage here: BOTH channels use the same
-// Messages API endpoint with simple Basic Auth (Account SID
-// + Auth Token) — no JWT, no private key file to manage.
-//
-// TWO CHANNELS, CALLER CHOOSES:
-//   Channel.SMS (default/primary) — sent through the
-//     Messaging Service (alphanumeric sender "FasterApp"
-//     with a real phone number as automatic fallback —
-//     Twilio picks whichever actually works per destination
-//     country, so Lebanon is handled correctly either way).
-//   Channel.WHATSAPP (available, not yet reliable for new
-//     contacts) — sent via the approved WhatsApp Business
-//     sender. Works fine for anyone who has messaged the
-//     business first; fails with error 63016 for anyone who
-//     hasn't, until a Message Template is approved.
+// SMS is the normal channel. WhatsApp is used only for the
+// messages that have a Meta-approved template (see
+// WhatsAppTemplates): a free text to a new contact is refused
+// (error 63016). When WhatsApp surely did not deliver, the
+// same news goes by SMS. Codes always go by SMS.
 //
 // Every message is logged to message_logs (channel + status)
 // for audit. A failed send NEVER throws back to the caller —
@@ -72,13 +53,9 @@ public class CommunicationService {
         private final PushNotificationService pushNotificationService;
         private final TrackingLinks trackingLinks;
         private final MessageLimitService messageLimits;
-
-        public enum Channel {
-                WHATSAPP, SMS
-        }
-
-        @Value("${twilio.default-channel:SMS}")
-        private String defaultChannelName;
+        private final WhatsAppTemplates whatsAppTemplates;
+        private final OrderRepository orderRepository;
+        private final ObjectMapper objectMapper;
 
         // ─── Twilio credentials — same for both channels ──
         @Value("${twilio.account-sid:}")
@@ -93,6 +70,9 @@ public class CommunicationService {
         // actually works for the destination country.
         @Value("${twilio.messaging-service-sid:}")
         private String twilioMessagingServiceSid;
+
+        @Value("${app.base.url:http://localhost:8080}")
+        private String baseUrl;
 
         private static final String TWILIO_MESSAGES_URL = "https://api.twilio.com/2010-04-01/Accounts/%s/Messages.json";
 
@@ -171,7 +151,7 @@ public class CommunicationService {
                 sendMessage(order.getOfflineCustomerPhone(),
                                 buildO2OMessage(order, trackingUrl),
                                 MessageLog.MessageType.O2O_TRACKING_LINK,
-                                order.getId(), order.getTrackingCode(), defaultChannel());
+                                order.getId(), order.getTrackingCode(), whatsAppTemplates.orderPlaced(order));
         }
 
         // Same push-first rule as the tracking link above.
@@ -215,7 +195,7 @@ public class CommunicationService {
                                                 + vehicleType + before(", ", plate, 20)
                                                 + ") is on the way. Track: " + trackingUrl,
                                 MessageLog.MessageType.O2O_DRIVER_ASSIGNED,
-                                order.getId(), order.getTrackingCode(), defaultChannel());
+                                order.getId(), order.getTrackingCode(), whatsAppTemplates.driverOnWay(order));
         }
 
         // The recipient knows from the first message that something is coming.
@@ -240,7 +220,7 @@ public class CommunicationService {
                 }
                 sendMessage(phone, "Faster App: " + text,
                                 MessageLog.MessageType.O2O_TRACKING_LINK,
-                                order.getId(), order.getTrackingCode(), defaultChannel());
+                                order.getId(), order.getTrackingCode(), null);
         }
 
         @Async("communicationExecutor")
@@ -266,7 +246,7 @@ public class CommunicationService {
 
                 sendMessage(driver.getPhone(), message,
                                 MessageLog.MessageType.DRIVER_DEBT_NOTIFICATION,
-                                null, null, defaultChannel());
+                                null, null, null);
         }
 
         private static String announcement(String text) {
@@ -307,39 +287,52 @@ public class CommunicationService {
 
                 sendMessage(phone, message,
                                 MessageLog.MessageType.PLATFORM_ANNOUNCEMENT,
-                                null, null, defaultChannel());
+                                null, null, null);
         }
 
         @Async("communicationExecutor")
         public void sendOtpMessage(String phone, String messageBody) {
-                sendOtpMessage(phone, messageBody, defaultChannel());
-        }
-
-        // Explicit channel choice — called when the user taps
-        // "Resend via SMS instead" after not receiving the
-        // WhatsApp OTP. See AuthService.resendOtp().
-        @Async("communicationExecutor")
-        public void sendOtpMessage(String phone, String messageBody, Channel channel) {
                 if (phone == null || phone.isBlank())
                         return;
                 sendMessage(phone, messageBody,
                                 MessageLog.MessageType.OTP_VERIFICATION,
-                                null, null, channel);
+                                null, null, null);
+        }
+
+        // Twilio reported later that a WhatsApp message did not arrive.
+        @Async("communicationExecutor")
+        public void sendSmsInstead(MessageLog failed) {
+                Long orderId = failed.getRelatedOrderId();
+                boolean over = orderId != null && orderRepository.findById(orderId)
+                                .map(order -> order.getStatus() == Order.OrderStatus.CANCELLED
+                                                || order.getStatus() == Order.OrderStatus.DELIVERED
+                                                // That driver has left the order again.
+                                                || failed.getMessageType() == MessageLog.MessageType.O2O_DRIVER_ASSIGNED
+                                                                && order.getDriver() == null)
+                                .orElse(true);
+                if (over) {
+                        return; // The news is old: an SMS now would only confuse.
+                }
+                sendMessage(failed.getRecipientPhone(), failed.getMessageBody(),
+                                failed.getMessageType(), orderId, failed.getTrackingCode(), null);
         }
 
         // ─────────────────────────────────────────────────
         // CORE SEND — routes to WhatsApp or SMS
         // ─────────────────────────────────────────────────
+        // text is what an SMS says. With a template the recipient gets the
+        // template on WhatsApp, and the text is kept for the SMS backup.
         private void sendMessage(
                         String toPhone, String text, MessageLog.MessageType type,
-                        Long orderId, String trackingCode, Channel channel) {
+                        Long orderId, String trackingCode, WhatsAppTemplates.Message template) {
 
-                String body = channel == Channel.SMS ? SmsText.clean(text) : text;
+                String channel = template == null ? "SMS" : "WHATSAPP";
+                String body = template == null ? SmsText.clean(text) : text;
                 MessageLog msgLog = MessageLog.builder()
                                 .recipientPhone(toPhone)
                                 .messageType(type)
                                 .provider("twilio")
-                                .channel(channel.name())
+                                .channel(channel)
                                 // Codes can reset a password: never store them.
                                 .messageBody(type == MessageLog.MessageType.OTP_VERIFICATION
                                                 ? body.replaceAll("\\b[0-9]{6}\\b", "******")
@@ -358,9 +351,9 @@ public class CommunicationService {
                 msgLog = messageLogRepository.save(msgLog);
 
                 try {
-                        String providerMessageId = (channel == Channel.WHATSAPP)
-                                        ? sendViaTwilioWhatsApp(toPhone, body)
-                                        : sendViaTwilioSms(toPhone, body);
+                        String providerMessageId = template == null
+                                        ? sendViaTwilioSms(toPhone, body)
+                                        : sendViaTwilioWhatsApp(toPhone, template);
 
                         msgLog.setStatus(MessageLog.DeliveryStatus.SENT);
                         msgLog.setProviderMessageId(providerMessageId);
@@ -376,6 +369,12 @@ public class CommunicationService {
 
                         log.error("❌ Message failed via twilio/{} to {} | type={} | error={}",
                                         channel, Mask.phone(toPhone), type, Mask.text(e.getMessage()));
+                        // Only when Twilio surely refused it. After a timeout the
+                        // message may be on its way, and two would be worse.
+                        if (template != null
+                                        && (e instanceof HttpClientErrorException || e instanceof Refused)) {
+                                sendMessage(toPhone, text, type, orderId, trackingCode, null);
+                        }
                 }
         }
 
@@ -430,13 +429,18 @@ public class CommunicationService {
         // whenever "To" has a whatsapp: prefix, exactly like it
         // auto-picks Alphanumeric vs phone number for plain SMS.
         // ─────────────────────────────────────────────────
-        private String sendViaTwilioWhatsApp(String toPhone, String body) {
+        private String sendViaTwilioWhatsApp(String toPhone, WhatsAppTemplates.Message template) {
                 String url = String.format(TWILIO_MESSAGES_URL, twilioAccountSid);
 
                 MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
                 form.add("To", "whatsapp:" + PhoneNumbers.normalize(toPhone));
                 form.add("MessagingServiceSid", twilioMessagingServiceSid);
-                form.add("Body", body);
+                form.add("ContentSid", template.contentSid());
+                form.add("ContentVariables", objectMapper.writeValueAsString(template.variables()));
+                // Twilio tells this address when the message did not arrive.
+                if (baseUrl.startsWith("https://")) {
+                        form.add("StatusCallback", baseUrl + "/api/webhooks/twilio/status");
+                }
 
                 return postToTwilio(url, form);
         }
@@ -460,8 +464,7 @@ public class CommunicationService {
                 Object errorCode = responseBody.get("error_code");
                 if (errorCode != null) {
                         Object errorMsg = responseBody.get("error_message");
-                        throw new BusinessException(
-                                        "Twilio error " + errorCode + ": " + errorMsg);
+                        throw new Refused("Twilio error " + errorCode + ": " + errorMsg);
                 }
 
                 return responseBody.get("sid").toString();
@@ -502,17 +505,10 @@ public class CommunicationService {
                 return part.isEmpty() ? "" : words + part;
         }
 
-        // ─────────────────────────────────────────────────
-        // HELPERS
-        // ─────────────────────────────────────────────────
-        private Channel defaultChannel() {
-                try {
-                        return Channel.valueOf(defaultChannelName.toUpperCase());
-                } catch (Exception e) {
-                        // Fallback if the configured value is invalid —
-                        // SMS, matching the platform default (WhatsApp
-                        // is blocked by Meta for new contacts).
-                        return Channel.SMS;
+        /** Twilio answered that it will not send this message. */
+        private static class Refused extends BusinessException {
+                Refused(String message) {
+                        super(message);
                 }
         }
 }

@@ -85,30 +85,28 @@ class AuthServiceSignUpTest {
         codeInTheDatabase(LocalDateTime.now().plusMinutes(9), 0);
         assertTrue(login().getRequiresOtp());
         verify(otpRepository, never()).deleteAllByUserId(any());
-        verify(communicationService, never()).sendOtpMessage(any(), any(), any());
+        verify(communicationService, never()).sendOtpMessage(any(), any());
     }
 
     @Test
     void aCodeThatCannotBeUsedIsReplaced() {
         codeInTheDatabase(LocalDateTime.now().plusSeconds(30), 0);
         assertTrue(login().getRequiresOtp());
-        verify(communicationService).sendOtpMessage(eq("+96170000007"), anyString(),
-                eq(CommunicationService.Channel.SMS));
+        verify(communicationService).sendOtpMessage(eq("+96170000007"), anyString());
     }
 
     @Test
     void aCodeWithoutAttemptsLeftIsReplaced() {
         codeInTheDatabase(LocalDateTime.now().plusMinutes(9), 3);
         assertTrue(login().getRequiresOtp());
-        verify(communicationService).sendOtpMessage(any(), anyString(), any());
+        verify(communicationService).sendOtpMessage(any(), anyString());
     }
 
     // WhatsApp is not approved yet: that code never arrived.
     @Test
     void aNewCodeGoesBySms() {
         assertTrue(auth.resendOtp("+96170000007").getMessage().contains("SMS"));
-        verify(communicationService).sendOtpMessage(eq("+96170000007"), anyString(),
-                eq(CommunicationService.Channel.SMS));
+        verify(communicationService).sendOtpMessage(eq("+96170000007"), anyString());
     }
 
     private RegisterRequest signUp(String phone, String password) {
@@ -132,7 +130,7 @@ class AuthServiceSignUpTest {
         assertFalse(sami.getIsPhoneVerified());
         verify(userRepository).save(sami);
         verify(otpRepository).deleteAllByUserId(7L);
-        verify(communicationService).sendOtpMessage(eq("+96170000008"), anyString(), any());
+        verify(communicationService).sendOtpMessage(eq("+96170000008"), anyString());
     }
 
     @Test

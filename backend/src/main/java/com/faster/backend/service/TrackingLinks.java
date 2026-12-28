@@ -36,7 +36,12 @@ public class TrackingLinks {
     }
 
     public String urlFor(String trackingCode) {
-        return baseUrl + "/tracking/public/" + trackingCode + "?k=" + keyFor(trackingCode);
+        return baseUrl + "/tracking/public/" + pathEndFor(trackingCode);
+    }
+
+    /** What follows /tracking/public/, for a button that already has the address. */
+    public String pathEndFor(String trackingCode) {
+        return trackingCode + "?k=" + keyFor(trackingCode);
     }
 
     public boolean isKeyFor(String trackingCode, String key) {

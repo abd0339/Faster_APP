@@ -3,6 +3,7 @@ package com.faster.backend.controller;
 import com.faster.backend.entity.MessageLog;
 import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.security.TwilioSignature;
+import com.faster.backend.service.CommunicationService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -41,11 +42,14 @@ public class TwilioWebhookController {
     private final MessageLogRepository messageLogRepository;
     private final String authToken;
     private final String url;
+    private final CommunicationService communicationService;
 
     public TwilioWebhookController(MessageLogRepository messageLogRepository,
             @Value("${twilio.auth-token:}") String authToken,
-            @Value("${app.base.url:http://localhost:8080}") String baseUrl) {
+            @Value("${app.base.url:http://localhost:8080}") String baseUrl,
+            CommunicationService communicationService) {
         this.messageLogRepository = messageLogRepository;
+        this.communicationService = communicationService;
         this.authToken = authToken;
         this.url = baseUrl + PATH;
     }
@@ -74,17 +78,28 @@ public class TwilioWebhookController {
                         .findByProviderMessageId(messageSid);
 
                 for (MessageLog msgLog : matches) {
-                    if ("delivered".equalsIgnoreCase(status)) {
+                    // WhatsApp also reports "read", sometimes without "delivered".
+                    if ("delivered".equalsIgnoreCase(status) || "read".equalsIgnoreCase(status)) {
                         msgLog.setStatus(MessageLog.DeliveryStatus.DELIVERED);
-                        msgLog.setDeliveredAt(LocalDateTime.now());
+                        if (msgLog.getDeliveredAt() == null) {
+                            msgLog.setDeliveredAt(LocalDateTime.now());
+                        }
+                        messageLogRepository.save(msgLog);
                     } else if ("failed".equalsIgnoreCase(status)
                             || "undelivered".equalsIgnoreCase(status)) {
-                        msgLog.setStatus(MessageLog.DeliveryStatus.FAILED);
-                        msgLog.setErrorMessage(
-                                "Twilio status: " + status
-                                + (errorCode != null ? " (error " + errorCode + ")" : ""));
+                        String error = "Twilio status: " + status
+                                + (errorCode != null ? " (error " + errorCode + ")" : "");
+                        if ("WHATSAPP".equals(msgLog.getChannel())) {
+                            if (messageLogRepository.markFailedOnce(msgLog.getId(), error,
+                                    MessageLog.DeliveryStatus.FAILED) == 1) {
+                                communicationService.sendSmsInstead(msgLog);
+                            }
+                        } else {
+                            msgLog.setStatus(MessageLog.DeliveryStatus.FAILED);
+                            msgLog.setErrorMessage(error);
+                            messageLogRepository.save(msgLog);
+                        }
                     }
-                    messageLogRepository.save(msgLog);
                 }
             }
 

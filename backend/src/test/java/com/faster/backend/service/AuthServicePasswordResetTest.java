@@ -94,7 +94,7 @@ class AuthServicePasswordResetTest {
 
         ArgumentCaptor<String> sms = ArgumentCaptor.forClass(String.class);
         verify(communicationService).sendOtpMessage(
-                eq(PHONE), sms.capture(), eq(CommunicationService.Channel.SMS));
+                eq(PHONE), sms.capture());
         assertTrue(sms.getValue().contains("password reset code is "));
         // Longer, or with non-ASCII characters, costs several times as much.
         assertTrue(sms.getValue().length() <= 160, sms.getValue());
