@@ -399,6 +399,25 @@ class StompChannelInterceptorTest {
                 () -> preSend("/topic/chat/50/2", principal(CUSTOMER_EMAIL)));
     }
 
+    // An admin reads a chat only after a reported problem, and it is noted:
+    // ChatService.readAsAdmin. A pattern would bring the chats along.
+    @Test
+    void anAdminHearsEveryTopicExceptTheChats() {
+        stubUser(ADMIN_EMAIL, User.Role.ADMIN, 4L);
+        chatOrder(Order.OrderStatus.PICKED_UP, 2L);
+
+        for (String topic : List.of("/topic/order/50", "/topic/driver/2", "/topic/merchant/3",
+                "/topic/driver-position/50", "/topic/admin/driver-debts", "/topic/admin/disputes")) {
+            assertDoesNotThrow(() -> preSend(topic, principal(ADMIN_EMAIL)), topic);
+        }
+        for (String topic : List.of("/topic/chat/50/2", "/topic/chat/**", "/topic/**", "/**",
+                "/topic/*/50/2", "/topic/ch?t/50/2", "/topic/{a}/{b}/{c}", "/topic/order/**",
+                "/topic/admin/../chat/50/2", "/topic/some-future-topic")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> preSend(topic, principal(ADMIN_EMAIL)), topic);
+        }
+    }
+
     @Test
     void theChatOfAnEndedOrderAndBrokenNamesAreRefused() {
         stubUser(CUSTOMER_EMAIL, User.Role.CUSTOMER, 1L);

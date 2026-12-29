@@ -16,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * STOMP channel interceptor — authenticates the session on connect and
@@ -156,7 +157,11 @@ public class StompChannelInterceptor implements ChannelInterceptor {
         boolean isAdmin = user.getRole() == User.Role.ADMIN;
 
         if (isAdmin) {
-            return; // Admin sees everything — dashboards need this.
+            if (!ADMIN_TOPICS.matcher(destination).matches()) {
+                throw new IllegalArgumentException(
+                        "Not authorized to subscribe to " + destination);
+            }
+            return;
         }
 
         if (destination.startsWith("/topic/admin/")) {
@@ -203,6 +208,12 @@ public class StompChannelInterceptor implements ChannelInterceptor {
         throw new IllegalArgumentException(
                 "Not authorized to subscribe to " + destination);
     }
+
+    // Everything the dashboards need, but no chats: those only through
+    // ChatService.readAsAdmin, after a reported problem. Whole names only,
+    // because the broker would also accept patterns such as "/topic/**".
+    private static final Pattern ADMIN_TOPICS = Pattern.compile(
+            "/topic/(exchange-rate|admin/[a-z-]+|(order|driver|merchant|driver-position)/[0-9]+)");
 
     private void requireOwnId(String destination, String prefix,
                                User user, User.Role expectedRole) {
