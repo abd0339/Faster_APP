@@ -16,6 +16,8 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../../../core/utils/money.dart';
+import '../widgets/combo_sheet.dart';
+import '../widgets/offer_period.dart';
 
 class MerchantOffersScreen extends StatefulWidget {
   const MerchantOffersScreen({super.key});
@@ -227,15 +229,37 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
           Positioned(
             bottom: 24,
             right: 24,
-            child: FloatingActionButton.extended(
-              heroTag: 'offer_fab',
-              onPressed: () => _showOfferSheet(),
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.background,
-              icon: const Icon(Icons.add_rounded),
-              label: Text('New Offer',
-                  style: AppTextStyles.labelLarge
-                      .copyWith(color: AppColors.background)),
+            left: 24,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                FloatingActionButton.extended(
+                  heroTag: 'combo_fab',
+                  onPressed: _isLoading ? null : () => _showComboSheet(),
+                  backgroundColor: AppColors.surface,
+                  foregroundColor: AppColors.primary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: AppColors.primary),
+                  ),
+                  icon: const Icon(Icons.library_add_outlined),
+                  label: Text('Combination',
+                      style: AppTextStyles.labelLarge
+                          .copyWith(color: AppColors.primary)),
+                ),
+                FloatingActionButton.extended(
+                  heroTag: 'offer_fab',
+                  onPressed: () => _showOfferSheet(),
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.background,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text('New Offer',
+                      style: AppTextStyles.labelLarge
+                          .copyWith(color: AppColors.background)),
+                ),
+              ],
             ),
           ),
         ],
@@ -292,7 +316,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
       onRefresh: _loadAll,
       color: AppColors.primary,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 100),
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 160),
         itemCount: offers.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (_, i) => _buildCard(offers[i] as Map<String, dynamic>),
@@ -319,7 +343,11 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
     final cats = (offer['appliedToCategories'] as List?) ?? [];
     final items = (offer['appliedToItems'] as List?) ?? [];
     String scopeLabel = 'Entire store';
-    if (cats.isNotEmpty && items.isEmpty) {
+    if (offer['combo'] == true) {
+      final parts = (offer['comboItems'] as List?) ?? [];
+      scopeLabel =
+          parts.map((p) => '${p['quantity']} × ${p['name']}').join(' + ');
+    } else if (cats.isNotEmpty && items.isEmpty) {
       scopeLabel = cats.map((c) => c['name']).join(', ');
     } else if (items.isNotEmpty) {
       scopeLabel =
@@ -461,7 +489,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                     child: Text(scopeLabel,
                         style: AppTextStyles.caption
                             .copyWith(color: AppColors.primary),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis),
                   ),
                 ]),
@@ -548,8 +576,13 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                     ),
                   ),
                   const Spacer(),
-                  _actionBtn(Icons.edit_outlined, AppColors.primary, 'Edit',
-                      () => _showOfferSheet(existing: offer)),
+                  _actionBtn(
+                      Icons.edit_outlined,
+                      AppColors.primary,
+                      'Edit',
+                      () => offer['combo'] == true
+                          ? _showComboSheet(existing: offer)
+                          : _showOfferSheet(existing: offer)),
                   const SizedBox(width: 8),
                   _actionBtn(
                       Icons.delete_outline_rounded,
@@ -595,6 +628,19 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
     return '${fmt(s)} → ${fmt(e)}';
   }
 
+  // ─── COMBINATION SHEET ────────────────────────────
+  void _showComboSheet({Map<String, dynamic>? existing}) {
+    showComboSheet(
+      context,
+      existing: existing,
+      categories: _categories,
+      items: _allItems,
+      onSave: (body) => existing == null
+          ? _createOffer(body)
+          : _updateOffer(existing['id'] as int, body),
+    );
+  }
+
   // ─── OFFER SHEET ──────────────────────────────────
   void _showOfferSheet({Map<String, dynamic>? existing}) {
     final isEdit = existing != null;
@@ -608,8 +654,8 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
     final formKey = GlobalKey<FormState>();
 
     String selectedType = existing?['offerType'] as String? ?? 'PERCENTAGE';
-    DateTime? startDate = _parseDate(existing?['startDate']);
-    DateTime? endDate = _parseDate(existing?['endDate']);
+    DateTime? startDate = OfferPeriod.parse(existing?['startDate']);
+    DateTime? endDate = OfferPeriod.parse(existing?['endDate']);
 
     // ─── Scope selection ──────────────────────────────
     // scopeMode: 'all' | 'categories' | 'items'
@@ -809,34 +855,12 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                         Text('Offer Period',
                             style: AppTextStyles.headlineSmall),
                         const SizedBox(height: 10),
-                        Row(children: [
-                          Expanded(
-                            child: _dateTile(
-                              label: 'Start',
-                              date: startDate,
-                              onTap: () async {
-                                final d = await _pickDate(ctx, startDate);
-                                if (d != null) {
-                                  setSheet(() => startDate = d);
-                                }
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: _dateTile(
-                              label: 'End',
-                              date: endDate,
-                              onTap: () async {
-                                final d = await _pickDate(ctx, endDate,
-                                    first: startDate);
-                                if (d != null) {
-                                  setSheet(() => endDate = d);
-                                }
-                              },
-                            ),
-                          ),
-                        ]),
+                        OfferPeriod(
+                          start: startDate,
+                          end: endDate,
+                          onStart: (d) => setSheet(() => startDate = d),
+                          onEnd: (d) => setSheet(() => endDate = d),
+                        ),
                         const SizedBox(height: 24),
 
                         // ─────────────────────────────
@@ -1088,23 +1112,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                               if (usageLimitCtrl.text.isNotEmpty)
                                 'usageLimit':
                                     int.tryParse(usageLimitCtrl.text.trim()),
-                              if (startDate != null)
-                                'startDate': startDate!
-                                    .toIso8601String()
-                                    .split('.')
-                                    .first,
-                              if (endDate != null)
-                                // The chosen end date is the offer's last day.
-                                'endDate': DateTime(
-                                        endDate!.year,
-                                        endDate!.month,
-                                        endDate!.day,
-                                        23,
-                                        59,
-                                        59)
-                                    .toIso8601String()
-                                    .split('.')
-                                    .first,
+                              ...OfferPeriod.toJson(startDate, endDate),
                               // Scope
                               'scope': switch (scopeMode) {
                                 'categories' => 'CATEGORIES',
@@ -1180,82 +1188,6 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
     );
   }
 
-  Widget _dateTile({
-    required String label,
-    required DateTime? date,
-    required VoidCallback onTap,
-  }) {
-    return Tappable(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: AppColors.glassWhite,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: date != null
-                ? AppColors.primary.withValues(alpha: 0.5)
-                : AppColors.glassBorder,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label,
-                style:
-                    AppTextStyles.caption.copyWith(color: AppColors.textHint)),
-            const SizedBox(height: 4),
-            Text(
-              date != null
-                  ? '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}'
-                  : 'Tap to set',
-              style: AppTextStyles.bodyMedium.copyWith(
-                color:
-                    date != null ? AppColors.textPrimary : AppColors.textHint,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<DateTime?> _pickDate(BuildContext ctx, DateTime? initial,
-      {DateTime? first}) {
-    final firstDate = first ?? DateTime.now().subtract(const Duration(days: 1));
-
-    // CRITICAL: initialDate must not be before firstDate
-    DateTime safeInitial = initial ?? DateTime.now();
-    if (safeInitial.isBefore(firstDate)) {
-      safeInitial = firstDate;
-    }
-
-    return showDatePicker(
-      context: ctx,
-      initialDate: safeInitial,
-      firstDate: firstDate,
-      lastDate: DateTime.now().add(const Duration(days: 730)),
-      builder: (ctx, child) => Theme(
-        data: ThemeData.dark().copyWith(
-          colorScheme: const ColorScheme.dark(
-            primary: AppColors.primary,
-            surface: AppColors.surface,
-          ),
-        ),
-        child: child!,
-      ),
-    );
-  }
-
-  DateTime? _parseDate(dynamic d) {
-    if (d == null) return null;
-    try {
-      return DateTime.parse(d.toString());
-    } catch (_) {
-      return null;
-    }
-  }
-
   // FIX: "live" used to mean only isActive==true, which is true the
   // instant an offer is created regardless of its start date — a
   // future-dated offer (startDate still ahead of now) showed as "Live"
@@ -1267,8 +1199,8 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
   bool _isLive(dynamic offer) {
     if (offer['isActive'] != true) return false;
     final now = DateTime.now();
-    final start = _parseDate(offer['startDate']);
-    final end = _parseDate(offer['endDate']);
+    final start = OfferPeriod.parse(offer['startDate']);
+    final end = OfferPeriod.parse(offer['endDate']);
     if (start != null && start.isAfter(now)) return false;
     if (end != null && end.isBefore(now)) return false;
     return true;

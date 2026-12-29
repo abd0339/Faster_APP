@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_text_styles.dart';
@@ -134,3 +135,10 @@ class _SourceTile extends StatelessWidget {
     );
   }
 }
+
+/// Why the phone gave no picture.
+String pictureErrorMessage(PlatformException e) =>
+    e.code.endsWith('access_denied')
+        ? 'Allow camera and photo access for Faster in your phone settings, '
+            'then try again.'
+        : 'Could not open the picture. Please try another one.';

@@ -38,6 +38,8 @@ class ApiConstants {
   static const String items = '/api/merchant/items';
   static const String schedule = '/api/merchant/schedule';
   static const String offers = '/api/merchant/offers';
+  static const String storePage = '/api/merchant/store';
+  static const String storeCover = '/api/merchant/store/cover';
   static const String scheduleBulk = '/api/merchant/schedule/bulk';
   static const String merchantLocation = '/api/merchant/location';
   static const String customerLookup = '/api/merchant/customer/lookup';
@@ -120,13 +122,15 @@ class ApiConstants {
       '/api/admin/orders/price-flagged';
   static const String adminOrdersDistanceFlagged =
       '/api/admin/orders/distance-flagged';
-  static const String allStores = '/api/store/all';
 
   // ─── Admin — dynamic ──────────────────────────────
   static String adminUserById(int id) => '/api/admin/users/$id';
   static String adminBlockUser(int id) => '/api/admin/users/$id/block';
   static String adminUserName(int id) => '/api/admin/users/$id/name';
   static String adminUserPhoto(int id) => '/api/admin/users/$id/photo';
+  static String adminUserCover(int id) => '/api/admin/users/$id/cover';
+  static String adminReview(int id, {required bool hidden}) =>
+      '/api/admin/feedback/$id/review?hidden=$hidden';
   static String adminUnblockUser(int id) => '/api/admin/users/$id/unblock';
   static String adminDeactivateUser(int id) =>
       '/api/admin/users/$id/deactivate';
@@ -151,7 +155,19 @@ class ApiConstants {
 
   // ─── Public ───────────────────────────────────────
   static String storeMenu(int merchantId) => '/api/store/$merchantId/menu';
-  static String storeStatus(int merchantId) => '/api/store/$merchantId/status';
+  static const String browseStores = '/api/store/browse';
+  static String storeDetails(int merchantId) =>
+      '/api/store/$merchantId/details';
+  static String storeReviews(int merchantId) =>
+      '/api/store/$merchantId/reviews';
+
+  // ─── Reviews of a store (signed in) ───────────────
+  static String reviewStore(int merchantId) =>
+      '/api/store-reviews/store/$merchantId';
+  static String canReviewStore(int merchantId) =>
+      '/api/store-reviews/store/$merchantId/allowed';
+  static String reviewById(int id) => '/api/store-reviews/$id';
+  static String reportReview(int id) => '/api/store-reviews/$id/report';
   // Human-facing page URL (served by Flutter itself)
   static String trackOrder(String code) => '/tracking/public/$code';
 

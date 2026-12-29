@@ -51,12 +51,7 @@ class _ProfilePhotoEditorState extends State<ProfilePhotoEditor> {
           source: source, maxWidth: 800, maxHeight: 800, imageQuality: 85);
     } on PlatformException catch (e) {
       if (!mounted) return;
-      AppToast.error(
-          context,
-          e.code.endsWith('access_denied')
-              ? 'Allow camera and photo access for Faster in your phone '
-                  'settings, then try again.'
-              : 'Could not open the picture. Please try another one.');
+      AppToast.error(context, pictureErrorMessage(e));
       return;
     }
     if (picked == null || !mounted) return;

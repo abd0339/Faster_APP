@@ -15,6 +15,7 @@ import '../../../shared/widgets/tappable.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
+import '../../merchant/widgets/store_page_editor.dart';
 import '../widgets/profile_photo_editor.dart';
 
 /// Opens [AccountScreen]; sits in the header of every dashboard.
@@ -139,6 +140,8 @@ class AccountScreen extends StatelessWidget {
                   ],
                 ),
               ),
+            if (state is AuthSuccess && state.role == 'MERCHANT')
+              const StorePageEditor(),
             const SizedBox(height: AppSpacing.xl),
             AppButton(
               label: 'Log Out',
