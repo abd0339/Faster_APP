@@ -212,8 +212,9 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
               foregroundColor: AppColors.background,
               icon: const Icon(Icons.shopping_cart_rounded),
               label: Text(
-                '${cartCount == 1 ? '1 item' : '$cartCount items'} · '
-                '${money(CartService.instance.subtotal)}',
+                // No sum: the offer is only taken off in the cart.
+                'View cart · '
+                '${cartCount == 1 ? '1 item' : '$cartCount items'}',
                 style: AppTextStyles.labelLarge
                     .copyWith(color: AppColors.background),
               ),

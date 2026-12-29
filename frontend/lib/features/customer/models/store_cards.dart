@@ -96,6 +96,14 @@ class StoreOffer {
         prepMinutes = (json['prepMinutes'] as num?)?.toInt() ?? 0,
         store = StoreSummary.fromJson(json['store'] as Map<String, dynamic>);
 
+  /// The item an offer on single items makes the cheapest.
+  OfferPart? get cheapest {
+    final reduced = items.where((i) => !isCombo && i.offerPrice != null);
+    return reduced.isEmpty
+        ? null
+        : reduced.reduce((a, b) => b.offerPrice! < a.offerPrice! ? b : a);
+  }
+
   bool get isForWholeStore => items.isEmpty && categories.isEmpty;
 
   /// "1 × Burger, 2 × Cola", or what the offer is for.

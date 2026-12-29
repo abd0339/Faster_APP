@@ -57,7 +57,7 @@ class OfferCard extends StatelessWidget {
                   style: AppTextStyles.bodyMedium,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis),
-              if (offer.isCombo) ...[
+              if (offer.isCombo || offer.cheapest != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 OfferPrice(offer: offer),
               ],
@@ -86,7 +86,8 @@ class OfferCard extends StatelessWidget {
   }
 }
 
-/// The price of a combination and, crossed out, the price without the offer.
+/// The price of a combination, or of the cheapest item of the offer, and,
+/// crossed out, the price without the offer.
 class OfferPrice extends StatelessWidget {
   final StoreOffer offer;
 
@@ -94,12 +95,15 @@ class OfferPrice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final normal = offer.normalPrice ?? 0;
-    final now = offer.offerPrice ?? normal;
+    final item = offer.cheapest;
+    final normal = item?.price ?? offer.normalPrice ?? 0;
+    final now = item?.offerPrice ?? offer.offerPrice ?? normal;
     return Wrap(
       spacing: AppSpacing.sm,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        if (item != null && offer.items.length > 1)
+          Text('From', style: AppTextStyles.bodyMedium),
         Text(money(now), style: AppTextStyles.price),
         if (now < normal)
           Text(

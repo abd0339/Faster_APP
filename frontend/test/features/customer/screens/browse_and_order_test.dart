@@ -84,7 +84,16 @@ void main() {
     expect(find.byType(CustomerStoreMenuScreen), findsOneWidget);
     expect({for (final i in cart.items) i.itemId: i.quantity}, {1: 1, 2: 2});
     expect(cart.merchantId, 7);
-    expect(find.text('3 items · \$14.00'), findsOneWidget);
+    expect(find.text('View cart · 3 items'), findsOneWidget);
+    await end(tester);
+  });
+
+  testWidgets('an offer on one item shows its new price', (tester) async {
+    api.on('GET /api/store/browse', browseJson(offers: [itemOfferJson()]));
+    await openStores(tester);
+    expect(find.text('\$8.00'), findsOneWidget);
+    expect(find.text('\$10.00'), findsOneWidget);
+    expect(find.text('From'), findsNothing);
     await end(tester);
   });
 

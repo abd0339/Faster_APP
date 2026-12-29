@@ -319,16 +319,18 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        for (final offer in offers)
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.md),
-            child: SizedBox(
-              width: width,
-              child: OfferCard(offer: offer, onTap: () => _openOffer(offer)),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final offer in offers)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.md),
+              child: SizedBox(
+                width: width,
+                child: OfferCard(offer: offer, onTap: () => _openOffer(offer)),
+              ),
             ),
-          ),
-      ]),
+        ]),
+      ),
     );
   }
 
