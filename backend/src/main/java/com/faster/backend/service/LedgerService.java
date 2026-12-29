@@ -555,7 +555,15 @@ public class LedgerService {
                 .processedBy(adminId)
                 .build();
 
-        return ledgerRepository.save(entry);
+        LedgerEntry saved = ledgerRepository.save(entry);
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(
+                "/topic/merchant/" + merchantId,
+                (Object) Map.of("type", "PAYMENT_RECEIVED",
+                        "message", "Payment of $" + amountPaid + " received. "
+                                + (newBalance.signum() == 0 ? "Your commission is paid."
+                                        : "Still due: $" + newBalance + "."),
+                        "remainingDebt", newBalance)));
+        return saved;
     }
 
     private static final int NEWEST = 500;
@@ -600,6 +608,22 @@ public class LedgerService {
                         ? driver.blockedText()
                         : "Account active. Accumulated commission: $"
                                 + debt);
+    }
+
+    // ─────────────────────────────────────────────────
+    // WHAT A STORE OWES
+    // "today" is the commission of delivered orders that the coming night
+    // adds to currentDebt.
+    // ─────────────────────────────────────────────────
+    public Map<String, Object> getStoreDebtSummary(Long merchantId) {
+        BigDecimal owed = ledgerRepository.getLatestBalance(merchantId);
+        return Map.of(
+                "currentDebt", owed != null ? owed : BigDecimal.ZERO,
+                "today", ledgerRepository.storeCommissionNotBilled()
+                        .getOrDefault(merchantId, BigDecimal.ZERO),
+                "ratePercent", formatRatePercent(pricingService.getMerchantCommissionRate()),
+                "currency", "USD",
+                "paymentMethods", List.of("OMT", "WishMoney"));
     }
 
     // ─────────────────────────────────────────────────

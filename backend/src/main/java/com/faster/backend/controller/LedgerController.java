@@ -51,17 +51,20 @@ public class LedgerController {
     }
 
     // ─── GET /api/ledger/my/debt ──────────────────────
-    // Driver sees current debt + block status
+    // Driver or store sees what they owe
     @GetMapping("/my/debt")
     public ResponseEntity<?> getMyDebt(
             Authentication auth) {
 
         User user = authResolver.resolve(auth);
 
+        if (user.getRole() == User.Role.MERCHANT) {
+            return ResponseEntity.ok(ledgerService.getStoreDebtSummary(user.getId()));
+        }
         if (user.getRole() != User.Role.DRIVER) {
             return ResponseEntity.badRequest().body(
                 Map.of("message",
-                       "Only drivers have debt"));
+                       "Only drivers and stores have debt"));
         }
 
         return ResponseEntity.ok(

@@ -3,6 +3,7 @@ package com.faster.backend.controller;
 import com.faster.backend.dto.AdminStatsResponse;
 import com.faster.backend.dto.AdminUserResponse;
 import com.faster.backend.dto.DebtSettlementRequest;
+import com.faster.backend.dto.LedgerSummary;
 import com.faster.backend.entity.LedgerEntry;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
@@ -257,12 +258,23 @@ public class AdminController {
         // ─────────────────────────────────────────────────
 
         // GET /api/admin/ledger
+        // Filters: role (DRIVER, MERCHANT), kind (COMMISSION, PAYMENT,
+        // CORRECTION) and userId.
         @GetMapping("/ledger")
         public ResponseEntity<List<LedgerEntry>> getFullLedger(
                         @RequestParam(defaultValue = Paging.FROM_THE_NEWEST) long before,
-                        @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit) {
+                        @RequestParam(defaultValue = Paging.LIMIT_OF_OLD_APPS) int limit,
+                        @RequestParam(required = false) User.Role role,
+                        @RequestParam(required = false) LedgerEntry.Kind kind,
+                        @RequestParam(defaultValue = "0") long userId) {
                 return ResponseEntity.ok(
-                                adminService.getFullLedger(before, limit));
+                                adminService.getFullLedger(before, limit, role, kind, userId));
+        }
+
+        // GET /api/admin/ledger/summary
+        @GetMapping("/ledger/summary")
+        public LedgerSummary getLedgerSummary() {
+                return adminService.getLedgerSummary();
         }
 
         // GET /api/admin/ledger/driver/{id}

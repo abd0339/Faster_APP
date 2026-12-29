@@ -2,6 +2,7 @@ package com.faster.backend.service;
 
 import com.faster.backend.dto.AdminStatsResponse;
 import com.faster.backend.dto.AdminUserResponse;
+import com.faster.backend.dto.LedgerSummary;
 import com.faster.backend.entity.DriverDocumentType;
 import com.faster.backend.entity.LedgerEntry;
 import com.faster.backend.entity.Order;
@@ -26,6 +27,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -162,16 +164,30 @@ public class AdminService {
                 User.Role.DRIVER, User.DriverVerificationStatus.SUBMITTED));
     }
 
+    // What a store owes is in the ledger, not on the user like for drivers.
     private List<AdminUserResponse> mapUsers(List<User> users) {
-        return users.stream()
+        List<AdminUserResponse> responses = users.stream()
                 .map(AdminUserResponse::from)
                 .collect(Collectors.toList());
+        if (responses.stream().anyMatch(user -> user.getRole() == User.Role.MERCHANT)) {
+            Map<Long, BigDecimal> owed = ledgerRepository.storeBalances();
+            Map<Long, BigDecimal> today = ledgerRepository.storeCommissionNotBilled();
+            responses.stream().filter(user -> user.getRole() == User.Role.MERCHANT).forEach(store -> {
+                store.setDebtAmount(owed.getOrDefault(store.getId(), BigDecimal.ZERO));
+                store.setCommissionToday(today.getOrDefault(store.getId(), BigDecimal.ZERO));
+            });
+        }
+        return responses;
+    }
+
+    private AdminUserResponse toResponse(User user) {
+        return mapUsers(List.of(user)).get(0);
     }
 
     public AdminUserResponse getUserById(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new NotFoundException("User not found"));
-        return AdminUserResponse.from(user);
+        return toResponse(user);
     }
 
     // ─── Block user manually ──────────────────────────
@@ -194,7 +210,7 @@ public class AdminService {
         stopDriver(user, user.blockedText());
         disconnect(user);
 
-        return AdminUserResponse.from(user);
+        return toResponse(user);
     }
 
     // An open app would otherwise go on receiving this user's orders.
@@ -269,7 +285,7 @@ public class AdminService {
         user.setIsBlocked(false);
         user.setBlockReason(null);
         userRepository.save(user);
-        return AdminUserResponse.from(user);
+        return toResponse(user);
     }
 
     // ─── Deactivate user account ──────────────────────
@@ -282,7 +298,7 @@ public class AdminService {
         userRepository.save(user);
         stopDriver(user, "Your account has been deactivated. Contact support.");
         disconnect(user);
-        return AdminUserResponse.from(user);
+        return toResponse(user);
     }
 
     // ─── Permanently delete a user ────────────────────
@@ -429,12 +445,30 @@ public class AdminService {
         User driver = userRepository.findById(driverId)
                 .orElseThrow(() -> new NotFoundException(
                         "Driver not found"));
-        return AdminUserResponse.from(driver);
+        return toResponse(driver);
     }
 
     // ─── Get full platform ledger ─────────────────────
-    public List<LedgerEntry> getFullLedger(long before, int limit) {
-        return ledgerRepository.findAllWithOrder(before, Paging.of(limit));
+    /** Role and kind may be null for all; userId 0 is everybody. */
+    public List<LedgerEntry> getFullLedger(long before, int limit,
+            User.Role role, LedgerEntry.Kind kind, long userId) {
+        return ledgerRepository.findForAdmin(before,
+                role != null ? List.of(role) : List.of(User.Role.values()),
+                kind != null ? kind.categories() : List.of(LedgerEntry.EntryCategory.values()),
+                userId, Paging.of(limit));
+    }
+
+    public LedgerSummary getLedgerSummary() {
+        LocalDateTime monthStart = BusinessDay.startOf(BusinessDay.today().withDayOfMonth(1));
+        return new LedgerSummary(
+                userRepository.sumDriverDebt(),
+                ledgerRepository.storeBalances().values().stream()
+                        .filter(owed -> owed.signum() > 0)
+                        .reduce(BigDecimal.ZERO, BigDecimal::add),
+                ledgerRepository.storeCommissionNotBilled().values().stream()
+                        .reduce(BigDecimal.ZERO, BigDecimal::add),
+                ledgerRepository.sumPaymentsSince(monthStart),
+                ledgerRepository.getPlatformRevenueInRange(monthStart, LocalDateTime.now()));
     }
 
     // ─── Get all driver commission entries ────────────

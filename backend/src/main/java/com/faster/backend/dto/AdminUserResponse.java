@@ -25,6 +25,9 @@ public class AdminUserResponse {
     private String rejectionReason;
     private Boolean isEmailVerified;
     private BigDecimal debtAmount;
+    // Stores only: commission of delivered orders that the coming night adds
+    // to debtAmount.
+    private BigDecimal commissionToday;
     private User.DriverMode driverMode;
     private Boolean isOnline;
     private LocalDateTime createdAt;

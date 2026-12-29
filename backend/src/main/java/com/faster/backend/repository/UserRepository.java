@@ -26,6 +26,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
 
+    // ─── What all drivers owe together ────────────────
+    @Query("SELECT COALESCE(SUM(u.debtAmount), 0) FROM User u " +
+           "WHERE u.role = 'DRIVER' AND u.debtAmount > 0")
+    java.math.BigDecimal sumDriverDebt();
+
     // ─── Find a user by their : ──────────
     // Used during login to check if the phone exists
     Optional<User> findByPhone(String phone);

@@ -1,10 +1,12 @@
 package com.faster.backend.dto;
 
 import com.faster.backend.entity.LedgerEntry;
+import com.faster.backend.util.UtcTimestampSerializer;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import tools.jackson.databind.annotation.JsonSerialize;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -23,6 +25,7 @@ public class LedgerResponse {
     private String description;
     private String paymentReference;
     private String orderTrackingCode;
+    @JsonSerialize(using = UtcTimestampSerializer.class)
     private LocalDateTime createdAt;
 
     // ─── Build from LedgerEntry entity ───────────────

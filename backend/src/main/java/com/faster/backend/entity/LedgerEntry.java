@@ -1,11 +1,16 @@
 package com.faster.backend.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.faster.backend.util.UtcTimestampSerializer;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.Hibernate;
+import tools.jackson.databind.annotation.JsonSerialize;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Entity
 @Table(name = "ledger_entries", indexes = {
@@ -35,6 +40,26 @@ public class LedgerEntry {
     @JoinColumn(name = "user_id", nullable = false)
     @JsonIgnore
     private User user;
+
+    // For the admin's list. Null where the query did not load the user.
+    @JsonProperty("userId")
+    public Long userId() {
+        return userLoaded() ? user.getId() : null;
+    }
+
+    @JsonProperty("userName")
+    public String userName() {
+        return userLoaded() ? user.getFullName() : null;
+    }
+
+    @JsonProperty("userRole")
+    public User.Role userRole() {
+        return userLoaded() ? user.getRole() : null;
+    }
+
+    private boolean userLoaded() {
+        return user != null && Hibernate.isInitialized(user);
+    }
 
     // ─── Which order triggered this entry ────────────
     @ManyToOne(fetch = FetchType.LAZY)
@@ -92,6 +117,7 @@ public class LedgerEntry {
 
     // ─── Timestamp ────────────────────────────────────
     @Column(updatable = false, nullable = false)
+    @JsonSerialize(using = UtcTimestampSerializer.class)
     private LocalDateTime createdAt;
 
     @PrePersist
@@ -125,5 +151,22 @@ public class LedgerEntry {
         // Other
         ADJUSTMENT,          // Admin manual correction
         REFUND               // Order cancelled/refunded
+    }
+
+    /** How the admin sorts the list. */
+    public enum Kind {
+        COMMISSION(EntryCategory.DRIVER_COMMISSION, EntryCategory.MERCHANT_COMMISSION),
+        PAYMENT(EntryCategory.DRIVER_SETTLEMENT, EntryCategory.MERCHANT_SETTLEMENT),
+        CORRECTION(EntryCategory.REFUND, EntryCategory.ADJUSTMENT);
+
+        private final List<EntryCategory> categories;
+
+        Kind(EntryCategory... categories) {
+            this.categories = List.of(categories);
+        }
+
+        public List<EntryCategory> categories() {
+            return categories;
+        }
     }
 }
