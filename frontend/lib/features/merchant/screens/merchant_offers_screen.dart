@@ -6,8 +6,10 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
+import '../../../core/utils/dates.dart';
 import '../../../core/utils/offer_label.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/price.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/app_input.dart';
@@ -15,7 +17,6 @@ import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
 import '../../../shared/widgets/tappable.dart';
-import '../../../core/utils/money.dart';
 import '../widgets/combo_sheet.dart';
 import '../widgets/offer_period.dart';
 
@@ -482,7 +483,7 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
 
                 // ─── Scope label ────────────────
                 Row(children: [
-                  const Icon(Icons.tag_rounded,
+                  const Icon(Icons.local_offer_outlined,
                       size: 13, color: AppColors.primary),
                   const SizedBox(width: 4),
                   Expanded(
@@ -617,15 +618,12 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
     );
   }
 
-  String _formatDates(dynamic s, dynamic e) {
-    String fmt(dynamic d) {
-      if (d == null) return '?';
-      final str = d.toString();
-      return str.length >= 10 ? str.substring(0, 10) : str;
-    }
-
-    if (s == null && e == null) return 'No date set';
-    return '${fmt(s)} → ${fmt(e)}';
+  String _formatDates(Object? from, Object? until) {
+    final start = OfferPeriod.parse(from), end = OfferPeriod.parse(until);
+    if (start == null && end == null) return 'Always';
+    if (start == null) return 'Until ${shortDate(end!)}';
+    if (end == null) return 'From ${shortDate(start)}';
+    return '${shortDate(start)} to ${shortDate(end)}';
   }
 
   // ─── COMBINATION SHEET ────────────────────────────
@@ -1065,11 +1063,9 @@ class _MerchantOffersScreenState extends State<MerchantOffersScreen>
                                             style: AppTextStyles.bodyMedium,
                                           ),
                                         ),
-                                        Text(
-                                          money(itemMap['price']),
-                                          style: AppTextStyles.caption.copyWith(
-                                              color: AppColors.primary),
-                                        ),
+                                        const SizedBox(width: 12),
+                                        Price(itemMap['price'],
+                                            align: CrossAxisAlignment.end),
                                       ]),
                                     ),
                                   );
