@@ -3,13 +3,17 @@ package com.faster.backend.repository;
 import com.faster.backend.entity.OrderFeedback;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 
 @Repository
 public interface OrderFeedbackRepository
@@ -19,8 +23,40 @@ public interface OrderFeedbackRepository
     Optional<OrderFeedback> findByOrderId(Long orderId);
     boolean existsByOrderId(Long orderId);
 
-    // Admin — newest first
-    List<OrderFeedback> findAllByOrderByIdDesc(Pageable page);
+    // The row of an order, made if there is none yet. Two taps at once get
+    // the same one.
+    @Modifying
+    @Query(value = "INSERT INTO order_feedback (order_id, customer_id, driver_id, merchant_id, " +
+           "resolved, review_hidden, created_at) " +
+           "SELECT id, customer_id, driver_id, merchant_id, false, false, :now FROM orders " +
+           "WHERE id = :orderId ON CONFLICT (order_id) DO NOTHING", nativeQuery = true)
+    void startFor(@Param("orderId") Long orderId, @Param("now") LocalDateTime now);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT f FROM OrderFeedback f WHERE f.orderId = :orderId")
+    OrderFeedback findByOrderIdForUpdate(@Param("orderId") Long orderId);
+
+    // Admin — newest first, without those where everything was skipped
+    @Query("SELECT f FROM OrderFeedback f WHERE f.driverStars IS NOT NULL " +
+           "OR f.merchantStars IS NOT NULL OR f.driverThumbsUp IS NOT NULL ORDER BY f.id DESC")
+    List<OrderFeedback> findNewestAnswered(Pageable page);
+
+    // ─── One-tap words about a driver ─────────────────
+    @Modifying
+    @Query(value = "INSERT INTO feedback_driver_tags (feedback_id, tag) VALUES (:feedbackId, :tag) " +
+           "ON CONFLICT DO NOTHING", nativeQuery = true)
+    void addTag(@Param("feedbackId") Long feedbackId, @Param("tag") String tag);
+
+    // [feedback, tag]
+    @Query(value = "SELECT feedback_id, tag FROM feedback_driver_tags " +
+           "WHERE feedback_id IN (:feedbackIds)", nativeQuery = true)
+    List<Object[]> findTags(@Param("feedbackIds") Collection<Long> feedbackIds);
+
+    // [tag, how often], the most frequent first
+    @Query(value = "SELECT t.tag, count(*) FROM feedback_driver_tags t " +
+           "JOIN order_feedback f ON f.id = t.feedback_id WHERE f.driver_id = :driverId " +
+           "GROUP BY t.tag ORDER BY count(*) DESC, t.tag", nativeQuery = true)
+    List<Object[]> countDriverTags(@Param("driverId") Long driverId);
 
     // Admin — the queue that actually needs attention:
     // negative feedback not yet resolved

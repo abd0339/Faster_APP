@@ -81,6 +81,7 @@ public class StoreReviewService {
                         .build());
         feedback.setMerchantStars(stars);
         feedback.setStoreReview(checked(text));
+        feedback.setStoreDone(true);
         feedbackRepository.save(feedback);
     }
 

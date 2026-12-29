@@ -63,6 +63,15 @@ public class OrderFeedback {
     @Column(name = "negative_note", columnDefinition = "TEXT")
     private String negativeNote;
 
+    // ─── Asked one after the other, each can be skipped ─
+    @Builder.Default
+    @Column(name = "store_done", nullable = false)
+    private Boolean storeDone = false;
+
+    @Builder.Default
+    @Column(name = "driver_done", nullable = false)
+    private Boolean driverDone = false;
+
     // ─── Star ratings (1-5), each independently optional ─
     @Column(name = "driver_stars")
     private Integer driverStars;

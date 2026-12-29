@@ -1,6 +1,8 @@
 package com.faster.backend.controller;
 
+import com.faster.backend.dto.DriverReviewRequest;
 import com.faster.backend.dto.OrderFeedbackRequest;
+import com.faster.backend.dto.StoreReviewStepRequest;
 import com.faster.backend.entity.OrderFeedback;
 import com.faster.backend.security.AuthenticatedUserResolver;
 import com.faster.backend.service.OrderFeedbackService;
@@ -46,6 +48,26 @@ public class FeedbackController {
         return ResponseEntity.ok(Map.of(
                 "message", "Thank you for your feedback!",
                 "feedbackId", feedback.getId()));
+    }
+
+    // ─────────────────────────────────────────────────
+    // POST /api/orders/{orderId}/reviews/store and .../driver
+    // The two steps after a delivery. No stars = skipped.
+    // ─────────────────────────────────────────────────
+    @PostMapping("/api/orders/{orderId}/reviews/store")
+    public Map<String, Object> reviewStore(@PathVariable Long orderId,
+            @jakarta.validation.Valid @RequestBody StoreReviewStepRequest request, Authentication auth) {
+        feedbackService.reviewStore(orderId, authResolver.resolveId(auth),
+                request.stars(), request.text());
+        return Map.of("message", "Thank you for your review!");
+    }
+
+    @PostMapping("/api/orders/{orderId}/reviews/driver")
+    public Map<String, Object> reviewDriver(@PathVariable Long orderId,
+            @jakarta.validation.Valid @RequestBody DriverReviewRequest request, Authentication auth) {
+        feedbackService.reviewDriver(orderId, authResolver.resolveId(auth),
+                request.stars(), request.tags(), request.note());
+        return Map.of("message", "Thank you for your review!");
     }
 
     // ─────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 // Same fields as OrderFeedback, plus driverName/merchantName -- the
 // entity only stores driverId/merchantId (denormalized straight off the
@@ -30,6 +31,7 @@ public class AdminFeedbackResponse {
     private String merchantName;
     private Boolean driverThumbsUp;
     private String negativeNote;
+    private List<String> driverTags;
     private Integer driverStars;
     private Integer merchantStars;
     private String storeReview;
@@ -40,7 +42,8 @@ public class AdminFeedbackResponse {
     private LocalDateTime createdAt;
 
     public static AdminFeedbackResponse from(
-            OrderFeedback f, String driverName, String merchantName, long reviewReports) {
+            OrderFeedback f, String driverName, String merchantName, long reviewReports,
+            List<String> driverTags) {
         return AdminFeedbackResponse.builder()
                 .id(f.getId())
                 .orderId(f.getOrderId())
@@ -51,6 +54,7 @@ public class AdminFeedbackResponse {
                 .merchantName(merchantName)
                 .driverThumbsUp(f.getDriverThumbsUp())
                 .negativeNote(f.getNegativeNote())
+                .driverTags(driverTags)
                 .driverStars(f.getDriverStars())
                 .merchantStars(f.getMerchantStars())
                 .storeReview(f.getStoreReview())

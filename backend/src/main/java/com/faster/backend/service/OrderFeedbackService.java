@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import com.faster.backend.dto.AdminFeedbackResponse;
+import com.faster.backend.entity.DriverTag;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.OrderFeedback;
 import com.faster.backend.entity.User;
@@ -94,9 +95,83 @@ public class OrderFeedbackService {
                 .storeReview(merchantStars != null && order.getMerchant() != null
                         ? StoreReviewService.checked(storeReview) : null)
                 .resolved(false)
+                .storeDone(true)
+                .driverDone(true)
                 .build();
 
         return feedbackRepository.save(feedback);
+    }
+
+    // ─────────────────────────────────────────────────
+    // THE TWO STEPS AFTER A DELIVERY
+    // First the store, then the driver. Without stars the step was
+    // skipped, which is remembered so that nobody is asked twice.
+    // ─────────────────────────────────────────────────
+    @Transactional
+    public void reviewStore(Long orderId, Long customerId, Integer stars, String text) {
+        OrderFeedback feedback = stepOf(orderId, customerId);
+        if (feedback.getMerchantId() == null) {
+            throw new BusinessException("This order was not from a store");
+        }
+        if (stars != null) {
+            if (feedback.getMerchantStars() != null) {
+                throw new BusinessException("You have already reviewed the store for this order");
+            }
+            feedback.setMerchantStars(stars);
+            feedback.setStoreReview(StoreReviewService.checked(text));
+        }
+        feedback.setStoreDone(true);
+    }
+
+    @Transactional
+    public void reviewDriver(Long orderId, Long customerId, Integer stars,
+            Set<DriverTag> tags, String note) {
+        OrderFeedback feedback = stepOf(orderId, customerId);
+        feedback.setDriverDone(true);
+        if (stars == null) {
+            return;
+        }
+        if (feedback.getDriverStars() != null) {
+            throw new BusinessException("You have already reviewed the driver for this order");
+        }
+        String words = note == null || note.isBlank() ? null : note.strip();
+        Set<DriverTag> chosen = tags == null ? Set.of() : tags;
+        boolean happy = stars >= 4;
+        if (chosen.stream().anyMatch(tag -> tag == null || tag.isCompliment() != happy)) {
+            throw new BusinessException("These words do not go with this number of stars");
+        }
+        boolean unhappy = stars <= 2;
+        if (unhappy && chosen.isEmpty() && words == null) {
+            throw new BusinessException("Please tell us what went wrong so we can help");
+        }
+        feedback.setDriverStars(stars);
+        feedback.setDriverThumbsUp(happy ? Boolean.TRUE : unhappy ? Boolean.FALSE : null);
+        feedback.setNegativeNote(happy ? null : words);
+        chosen.forEach(tag -> feedbackRepository.addTag(feedback.getId(), tag.name()));
+    }
+
+    private OrderFeedback stepOf(Long orderId, Long customerId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new NotFoundException("Order not found"));
+        if (order.getCustomer() == null || !order.getCustomer().getId().equals(customerId)) {
+            throw new ForbiddenException("Not authorized to leave feedback for this order");
+        }
+        if (order.getStatus() != Order.OrderStatus.DELIVERED) {
+            throw new BusinessException("Feedback can only be left after the order is delivered");
+        }
+        feedbackRepository.startFor(orderId, LocalDateTime.now());
+        return feedbackRepository.findByOrderIdForUpdate(orderId);
+    }
+
+    /** What the customer said most often about this driver. */
+    public List<Compliment> compliments(Long driverId) {
+        return feedbackRepository.countDriverTags(driverId).stream()
+                .map(row -> new Compliment(DriverTag.valueOf((String) row[0]), ((Number) row[1]).longValue()))
+                .filter(compliment -> compliment.tag().isCompliment())
+                .toList();
+    }
+
+    public record Compliment(DriverTag tag, long count) {
     }
 
     // ─────────────────────────────────────────────────
@@ -106,7 +181,7 @@ public class OrderFeedbackService {
         Map<Long, OrderFeedback> feedback = new LinkedHashMap<>();
         getUnresolvedNegativeFeedback().forEach(f -> feedback.put(f.getId(), f));
         feedbackRepository.findAllById(reports.keySet()).forEach(f -> feedback.put(f.getId(), f));
-        feedbackRepository.findAllByOrderByIdDesc(Paging.of(NEWEST))
+        feedbackRepository.findNewestAnswered(Paging.of(NEWEST))
                 .forEach(f -> feedback.putIfAbsent(f.getId(), f));
         return List.copyOf(feedback.values());
     }
@@ -137,12 +212,18 @@ public class OrderFeedbackService {
                 .stream()
                 .collect(Collectors.toMap(User::getId, User::getFullName));
 
+        Map<Long, List<String>> tags = feedback.isEmpty() ? Map.of()
+                : feedbackRepository.findTags(feedback.stream().map(OrderFeedback::getId).toList())
+                        .stream().collect(Collectors.groupingBy(row -> ((Number) row[0]).longValue(),
+                                Collectors.mapping(row -> (String) row[1], Collectors.toList())));
+
         return feedback.stream()
                 .map(f -> AdminFeedbackResponse.from(
                         f,
                         namesById.get(f.getDriverId()),
                         namesById.get(f.getMerchantId()),
-                        reports.getOrDefault(f.getId(), 0L)))
+                        reports.getOrDefault(f.getId(), 0L),
+                        tags.getOrDefault(f.getId(), List.of())))
                 .collect(Collectors.toList());
     }
 
