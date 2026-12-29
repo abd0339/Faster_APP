@@ -87,6 +87,7 @@ class _SettleDialogState extends State<_SettleDialog> {
                 key: ValueKey(_filled),
                 controller: _amountCtrl,
                 label: 'Paid',
+                due: widget.due,
                 stacked: true,
                 validator: (text) {
                   final amount = double.tryParse(text?.trim() ?? '');

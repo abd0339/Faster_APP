@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:faster_app/core/services/exchange_rate_service.dart';
 import 'package:faster_app/features/admin/widgets/ledger_view.dart';
 import 'package:faster_app/features/admin/widgets/order_chat_sheet.dart';
 import 'package:faster_app/features/admin/widgets/settle_dialog.dart';
@@ -12,6 +13,7 @@ void main() {
   late FakeApi api;
   setUpAll(() => api = FakeApi.install());
   setUp(() {
+    ExchangeRateService.instance.debugReset();
     api.reset();
     mockSecureStorage();
     api.on('GET /api/exchange-rate', {'usdToLbpRate': 90000});
@@ -157,12 +159,12 @@ void main() {
     ({double amount, String reference})? paid;
     Finder field(String label) => find.widgetWithText(TextFormField, label);
 
-    Future<void> open(WidgetTester tester) async {
+    Future<void> open(WidgetTester tester, {num due = 12.5}) async {
       paid = null;
       await show(
           tester,
           button((c) async =>
-              paid = await showSettleDialog(c, name: 'Bakery', due: 12.5)));
+              paid = await showSettleDialog(c, name: 'Bakery', due: due)));
       await tester.tap(find.text('Open'));
       await settle(tester);
     }
@@ -181,6 +183,20 @@ void main() {
       await settle(tester);
       expect(paid, (amount: 12.5, reference: 'OMT-1'));
     });
+
+    // Rounded to 1,000 LBP and back, both are a cent off at this rate.
+    for (final (due, lbp) in [(20.05, '1,794,000'), (20.14, '1,803,000')]) {
+      testWidgets('of the LBP shown for \$$due is all of it', (tester) async {
+        api.on('GET /api/exchange-rate', {'usdToLbpRate': 89500});
+        await open(tester, due: due);
+        expect(find.text('$lbp LBP'), findsOneWidget);
+        await tester.enterText(field('Payment Reference'), 'OMT-1');
+        await tester.enterText(field('In LBP'), lbp);
+        await tester.tap(find.text('Confirm'));
+        await settle(tester);
+        expect(paid, (amount: due, reference: 'OMT-1'));
+      });
+    }
 
     testWidgets('can be typed in LBP but not be more than what is due',
         (tester) async {

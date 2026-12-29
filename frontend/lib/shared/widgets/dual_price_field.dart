@@ -20,6 +20,10 @@ class DualPriceField extends StatefulWidget {
   final String label;
   final String? Function(String?)? validator;
 
+  /// An amount in dollars that is also shown in pounds. Those pounds are
+  /// rounded; whoever types them means exactly this amount.
+  final num? due;
+
   /// One field below the other, for a narrow place such as a dialog.
   final bool stacked;
 
@@ -28,6 +32,7 @@ class DualPriceField extends StatefulWidget {
     required this.controller,
     required this.label,
     this.validator,
+    this.due,
     this.stacked = false,
   });
 
@@ -69,8 +74,13 @@ class _DualPriceFieldState extends State<DualPriceField> {
     if (rate == null) return;
     if (_typedPounds) {
       final lbp = int.tryParse(_lbpCtrl.text.replaceAll(',', ''));
-      widget.controller.text =
-          lbp == null ? '' : (lbp / rate).toStringAsFixed(2);
+      final due = widget.due;
+      final usd = lbp == null
+          ? null
+          : due != null && lbp == poundsOf(due, rate)
+              ? due
+              : lbp / rate;
+      widget.controller.text = usd?.toStringAsFixed(2) ?? '';
     } else {
       final usd = double.tryParse(widget.controller.text);
       _lbpCtrl.text = usd == null ? '' : grouped(poundsOf(usd, rate));
