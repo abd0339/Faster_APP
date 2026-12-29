@@ -4,6 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/money.dart';
+import '../../../shared/widgets/price.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/save_button.dart';
 import '../../../shared/widgets/tappable.dart';
@@ -319,7 +320,7 @@ class _ComboFormState extends State<_ComboForm> {
               Text('${item['name'] ?? ''}',
                   style: AppTextStyles.bodyMedium
                       .copyWith(color: AppColors.textPrimary)),
-              Text(money(_price(item)), style: AppTextStyles.priceSmall),
+              Price(_price(item), align: CrossAxisAlignment.end),
             ],
           ),
         ),
@@ -375,7 +376,6 @@ class _ComboFormState extends State<_ComboForm> {
   }
 
   Widget _preview() {
-    final saves = _normalPrice - _offerPrice;
     return Container(
       padding: const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
@@ -385,18 +385,7 @@ class _ComboFormState extends State<_ComboForm> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('The customer pays', style: AppTextStyles.bodyMedium),
-        Wrap(
-          spacing: AppSpacing.sm,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(money(_offerPrice), style: AppTextStyles.price),
-            if (saves > 0)
-              Text(money(_normalPrice),
-                  semanticsLabel: 'instead of ${money(_normalPrice)}',
-                  style: AppTextStyles.bodyMedium
-                      .copyWith(decoration: TextDecoration.lineThrough)),
-          ],
-        ),
+        Price(_offerPrice, was: _normalPrice, style: AppTextStyles.price),
         const SizedBox(height: AppSpacing.xs),
         Text(
             _type == 'FREE_DELIVERY'

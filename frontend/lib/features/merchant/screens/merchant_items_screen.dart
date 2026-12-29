@@ -6,6 +6,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
+import '../../../shared/widgets/dual_price_field.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/save_button.dart';
@@ -14,7 +15,7 @@ import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/image_source_sheet.dart';
 import '../../../shared/widgets/tappable.dart';
-import '../../../core/utils/money.dart';
+import '../../../shared/widgets/price.dart';
 
 class MerchantItemsScreen extends StatefulWidget {
   final Map<String, dynamic> category;
@@ -359,7 +360,9 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                         ),
                       ),
                     ),
-                    Text(money(price), style: AppTextStyles.price),
+                    Price(price as num?,
+                        style: AppTextStyles.price,
+                        align: CrossAxisAlignment.end),
                   ],
                 ),
 
@@ -689,13 +692,9 @@ class _MerchantItemsScreenState extends State<MerchantItemsScreen> {
                   },
                 ),
                 const SizedBox(height: 16),
-                AppInput(
+                DualPriceField(
                   controller: priceCtrl,
-                  hint: '0.00',
-                  label: 'Price (\$)',
-                  prefixIcon: Icons.attach_money_rounded,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
+                  label: 'Price',
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) {
                       return 'Price is required';
