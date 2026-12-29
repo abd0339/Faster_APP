@@ -6,6 +6,7 @@ import '../../../core/services/api_service.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/tappable.dart';
+import 'write_review_sheet.dart';
 
 /// OrderFeedbackSheet
 /// ────────────────────────────────────────────────────
@@ -50,6 +51,7 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
   // null = not chosen yet, true = thumbs up, false = thumbs down
   bool? _driverThumbsUp;
   final _noteCtrl = TextEditingController();
+  final _reviewCtrl = TextEditingController();
 
   int? _driverStars;
   int? _merchantStars;
@@ -60,6 +62,7 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
   @override
   void dispose() {
     _noteCtrl.dispose();
+    _reviewCtrl.dispose();
     super.dispose();
   }
 
@@ -83,6 +86,8 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
               _driverThumbsUp == false ? _noteCtrl.text.trim() : null,
           'driverStars': _driverStars,
           'merchantStars': _merchantStars,
+          if (_merchantStars != null && _reviewCtrl.text.trim().isNotEmpty)
+            'storeReview': _reviewCtrl.text.trim(),
         },
       );
       if (mounted) Navigator.pop(context);
@@ -188,6 +193,17 @@ class _OrderFeedbackContentState extends State<_OrderFeedbackContent> {
               value: _merchantStars,
               onChanged: (v) => setState(() => _merchantStars = v),
             ),
+            if (_merchantStars != null) ...[
+              const SizedBox(height: 14),
+              AppInput(
+                controller: _reviewCtrl,
+                maxLength: 500,
+                hint: 'What did you like, and what could be better?',
+                label: 'Review of the store (optional)',
+                maxLines: 3,
+              ),
+              Text(publicReviewNote, style: AppTextStyles.bodySmall),
+            ],
 
             if (_error != null) ...[
               const SizedBox(height: 16),

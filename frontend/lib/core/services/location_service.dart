@@ -42,6 +42,29 @@ class LocationService {
     }
   }
 
+  /// About where the phone is (to 1 km), to tell how long a delivery takes.
+  /// Never asks for permission; null when it was not given before.
+  Future<({double lat, double lng})?> roughPosition() async {
+    try {
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.always &&
+          permission != LocationPermission.whileInUse) {
+        return null;
+      }
+      final position = (kIsWeb
+              ? null // browsers do not remember it
+              : await Geolocator.getLastKnownPosition()) ??
+          await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.low,
+            timeLimit: const Duration(seconds: 3),
+          );
+      double round(double value) => (value * 100).roundToDouble() / 100;
+      return (lat: round(position.latitude), lng: round(position.longitude));
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ─── Stream live location (for driver) ────────────
   // getPositionStream uses LocationSettings in both 10.x and 13.x — no change
   //

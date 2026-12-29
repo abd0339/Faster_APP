@@ -67,7 +67,8 @@ class _OrdersRouting {
       return ordersResponder!(url);
     }
     return Future.value(
-      FakeHttpClientRequest(FakeHttpClientResponse('[]')),
+      FakeHttpClientRequest(FakeHttpClientResponse(
+          url.path == '/api/store/browse' ? '{}' : '[]')),
     );
   }
 }

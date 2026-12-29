@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import '../../../core/constants/business_rules.dart';
 import '../models/cart_item.dart';
 
@@ -31,7 +33,8 @@ class CartService {
     final existing = _items.indexWhere((i) => i.itemId == item.itemId);
 
     if (existing >= 0) {
-      updateQuantity(item.itemId, _items[existing].quantity + 1);
+      updateQuantity(item.itemId,
+          min(_items[existing].quantity + item.quantity, kMaxPiecesPerItem));
     } else {
       _items.add(item);
     }

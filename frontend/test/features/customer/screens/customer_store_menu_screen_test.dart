@@ -56,6 +56,12 @@ Future<HttpClientRequest> _route(Uri url) async {
   return FakeHttpClientRequest(FakeHttpClientResponse(body));
 }
 
+String _details({required bool isOpen, String? openingText}) => jsonEncode({
+      'store': {'id': 42, 'name': 'Test Merchant', 'isOpen': isOpen},
+      'openingText': openingText,
+      'offers': [],
+    });
+
 void main() {
   setUpAll(() {
     FlutterSecureStoragePlatform.instance = _FakeSecureStorage();
@@ -95,12 +101,10 @@ void main() {
         },
       ],
     });
-    final statusJson = jsonEncode({'isOpen': true});
 
     _responses.addAll({
       '/api/store/42/menu': menuJson,
-      '/api/store/42/status': statusJson,
-      '/api/store/42/offers': '[]',
+      '/api/store/42/details': _details(isOpen: true),
     });
 
     await tester.pumpWidget(
@@ -127,7 +131,7 @@ void main() {
   });
 
   Future<void> openStore(
-      WidgetTester tester, Map<String, dynamic> status) async {
+      WidgetTester tester, {required bool isOpen, String? openingText}) async {
     tester.view.physicalSize = const Size(1200, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -145,7 +149,8 @@ void main() {
           },
         ],
       }),
-      '/api/store/42/status': jsonEncode(status),
+      '/api/store/42/details':
+          _details(isOpen: isOpen, openingText: openingText),
     });
     await tester.pumpWidget(const MaterialApp(
       home: CustomerStoreMenuScreen(merchantId: 42, merchantName: 'Test'),
@@ -157,10 +162,8 @@ void main() {
   // The page said "Closed" and still took the order.
   testWidgets('a closed store says when it opens and adds nothing',
       (tester) async {
-    await openStore(tester, {
-      'isOpen': false,
-      'message': 'This store is closed. It opens at 09:00.',
-    });
+    await openStore(tester,
+        isOpen: false, openingText: 'This store is closed. It opens at 09:00.');
     expect(
         find.text('This store is closed. It opens at 09:00.'), findsOneWidget);
     expect(find.byIcon(Icons.add_rounded), findsNothing);

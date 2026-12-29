@@ -47,9 +47,14 @@ void main() {
       name: 'stores',
       screen: () => const Scaffold(body: CustomerStoresScreen()),
       answers: {
-        ApiConstants.allStores: [
-          {'id': 7, 'fullName': 'Corner Bakery', 'isOpen': true}
-        ]
+        ApiConstants.browseStores: {
+          'offers': [],
+          'categories': [],
+          'stores': [
+            {'id': 7, 'name': 'Corner Bakery', 'isOpen': true}
+          ],
+          'items': [],
+        }
       },
       wrong: 'No stores available yet',
       content: 'Corner Bakery',
@@ -68,8 +73,10 @@ void main() {
             }
           ]
         },
-        ApiConstants.storeStatus(7): {'isOpen': true},
-        '/api/store/7/offers': [],
+        ApiConstants.storeDetails(7): {
+          'store': {'id': 7, 'name': 'Corner Bakery', 'isOpen': true},
+          'offers': [],
+        },
       },
       wrong: 'No items available',
       content: 'Bread',

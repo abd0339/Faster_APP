@@ -6,25 +6,40 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
-import '../../../core/utils/offer_label.dart';
+import '../../../shared/widgets/app_empty_state.dart';
+import '../../../shared/widgets/app_picture.dart';
 import '../../../shared/widgets/glass_card.dart';
-import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../models/cart_item.dart';
+import '../models/store_cards.dart';
 import '../services/cart_service.dart';
+import '../widgets/add_to_cart.dart';
+import '../widgets/offer_card.dart';
+import '../widgets/offer_details_sheet.dart';
+import '../widgets/store_labels.dart';
 import 'customer_cart_screen.dart';
+import 'store_info_screen.dart';
 import '../../../core/utils/money.dart';
 
 class CustomerStoreMenuScreen extends StatefulWidget {
   final int merchantId;
   final String merchantName;
 
+  /// The item the customer looked for: shown first.
+  final int? searchedItemId;
+
+  /// About where the customer is, for the delivery time.
+  final ({double lat, double lng})? position;
+
   const CustomerStoreMenuScreen({
     super.key,
     required this.merchantId,
     required this.merchantName,
+    this.searchedItemId,
+    this.position,
   });
 
   @override
@@ -33,9 +48,13 @@ class CustomerStoreMenuScreen extends StatefulWidget {
 }
 
 class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
-  List<dynamic> _categories = [];
-  List<dynamic> _offers = [];
-  Map<String, dynamic>? _storeStatus;
+  // Only what can be ordered now.
+  List<({String name, String icon, List<Map<String, dynamic>> items})>
+      _categories = [];
+  Map<String, dynamic>? _details;
+  StoreSummary? _store;
+  List<StoreOffer> _offers = [];
+  String? _shownCategory;
   bool _isLoading = true;
   bool _failed = false;
 
@@ -52,139 +71,131 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
       _failed = false;
     });
     try {
+      final position = widget.position;
       final results = await Future.wait([
         ApiService.instance.get(ApiConstants.storeMenu(widget.merchantId)),
-        ApiService.instance.get(ApiConstants.storeStatus(widget.merchantId)),
-        ApiService.instance.get('/api/store/${widget.merchantId}/offers'),
+        ApiService.instance.get(
+          ApiConstants.storeDetails(widget.merchantId),
+          queryParams: {
+            if (position != null) ...{
+              'lat': position.lat,
+              'lng': position.lng,
+            },
+          },
+        ),
       ]);
       if (!mounted) return;
 
-      final menuResponse = results[0].data as Map<String, dynamic>?;
-      final cats = menuResponse?['menu'] as List? ?? [];
-
-      final offerData = results[2].data;
+      final menu = (results[0].data as Map<String, dynamic>)['menu'] as List?;
+      final details = results[1].data as Map<String, dynamic>;
       setState(() {
-        _categories = cats;
-        _storeStatus = results[1].data as Map<String, dynamic>?;
-        _offers = offerData is List ? offerData : [];
+        _categories = [
+          for (final category
+              in (menu ?? const []).cast<Map<String, dynamic>>())
+            (
+              name: category['name'] as String? ?? '',
+              icon: category['icon'] as String? ?? '',
+              items: (category['items'] as List? ?? const [])
+                  .cast<Map<String, dynamic>>()
+                  .where(
+                      (i) => i['isAvailable'] == true && i['isSnoozed'] != true)
+                  .toList(),
+            )
+        ].where((category) => category.items.isNotEmpty).toList();
+        if (!_categories.any((c) => c.name == _shownCategory)) {
+          _shownCategory = null;
+        }
+        _details = details;
+        _store =
+            StoreSummary.fromJson(details['store'] as Map<String, dynamic>);
+        _offers = (details['offers'] as List? ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(StoreOffer.fromJson)
+            .toList();
       });
     } catch (e) {
       if (!mounted) return;
       setState(() => _failed = true);
-      _showError(ApiService.getErrorMessage(e));
+      AppToast.error(context, ApiService.getErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   // Only when the server said so: the order itself is checked there again.
-  bool get _isClosed => _storeStatus?['isOpen'] == false;
+  bool get _isClosed => _store?.isOpen == false;
 
-  void _addToCart(Map<String, dynamic> item) {
+  Future<void> _addToCart(Map<String, dynamic> item) async {
     if (!kIsWeb) HapticFeedback.lightImpact();
-
-    final cartItem = CartItem(
-      itemId: item['id'] as int,
-      name: item['name'] as String,
-      price: (item['price'] as num).toDouble(),
-      imageUrl: item['imageUrl'] as String?,
+    final added = await addToCart(
+      context,
+      [
+        CartItem(
+          itemId: item['id'] as int,
+          name: item['name'] as String,
+          price: (item['price'] as num).toDouble(),
+          imageUrl: item['imageUrl'] as String?,
+        ),
+      ],
+      storeId: widget.merchantId,
+      storeName: widget.merchantName,
     );
-
-    final success = CartService.instance.addItem(
-      cartItem,
-      widget.merchantId,
-      widget.merchantName,
-    );
-
-    if (!success && mounted) {
-      // Cart has items from different merchant
-      _showMerchantConflictSheet();
-      return;
-    }
-
+    if (!added || !mounted) return;
     setState(() {}); // Rebuild cart badge
     AppToast.success(context, '${item['name']} added to cart');
   }
 
-  void _showMerchantConflictSheet() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.warning_amber_rounded,
-                color: AppColors.warning, size: 40),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Start a new cart?', style: AppTextStyles.headlineMedium),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Your cart has items from "${CartService.instance.merchantName}". '
-              'Starting a new order will clear your current cart.',
-              style: AppTextStyles.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            AppButton(
-              label: 'Clear cart & continue',
-              icon: Icons.refresh_rounded,
-              color: AppColors.warning,
-              textColor: AppColors.background,
-              onPressed: () {
-                CartService.instance.clear();
-                Navigator.pop(ctx);
-              },
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Tappable(
-              onTap: () => Navigator.pop(ctx),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Text('Keep current cart',
-                    style: AppTextStyles.labelLarge
-                        .copyWith(color: AppColors.textHint)),
-              ),
-            ),
-          ],
-        ),
+  Future<void> _openOffer(StoreOffer offer) async {
+    final added = await showOfferDetails(context, offer, inStore: true);
+    if (!added || !mounted) return;
+    setState(() {});
+    AppToast.success(context, '${offer.title} added to cart');
+  }
+
+  Future<void> _openInfo() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreInfoScreen(
+            store: _store!,
+            details: _details!,
+            onChanged: () {
+              if (mounted) _load();
+            }),
       ),
     );
   }
 
-  int _cartQty(int itemId) {
-    final items = CartService.instance.items;
-    try {
-      return items.firstWhere((i) => i.itemId == itemId).quantity;
-    } catch (_) {
-      return 0;
-    }
+  int _cartQty(int itemId) => CartService.instance.items
+      .where((i) => i.itemId == itemId)
+      .fold(0, (sum, i) => sum + i.quantity);
+
+  Map<String, dynamic>? _itemById(int? id) => _categories
+      .expand((category) => category.items)
+      .where((item) => item['id'] == id)
+      .firstOrNull;
+
+  /// The offer to show on one item: its highest percentage, or another one
+  /// that is for it. Free delivery on everything is said at the top.
+  String? _itemOffer(int itemId, String category) {
+    final offers = _offers
+        .where((o) =>
+            o.covers(itemId, category) &&
+            !(o.isForWholeStore && o.type == 'FREE_DELIVERY'))
+        .toList();
+    if (offers.isEmpty) return null;
+    double rank(StoreOffer o) => o.type == 'PERCENTAGE' ? o.discount : 0;
+    return offers.reduce((a, b) => rank(b) > rank(a) ? b : a).label;
   }
 
   @override
   Widget build(BuildContext context) {
     final cartCount = CartService.instance.totalItems;
-    final isOpen = !_isClosed;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(isOpen, cartCount),
-            Expanded(
-              child: _isLoading
-                  ? const Center(
-                      child:
-                          CircularProgressIndicator(color: AppColors.primary))
-                  : _buildMenu(),
-            ),
-          ],
-        ),
+        child: _store == null ? _beforeLoaded() : _page(),
       ),
       // Cart FAB
       floatingActionButton: cartCount > 0
@@ -195,13 +206,14 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
                   context,
                   MaterialPageRoute(builder: (_) => const CustomerCartScreen()),
                 );
-                setState(() {}); // Refresh cart badge
+                if (mounted) setState(() {}); // Refresh cart badge
               },
               backgroundColor: AppColors.primary,
               foregroundColor: AppColors.background,
               icon: const Icon(Icons.shopping_cart_rounded),
               label: Text(
-                '$cartCount items — ${money(CartService.instance.subtotal)}',
+                '${cartCount == 1 ? '1 item' : '$cartCount items'} · '
+                '${money(CartService.instance.subtotal)}',
                 style: AppTextStyles.labelLarge
                     .copyWith(color: AppColors.background),
               ),
@@ -210,320 +222,355 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
     );
   }
 
-  Widget _buildHeader(bool isOpen, int cartCount) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl, AppSpacing.lg, AppSpacing.xl, AppSpacing.sm),
-      child: Row(children: [
-        Tappable(
-          label: 'Back',
-          onTap: () => Navigator.pop(context),
-          child: Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            decoration: BoxDecoration(
-              color: AppColors.glassWhite,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.glassBorder),
-            ),
-            child: const Icon(Icons.arrow_back_rounded,
-                color: AppColors.textPrimary, size: 20),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.lg),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.merchantName,
-                  style: AppTextStyles.headlineMedium,
-                  overflow: TextOverflow.ellipsis),
-              Row(children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  margin: const EdgeInsets.only(right: AppSpacing.xs),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: isOpen ? AppColors.accent : AppColors.error,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    isOpen
-                        ? 'Open'
-                        : _storeStatus?['message'] as String? ?? 'Closed',
-                    style: AppTextStyles.caption.copyWith(
-                      color: isOpen ? AppColors.accent : AppColors.error,
-                    ),
-                  ),
-                ),
-              ]),
-            ],
-          ),
-        ),
-      ]),
+  Widget _backButton() {
+    return IconButton.filled(
+      tooltip: 'Back',
+      style: IconButton.styleFrom(
+        backgroundColor: AppColors.background.withValues(alpha: 0.7),
+        foregroundColor: AppColors.textPrimary,
+        minimumSize: const Size.square(48),
+      ),
+      onPressed: () => Navigator.pop(context),
+      icon: const Icon(Icons.arrow_back_rounded),
     );
   }
 
-  Widget _buildMenu() {
-    if (_failed && _categories.isEmpty) {
-      return AppErrorState(
-          message: 'We could not load the menu.', onRetry: _load);
-    }
-    if (_categories.isEmpty) {
-      return Center(
-        child: Text('No items available', style: AppTextStyles.bodyMedium),
-      );
-    }
+  Widget _beforeLoaded() {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(children: [
+          _backButton(),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(widget.merchantName,
+                style: AppTextStyles.headlineMedium,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: _failed && !_isLoading
+            ? AppErrorState(
+                message: 'We could not load the menu.', onRetry: _load)
+            : const Center(
+                child: CircularProgressIndicator(color: AppColors.primary)),
+      ),
+    ]);
+  }
 
+  Widget _page() {
+    final searched = _itemById(widget.searchedItemId);
+    final popular = [
+      for (final id in _details!['popularItemIds'] as List? ?? const [])
+        _itemById(id as int)
+    ].nonNulls.toList();
+    final shown = _shownCategory == null
+        ? _categories
+        : _categories.where((c) => c.name == _shownCategory).toList();
+    final parts = <Widget>[
+      _header(),
+      if (_offers.isNotEmpty) _offerRow(),
+      if (_categories.isEmpty)
+        const AppEmptyState(
+            icon: Icons.fastfood_outlined, message: 'No items available'),
+      if (searched != null) ...[
+        _title('You looked for'),
+        _itemCard(searched),
+      ],
+      if (_categories.length > 1) _categoryRow(),
+      if (popular.isNotEmpty && _shownCategory == null) ...[
+        _title('Popular'),
+        for (final item in popular) _itemCard(item),
+      ],
+      for (final category in shown) ...[
+        _title(category.name, icon: category.icon),
+        for (final item in category.items)
+          _itemCard(item, category: category.name),
+      ],
+    ];
     return RefreshIndicator(
       onRefresh: _load,
       color: AppColors.primary,
-      child: ListView(
-        // bottom: 120 clears the floating cart FAB — not a spacing-scale
-        // value, left as a literal.
-        padding:
-            const EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, 120),
-        children: [
-          // ─── Offers banner ─────────────────────
-          if (_offers.isNotEmpty) ...[
-            _buildOffersBanner(),
-            const SizedBox(height: AppSpacing.xl),
-          ],
-
-          // ─── Categories + items ────────────────
-          ..._categories.map((cat) {
-            final catMap = cat as Map<String, dynamic>;
-            final items = (catMap['items'] as List?) ?? [];
-            // Only show active items
-            final activeItems = items
-                .where((i) =>
-                    (i as Map<String, dynamic>)['isAvailable'] == true &&
-                    (i)['isSnoozed'] != true)
-                .toList();
-            if (activeItems.isEmpty) {
-              return const SizedBox.shrink();
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _categoryHeader(catMap),
-                ...activeItems
-                    .map((item) => _itemCard(item as Map<String, dynamic>)),
-                const SizedBox(height: AppSpacing.md),
-              ],
-            );
-          }),
-        ],
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        // Clears the floating cart button.
+        padding: const EdgeInsets.only(bottom: 120),
+        itemCount: parts.length,
+        itemBuilder: (_, i) => parts[i],
       ),
     );
   }
 
-  Widget _buildOffersBanner() {
-    return SizedBox(
-      height: 100,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _offers.length,
-        separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
-        itemBuilder: (_, i) {
-          final offer = _offers[i] as Map<String, dynamic>;
-          final label = offerLabel(offer);
-          return Container(
-            width: 200,
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF1A1A2E), Color(0xFF16213E)],
+  Widget _header() {
+    final store = _store!;
+    final opening = _details!['openingText'] as String?;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(
+        height: 200,
+        child: Stack(children: [
+          Positioned.fill(
+            bottom: 32,
+            child:
+                AppPicture(url: store.coverUrl, icon: Icons.storefront_rounded),
+          ),
+          Positioned(
+              top: AppSpacing.md, left: AppSpacing.md, child: _backButton()),
+          Positioned(
+            left: AppSpacing.xl,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              decoration: const BoxDecoration(
+                  color: AppColors.background, shape: BoxShape.circle),
+              child: DecoratedBox(
+                decoration: const BoxDecoration(
+                    color: AppColors.surface, shape: BoxShape.circle),
+                child: ProfileAvatar(
+                    photoUrl: store.photoUrl,
+                    icon: Icons.store_rounded,
+                    size: 72),
               ),
-              borderRadius: BorderRadius.circular(16),
-              border:
-                  Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (label != null)
-                  Text(
-                    label,
-                    style: AppTextStyles.price.copyWith(fontSize: 22),
-                  ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  offer['title'] as String? ?? '',
+          ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl, AppSpacing.md, AppSpacing.xl, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+                header: true,
+                child: Text(store.name, style: AppTextStyles.headlineLarge)),
+            if (store.description != null)
+              Text(store.description!,
                   style: AppTextStyles.bodyMedium,
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                  overflow: TextOverflow.ellipsis),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: AppSpacing.lg,
+              runSpacing: AppSpacing.sm,
+              children: [
+                if (store.tooFar)
+                  const IconNote(
+                      Icons.location_off_outlined, 'Too far for delivery',
+                      color: AppColors.warning)
+                else
+                  IconNote(Icons.schedule_rounded, store.time),
+                if (store.freeDelivery)
+                  const IconNote(Icons.delivery_dining_rounded, 'Free delivery',
+                      color: AppColors.accent),
+                IconNote(
+                    store.isOpen
+                        ? Icons.check_circle_outline_rounded
+                        : Icons.do_not_disturb_on_outlined,
+                    opening ?? (store.isOpen ? 'Open' : 'Closed'),
+                    color: store.isOpen ? AppColors.accent : AppColors.error),
               ],
             ),
-          );
-        },
+            const SizedBox(height: AppSpacing.md),
+            GlassCard(
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+              borderRadius: 12,
+              onTap: _openInfo,
+              child: Row(children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      RatingNote(
+                          rating: store.rating, count: store.ratingCount),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text('Reviews, address and opening hours',
+                          style: AppTextStyles.bodySmall),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right_rounded,
+                    color: AppColors.textHint),
+              ]),
+            ),
+          ],
+        ),
       ),
+    ]);
+  }
+
+  Widget _offerRow() {
+    final width = (MediaQuery.sizeOf(context).width * 0.7).clamp(220.0, 300.0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _title('Offers'),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final offer in _offers)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.md),
+              child: SizedBox(
+                width: width,
+                child: OfferCard(
+                    offer: offer,
+                    showStore: false,
+                    onTap: () => _openOffer(offer)),
+              ),
+            ),
+        ]),
+      ),
+    ]);
+  }
+
+  Widget _categoryRow() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl, AppSpacing.xl, AppSpacing.xl, 0),
+      child: Row(children: [
+        for (final name in <String?>[null, ..._categories.map((c) => c.name)])
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            child: Tappable(
+              selected: _shownCategory == name,
+              onTap: () => setState(() => _shownCategory = name),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                        width: 2,
+                        color: _shownCategory == name
+                            ? AppColors.primary
+                            : Colors.transparent),
+                  ),
+                ),
+                child: Text(name ?? 'All',
+                    style: AppTextStyles.labelLarge.copyWith(
+                        color: _shownCategory == name
+                            ? AppColors.primary
+                            : AppColors.textSecondary)),
+              ),
+            ),
+          ),
+      ]),
     );
   }
 
-  Widget _categoryHeader(Map<String, dynamic> cat) {
+  Widget _title(String text, {String icon = ''}) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl, AppSpacing.xl, AppSpacing.xl, AppSpacing.md),
       child: Row(children: [
-        if ((cat['icon'] as String? ?? '').isNotEmpty)
-          Text(cat['icon'] as String, style: const TextStyle(fontSize: 18)),
-        const SizedBox(width: AppSpacing.sm),
-        Text(
-          cat['name'] as String? ?? '',
-          style: AppTextStyles.headlineSmall,
+        if (icon.isNotEmpty) ...[
+          Text(icon, style: const TextStyle(fontSize: 18)),
+          const SizedBox(width: AppSpacing.sm),
+        ],
+        Expanded(
+          child: Semantics(
+              header: true,
+              child: Text(text, style: AppTextStyles.headlineSmall)),
         ),
       ]),
     );
   }
 
-  Widget _itemCard(Map<String, dynamic> item) {
+  Widget _itemCard(Map<String, dynamic> item, {String? category}) {
     final itemId = item['id'] as int;
-    final price = (item['price'] as num).toDouble();
-    final imageUrl = item['imageUrl'] as String?;
-    final hasImage = imageUrl != null && imageUrl.isNotEmpty;
+    final description = item['description'] as String?;
     final qty = _cartQty(itemId);
+    final offer = _itemOffer(itemId,
+        category ?? _categories.firstWhere((c) => c.items.contains(item)).name);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl, 0, AppSpacing.xl, AppSpacing.md),
       child: GlassCard(
-        padding: EdgeInsets.zero,
+        padding: const EdgeInsets.all(AppSpacing.md),
         child: Row(children: [
-          // Image
           ClipRRect(
-            borderRadius:
-                const BorderRadius.horizontal(left: Radius.circular(20)),
-            child: SizedBox(
-              width: 90,
-              height: 90,
-              child: hasImage
-                  ? Image.network(
-                      '${ApiConstants.baseUrl}$imageUrl',
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _imagePlaceholder(),
-                    )
-                  : _imagePlaceholder(),
-            ),
+            borderRadius: BorderRadius.circular(12),
+            child: SizedBox.square(
+                dimension: 80,
+                child: AppPicture(url: item['imageUrl'] as String?)),
           ),
-
-          // Info
+          const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item['name'] as String? ?? '',
+                  style: AppTextStyles.labelLarge,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (description != null && description.isNotEmpty)
                   Text(
-                    item['name'] as String? ?? '',
-                    style: AppTextStyles.headlineSmall,
-                    maxLines: 1,
+                    description,
+                    style: AppTextStyles.bodyMedium,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  if (item['description'] != null &&
-                      (item['description'] as String).isNotEmpty) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      item['description'] as String,
-                      style: AppTextStyles.bodyMedium,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(money(item['price']), style: AppTextStyles.priceSmall),
+                    if (offer != null)
+                      IconNote(Icons.local_offer_outlined, offer,
+                          color: AppColors.primary),
                   ],
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(money(price), style: AppTextStyles.priceSmall),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
 
           // Add / Qty control
-          if (!_isClosed)
-            Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
-              child: qty == 0
-                  ? Tappable(
-                      label: 'Add to cart',
-                      onTap: () => _addToCart(item),
-                      child: Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(Icons.add_rounded,
-                            color: AppColors.background, size: 20),
-                      ),
-                    )
-                  : _qtyControl(itemId, qty),
-            ),
+          if (!_isClosed) ...[
+            const SizedBox(width: AppSpacing.sm),
+            qty == 0
+                ? IconButton.filled(
+                    tooltip: 'Add to cart',
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: AppColors.background,
+                      minimumSize: const Size.square(44),
+                    ),
+                    onPressed: () => _addToCart(item),
+                    icon: const Icon(Icons.add_rounded),
+                  )
+                : _qtyControl(itemId, qty),
+          ],
         ]),
       ),
     );
   }
 
   Widget _qtyControl(int itemId, int qty) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Tappable(
-          label: 'One less',
-          onTap: () {
+    Widget button(String label, IconData icon, int change) => IconButton(
+          tooltip: label,
+          color: AppColors.primary,
+          constraints: const BoxConstraints(minWidth: 36, minHeight: 44),
+          padding: EdgeInsets.zero,
+          onPressed: () {
             if (!kIsWeb) HapticFeedback.selectionClick();
-            CartService.instance.updateQuantity(itemId, qty - 1);
+            CartService.instance.updateQuantity(itemId, qty + change);
             setState(() {});
           },
-          child: Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: AppColors.glassWhite,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.glassBorder),
-            ),
-            child: const Icon(Icons.remove_rounded,
-                size: 16, color: AppColors.textPrimary),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          child: Text('$qty', style: AppTextStyles.labelLarge),
-        ),
-        Tappable(
-          label: 'One more',
-          onTap: () {
-            if (!kIsWeb) HapticFeedback.selectionClick();
-            CartService.instance.updateQuantity(itemId, qty + 1);
-            setState(() {});
-          },
-          child: Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(Icons.add_rounded,
-                size: 16, color: AppColors.background),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _imagePlaceholder() {
-    return Container(
-      color: AppColors.glassWhite,
-      child: const Center(
-        child:
-            Icon(Icons.fastfood_outlined, color: AppColors.textHint, size: 28),
-      ),
-    );
-  }
-
-  void _showError(String msg) {
-    if (!mounted) return;
-    AppToast.error(context, msg);
+          icon: Icon(icon, size: 20),
+        );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      button('One less', Icons.remove_rounded, -1),
+      Text('$qty', style: AppTextStyles.labelLarge),
+      button('One more', Icons.add_rounded, 1),
+    ]);
   }
 }
