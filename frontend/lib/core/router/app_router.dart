@@ -5,6 +5,7 @@ import '../../features/auth/bloc/auth_bloc.dart';
 import '../../features/auth/bloc/auth_state.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/otp_screen.dart';
+import '../../features/chat/chat_screen.dart';
 import '../../features/driver/screens/driver_verification_screen.dart';
 import '../../features/merchant/screens/merchant_dashboard_screen.dart';
 import '../../features/customer/screens/customer_dashboard_screen.dart';
@@ -15,6 +16,8 @@ import '../../core/constants/app_motion.dart';
 import '../../shared/widgets/app_toast.dart';
 import '../../features/customer/screens/customer_order_tracking_screen.dart';
 import '../services/driver_offers.dart';
+import '../services/exchange_rate_service.dart';
+import '../services/order_chat.dart';
 import '../services/push_notification_service.dart';
 import '../services/store_alerts.dart';
 import '../services/notification_log_service.dart';
@@ -49,6 +52,20 @@ void handleNotificationNavigation(
     navigatorKey.currentState?.popUntil((route) => route.isFirst);
     StoreAlerts.instance.openOrders.value = true;
     return;
+  }
+
+  final chatOf = switch (data['type']) {
+    'chat' || 'driver_chat' => int.tryParse('${data['orderId']}'),
+    _ => null,
+  };
+  if (chatOf != null) {
+    if (isChatOpen(chatOf)) return;
+    ChatRequests.instance.orderId.value = chatOf;
+    // The driver has it on their dashboard, the customer on the order.
+    if (data['type'] == 'driver_chat') {
+      navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
   }
 
   final orderIdRaw = data['orderId'];
@@ -123,6 +140,7 @@ class _AppRouterState extends State<AppRouter> {
           // such as a dashboard unread-count badge.
           // ignore: discarded_futures
           NotificationLogService.instance.init();
+          ExchangeRateService.instance.listen();
           PushNotificationService.instance.initialize(
             onForegroundMessage: (message) => NotificationLogService.instance
                 .add(NotificationEntry.fromRemoteMessage(message)),
