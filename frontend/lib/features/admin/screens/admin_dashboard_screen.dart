@@ -9,17 +9,22 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/exchange_rate_service.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/order_card.dart';
+import '../../../shared/widgets/price.dart';
 import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/edit_name_dialog.dart';
 import '../../../shared/widgets/paged_list.dart';
-import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
+import '../../customer/widgets/driver_tags.dart';
+import '../widgets/ledger_view.dart';
+import '../widgets/order_chat_sheet.dart';
+import '../widgets/settle_dialog.dart';
 import '../../../core/utils/money.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -43,7 +48,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   List<dynamic> _disputedOrders = [];
   List<dynamic> _priceFlaggedOrders = [];
   List<dynamic> _distanceFlaggedOrders = [];
-  final _ledgerList = PagedList(ApiConstants.adminLedger);
+  final _ledgerKey = GlobalKey<LedgerViewState>();
   // NEW — Feedback tab data
   List<dynamic> _feedback = [];
 
@@ -62,7 +67,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   bool _driversLoading = false;
   bool _merchantsLoading = false;
   bool _ordersLoading = false;
-  bool _ledgerLoading = false;
   bool _feedbackLoading = false;
 
   // Track which tabs have been loaded
@@ -111,7 +115,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         await _loadOrders();
         break;
       case 4:
-        await _loadLedger();
+        await _ledgerKey.currentState?.load();
         break;
       case 5:
         await _loadFeedback();
@@ -206,23 +210,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // ─── LOAD LEDGER ──────────────────────────────────
-  Future<void> _loadLedger() async {
-    if (!mounted) return;
-    setState(() => _ledgerLoading = true);
-    try {
-      await _ledgerList.refresh();
-    } catch (e) {
-      if (mounted) _showError(ApiService.getErrorMessage(e));
-    } finally {
-      if (mounted) setState(() => _ledgerLoading = false);
-    }
-  }
-
-  // ─── LOAD FEEDBACK ────────────────────────────────
-  // NEW — new "Feedback" category, matching the Ledger tab
-  // pattern. Shows ALL feedback, newest first — unresolved
-  // negative ones are visually surfaced at the top via
-  // sorting in the widget build, not a separate fetch.
   Future<void> _loadFeedback() async {
     if (!mounted) return;
     setState(() => _feedbackLoading = true);
@@ -333,7 +320,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     required double newRate,
   }) {
     String sampleConversion(double rate) =>
-        '\$1 = ${rate.toStringAsFixed(2)} ل.ل';
+        rateText(rate);
 
     return showDialog<bool>(
       context: context,
@@ -610,15 +597,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     }
   }
 
-  Future<void> _settleDriver(int id, String name) async {
-    final result = await _showSettleDialog(name, 'Driver');
+  Future<void> _settleDriver(int id, String name, num due) async {
+    final result = await showSettleDialog(context, name: name, due: due);
     if (result == null) return;
     try {
       final res = await ApiService.instance.patch(
         ApiConstants.adminSettleDriver(id),
         data: {
-          'amount': result['amount'],
-          'paymentReference': result['ref'],
+          'amount': result.amount,
+          'paymentReference': result.reference,
         },
       );
       await _loadDrivers();
@@ -638,15 +625,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         : 'Payment saved. Everything is paid.';
   }
 
-  Future<void> _settleMerchant(int id, String name) async {
-    final result = await _showSettleDialog(name, 'Merchant');
+  Future<void> _settleMerchant(int id, String name, num due) async {
+    final result = await showSettleDialog(context, name: name, due: due);
     if (result == null) return;
     try {
       final res = await ApiService.instance.patch(
         ApiConstants.adminSettleMerchant(id),
         data: {
-          'amount': result['amount'],
-          'paymentReference': result['ref'],
+          'amount': result.amount,
+          'paymentReference': result.reference,
         },
       );
       await _loadMerchants();
@@ -674,7 +661,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   _buildDriversTab(),
                   _buildMerchantsTab(),
                   _buildOrdersTab(),
-                  _buildLedgerTab(),
+                  LedgerView(key: _ledgerKey),
                   _buildFeedbackTab(),
                 ],
               ),
@@ -1066,7 +1053,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final id = driver['id'] as int;
     final name = driver['fullName'] as String? ?? 'Unknown';
     final isBlocked = driver['isBlocked'] as bool? ?? false;
-    final debt = driver['debtAmount']?.toString() ?? '0.00';
+    final debt = numberOf(driver['debtAmount']);
     final verStatus = driver['verificationStatus'] as String? ?? '';
     final mode = driver['driverMode'] as String? ?? '';
     final isOnline = driver['isOnline'] as bool? ?? false;
@@ -1133,13 +1120,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       size: 13, color: AppColors.warning),
                   const SizedBox(width: 4),
                   Flexible(
-                      child: Text('Debt: ${money(debt)}',
-                          style: AppTextStyles.caption.copyWith(
-                            color: double.tryParse(debt) != null &&
-                                    double.parse(debt) > 0
-                                ? AppColors.warning
-                                : AppColors.textHint,
-                          ))),
+                      child: RateBuilder(
+                    builder: (_, rate) => Text(
+                        'Owes ${dollarsOrPounds(debt, rate)}',
+                        style: AppTextStyles.bodySmall.copyWith(
+                            color: debt > 0 ? AppColors.warning : null)),
+                  )),
                 ]),
               ]),
               if (verStatus.isNotEmpty) _badge(verStatus, _verColor(verStatus)),
@@ -1153,13 +1139,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             if (isPending) ...[
               const SizedBox(height: 12),
               _driverDocThumbnails(id, driver),
-            ] else if (_documents(driver).isNotEmpty)
-              // Private papers: loaded only when somebody asks for them.
-              TextButton.icon(
-                onPressed: () => _showDocuments(id, name, driver),
-                icon: const Icon(Icons.badge_outlined, size: 18),
-                label: const Text('Documents'),
-              ),
+            ] else
+              Wrap(children: [
+                _historyButton(id, name),
+                // Private papers: loaded only when somebody asks for them.
+                if (_documents(driver).isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => _showDocuments(id, name, driver),
+                    icon: const Icon(Icons.badge_outlined, size: 18),
+                    label: const Text('Documents'),
+                  ),
+              ]),
 
             const SizedBox(height: 12),
             const Divider(color: AppColors.glassBorder, height: 1),
@@ -1191,7 +1181,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ])
             else
               Row(children: [
-                if (double.tryParse(debt) != null && double.parse(debt) > 0)
+                if (debt > 0)
                   Expanded(
                     child: AppButton(
                       label: 'Settle Debt',
@@ -1199,10 +1189,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       color: AppColors.warning,
                       textColor: AppColors.background,
                       height: 44,
-                      onPressed: () => _settleDriver(id, name),
+                      onPressed: () => _settleDriver(id, name, debt),
                     ),
                   ),
-                if (double.tryParse(debt) != null && double.parse(debt) > 0)
+                if (debt > 0)
                   const SizedBox(width: 10),
                 _renameButton(id, name),
                 ..._removePictureButton(id, driver['photoUrl'] as String?),
@@ -1226,6 +1216,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       ),
     );
   }
+
+  Widget _historyButton(int id, String name) => TextButton.icon(
+        onPressed: () => showLedgerOf(context, id: id, name: name),
+        icon: const Icon(Icons.receipt_long_outlined, size: 18),
+        label: const Text('Payments'),
+      );
 
   // Only when there is a picture, so an unsuitable one can be taken down.
   List<Widget> _removePictureButton(int id, String? photoUrl,
@@ -1490,8 +1486,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final id = merchant['id'] as int;
     final name = merchant['fullName'] as String? ?? 'Unknown';
     final isBlocked = merchant['isBlocked'] as bool? ?? false;
-    final debt = merchant['debtAmount']?.toString() ?? '0.00';
-    final hasDebt = double.tryParse(debt) != null && double.parse(debt) > 0;
+    final debt = numberOf(merchant['debtAmount']);
+    final today = numberOf(merchant['commissionToday']);
+    final hasDebt = debt > 0;
+    final color = hasDebt ? AppColors.warning : AppColors.accent;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -1533,29 +1531,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               _deleteIconButton(() => _deleteUser(id, name)),
             ]),
             _reason(merchant),
-            if (hasDebt) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.3)),
-                ),
-                child: Row(children: [
-                  const Icon(Icons.account_balance_wallet_outlined,
-                      color: AppColors.warning, size: 14),
-                  const SizedBox(width: 6),
-                  Expanded(
-                      child: Text('Commission owed: ${money(debt)}',
-                          style: AppTextStyles.caption.copyWith(
-                              color: AppColors.warning,
-                              fontWeight: FontWeight.w700))),
-                ]),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: color.withValues(alpha: 0.3)),
               ),
-            ],
+              child: Row(children: [
+                Icon(Icons.account_balance_wallet_outlined,
+                    color: color, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: WrapRow(children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Commission due', style: AppTextStyles.bodyMedium),
+                        if (today > 0)
+                          Text('${money(today)} more tonight',
+                              style: AppTextStyles.bodySmall),
+                      ],
+                    ),
+                    Price(debt,
+                        align: CrossAxisAlignment.end,
+                        style: AppTextStyles.priceSmall.copyWith(color: color)),
+                  ]),
+                ),
+              ]),
+            ),
+            _historyButton(id, name),
             const SizedBox(height: 12),
             const Divider(color: AppColors.glassBorder, height: 1),
             const SizedBox(height: 12),
@@ -1568,7 +1574,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     color: AppColors.warning,
                     textColor: AppColors.background,
                     height: 44,
-                    onPressed: () => _settleMerchant(id, name),
+                    onPressed: () => _settleMerchant(id, name, debt),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1615,8 +1621,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           if (_disputedOrders.isNotEmpty) ...[
             _sectionHeader(
                 'Disputes', '${_disputedOrders.length}', AppColors.error),
-            ..._disputedOrders.map(
-                (o) => _orderCard(o as Map<String, dynamic>, isDisputed: true)),
+            ..._disputedOrders
+                .map((o) => _orderCard(o as Map<String, dynamic>)),
             const SizedBox(height: 20),
           ],
 
@@ -1655,118 +1661,70 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
-  Widget _orderCard(Map<String, dynamic> order, {bool isDisputed = false}) {
+  Widget _orderCard(Map<String, dynamic> order) {
     final id = order['id'] as int;
     final tracking = order['trackingCode'] as String? ?? '';
-    final status = order['status'] as String? ?? '';
-    final total = order['grandTotal'];
-    final address = order['deliveryAddress'] ??
-        order['offlineCustomerLandmark'] ??
-        'No address';
+    final driver = (order['driver'] as Map?)?['fullName'] as String?;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
-      child: GlassCard(
-        padding: const EdgeInsets.all(16),
-        borderColor: isDisputed ? AppColors.error.withValues(alpha: 0.4) : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Expanded(
-                  child: WrapRow(children: [
-                Text(tracking,
-                    style: AppTextStyles.labelLarge
-                        .copyWith(color: AppColors.primary)),
-                StatusBadge(
-                  status: status,
-                  isRide: order['orderType'] == 'MOBILITY',
-                ),
-              ])),
-              _deleteIconButton(() => _deleteOrder(id, tracking)),
-            ]),
-            const SizedBox(height: 8),
-            Row(children: [
-              const Icon(Icons.location_on_outlined,
-                  size: 13, color: AppColors.textHint),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(address.toString(),
-                    style: AppTextStyles.bodyMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-              ),
-              Text(money(total), style: AppTextStyles.priceSmall),
-            ]),
-            if (order['disputeReason'] != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(8),
-                  border:
-                      Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-                ),
-                child: Row(children: [
-                  const Icon(Icons.warning_amber_rounded,
-                      color: AppColors.error, size: 14),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      order['disputeReason'].toString(),
-                      style: AppTextStyles.caption
-                          .copyWith(color: AppColors.error),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ]),
-              ),
-            ],
-            if (status == 'DISPUTED') ...[
-              const SizedBox(height: 10),
-              AppButton(
-                label: 'Resolve Dispute',
-                icon: Icons.gavel_rounded,
-                color: AppColors.warning,
-                textColor: AppColors.background,
-                height: 44,
-                onPressed: () => _resolveDispute(order),
-              ),
-            ],
-            if (order['priceFlagReason'] != null)
-              _flagReasonBanner(
-                  Icons.price_change_outlined, order['priceFlagReason']),
-            if (order['distanceFlagReason'] != null)
-              _flagReasonBanner(
-                  Icons.social_distance_outlined, order['distanceFlagReason']),
+      child: OrderCard(
+        order: order,
+        title: OrderCard.nameOf(order),
+        tag: driver == null ? null : 'Driver $driver',
+        amounts: [
+          ('Total', order['grandTotal']),
+          ('Delivery', order['deliveryFee']),
+        ],
+        action: _deleteIconButton(() => _deleteOrder(id, tracking)),
+        children: [
+          if (order['disputeReason'] != null) ...[
+            _reasonBanner(Icons.warning_amber_rounded, order['disputeReason'],
+                AppColors.error),
+            TextButton.icon(
+              onPressed: () =>
+                  showOrderChat(context, orderId: id, trackingCode: tracking),
+              icon: const Icon(Icons.forum_outlined, size: 18),
+              label: const Text('Read the chat'),
+            ),
           ],
-        ),
+          if (order['status'] == 'DISPUTED')
+            AppButton(
+              label: 'Resolve Dispute',
+              icon: Icons.gavel_rounded,
+              color: AppColors.warning,
+              textColor: AppColors.background,
+              height: 44,
+              onPressed: () => _resolveDispute(order),
+            ),
+          if (order['priceFlagReason'] != null)
+            _reasonBanner(Icons.price_change_outlined, order['priceFlagReason'],
+                AppColors.warning),
+          if (order['distanceFlagReason'] != null)
+            _reasonBanner(Icons.social_distance_outlined,
+                order['distanceFlagReason'], AppColors.warning),
+        ],
       ),
     );
   }
 
-  // Shared by the price-flagged/distance-flagged reason notices above —
-  // same look as the dispute-reason banner inline in _orderCard, minus
-  // an action button since neither flag has a "clear" action to wire up.
-  Widget _flagReasonBanner(IconData icon, dynamic reason) {
+  Widget _reasonBanner(IconData icon, dynamic reason, Color color) {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: AppColors.warning.withValues(alpha: 0.08),
+          color: color.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Row(children: [
-          Icon(icon, color: AppColors.warning, size: 14),
+          Icon(icon, color: color, size: 14),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
               reason.toString(),
-              style: AppTextStyles.caption.copyWith(color: AppColors.warning),
+              style: AppTextStyles.caption.copyWith(color: color),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -1774,115 +1732,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ]),
       ),
     );
-  }
-
-  // ═══════════════════════════════════════════════════
-  // TAB 5 — LEDGER
-  // ═══════════════════════════════════════════════════
-  Widget _buildLedgerTab() {
-    if (_ledgerLoading) {
-      return const Center(
-          child: CircularProgressIndicator(color: AppColors.primary));
-    }
-    return RefreshIndicator(
-      onRefresh: _loadLedger,
-      color: AppColors.primary,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-        children: [
-          _sectionHeader(
-              'All Transactions', _ledgerList.count, AppColors.primary),
-          if (_ledgerList.items.isEmpty)
-            _emptyState('No transactions yet')
-          else
-            ..._ledgerList.items
-                .map((entry) => _ledgerCard(entry as Map<String, dynamic>)),
-          if (_ledgerList.hasMore)
-            ShowOlderButton(list: _ledgerList, onLoaded: () => setState(() {})),
-        ],
-      ),
-    );
-  }
-
-  Widget _ledgerCard(Map<String, dynamic> entry) {
-    final type = entry['type'] as String? ?? '';
-    final amount = entry['amount']?.toString() ?? '0';
-    final category = entry['category'] as String? ?? '';
-    final desc = entry['description'] as String? ?? '';
-    final isDebit = type == 'DEBIT';
-    final createdAt = entry['createdAt']?.toString() ?? '';
-    final dateStr =
-        createdAt.length >= 10 ? createdAt.substring(0, 10) : createdAt;
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassCard(
-        padding: const EdgeInsets.all(14),
-        child: Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: isDebit
-                  ? AppColors.error.withValues(alpha: 0.1)
-                  : AppColors.accent.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Center(
-              child: Icon(
-                isDebit
-                    ? Icons.arrow_upward_rounded
-                    : Icons.arrow_downward_rounded,
-                color: isDebit ? AppColors.error : AppColors.accent,
-                size: 18,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _formatCategory(category),
-                  style: AppTextStyles.labelLarge,
-                ),
-                Text(desc,
-                    style: AppTextStyles.bodyMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                Text(dateStr, style: AppTextStyles.caption),
-              ],
-            ),
-          ),
-          Text(
-            '${isDebit ? '+' : '-'}${money(amount)}',
-            style: AppTextStyles.priceSmall.copyWith(
-              color: isDebit ? AppColors.error : AppColors.accent,
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  String _formatCategory(String cat) {
-    switch (cat) {
-      case 'DRIVER_COMMISSION':
-        return 'Driver Commission';
-      case 'DRIVER_SETTLEMENT':
-        return 'Driver Payment';
-      case 'MERCHANT_COMMISSION':
-        return 'Merchant Commission';
-      case 'MERCHANT_SETTLEMENT':
-        return 'Merchant Payment';
-      case 'ADJUSTMENT':
-        return 'Adjustment';
-      case 'REFUND':
-        return 'Refund';
-      default:
-        return cat;
-    }
   }
 
   // ─── FEEDBACK TAB (NEW) ───────────────────────────
@@ -1990,6 +1839,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     final merchantName = entry['merchantName'] as String?;
     final thumbsUp = entry['driverThumbsUp'] as bool?;
     final note = entry['negativeNote'] as String?;
+    final tags = (entry['driverTags'] as List? ?? const []).cast<String>();
     final driverStars = entry['driverStars'];
     final merchantStars = entry['merchantStars'];
     final resolved = entry['resolved'] == true;
@@ -2035,6 +1885,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 _badge(resolved ? 'RESOLVED' : 'OPEN',
                     resolved ? AppColors.accent : AppColors.error),
             ]),
+            if (tags.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(tags.map(driverTagLabel).join(' · '),
+                  style: AppTextStyles.bodyMedium.copyWith(
+                      color: isNegative ? AppColors.error : AppColors.accent)),
+            ],
             if (note != null && note.isNotEmpty) ...[
               const SizedBox(height: 8),
               Container(
@@ -2215,87 +2071,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       padding: const EdgeInsets.only(top: 8),
       child: Text('Reason: $reason',
           style: AppTextStyles.caption.copyWith(color: AppColors.error)),
-    );
-  }
-
-  Future<Map<String, dynamic>?> _showSettleDialog(
-      String name, String type) async {
-    final amountCtrl = TextEditingController();
-    final refCtrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-
-    return showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Settle $name', style: AppTextStyles.headlineMedium),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Record payment received from this $type',
-                style: AppTextStyles.bodyMedium,
-              ),
-              const SizedBox(height: 16),
-              AppInput(
-                controller: amountCtrl,
-                hint: 'e.g. 20.00',
-                label: 'Amount Paid (\$)',
-                prefixIcon: Icons.attach_money_rounded,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'Required';
-                  }
-                  if (double.tryParse(v) == null) {
-                    return 'Invalid amount';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              AppInput(
-                controller: refCtrl,
-                hint: 'e.g. OMT-12345',
-                label: 'Payment Reference',
-                prefixIcon: Icons.receipt_outlined,
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'Required';
-                  }
-                  return null;
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text('Cancel',
-                style: AppTextStyles.labelLarge
-                    .copyWith(color: AppColors.textHint)),
-          ),
-          TextButton(
-            onPressed: () {
-              if (!formKey.currentState!.validate()) {
-                return;
-              }
-              Navigator.pop(ctx, {
-                'amount': double.parse(amountCtrl.text.trim()),
-                'ref': refCtrl.text.trim(),
-              });
-            },
-            child: Text('Confirm',
-                style:
-                    AppTextStyles.labelLarge.copyWith(color: AppColors.accent)),
-          ),
-        ],
-      ),
     );
   }
 

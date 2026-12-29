@@ -199,13 +199,15 @@ void main() {
     await close(tester);
   });
 
+  Finder field(String label) => find.widgetWithText(TextFormField, label);
+
   testWidgets('a part payment does not say that all is paid', (tester) async {
     api.on('GET /api/admin/drivers', [driver('APPROVED')]);
     api.on('PATCH /api/admin/drivers/7/settle', {'remainingDebt': 7.0});
     await openTab(tester, 'Drivers');
     await tap(tester, 'Settle Debt');
-    await tester.enterText(find.byType(TextFormField).at(0), '5');
-    await tester.enterText(find.byType(TextFormField).at(1), 'OMT-1');
+    await tester.enterText(field('Paid (\$)'), '5');
+    await tester.enterText(field('Payment Reference'), 'OMT-1');
     await tap(tester, 'Confirm');
     await pumpFor(tester, const Duration(milliseconds: 500));
     expect(find.textContaining(r'Still owed: $7.00'), findsOneWidget);
