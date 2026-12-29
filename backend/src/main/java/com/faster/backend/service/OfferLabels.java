@@ -3,6 +3,7 @@ package com.faster.backend.service;
 import com.faster.backend.entity.Offer;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 
@@ -15,7 +16,7 @@ final class OfferLabels {
     static String of(Offer offer) {
         return switch (offer.getOfferType()) {
             case FREE_DELIVERY -> "FREE DELIVERY";
-            case FIXED_AMOUNT -> "$" + number(offer.getDiscountPercent()) + " OFF";
+            case FIXED_AMOUNT -> "$" + dollars(offer.getDiscountPercent()) + " OFF";
             case PERCENTAGE -> number(offer.getDiscountPercent()) + "% OFF";
             case BUY_X_GET_Y -> "OFFER";
         };
@@ -43,6 +44,12 @@ final class OfferLabels {
 
     private static boolean isForAll(Offer offer) {
         return offer.getAppliedToItems().isEmpty() && offer.getAppliedToCategories().isEmpty();
+    }
+
+    // $5 and $2.50, not $2.5.
+    private static String dollars(BigDecimal value) {
+        String text = number(value);
+        return text.contains(".") ? value.setScale(2, RoundingMode.HALF_UP).toPlainString() : text;
     }
 
     private static String number(BigDecimal value) {

@@ -43,7 +43,7 @@ class StorePageTest {
         assertThat(OfferLabels.ofStore(List.of(combo))).isEqualTo("COMBO DEAL");
         assertThat(OfferLabels.ofStore(List.of(combo, all20))).isEqualTo("20% OFF");
         assertThat(OfferLabels.ofStore(List.of(offer(OfferType.FIXED_AMOUNT, "2.50", true))))
-                .isEqualTo("$2.5 OFF");
+                .isEqualTo("$2.50 OFF");
         assertThat(OfferLabels.ofStore(List.of(offer(OfferType.FREE_DELIVERY, null, true))))
                 .isEqualTo("FREE DELIVERY");
         assertThat(OfferLabels.ofStore(List.of())).isNull();
