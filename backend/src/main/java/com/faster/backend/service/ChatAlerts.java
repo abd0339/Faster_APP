@@ -63,7 +63,7 @@ public class ChatAlerts {
         pushNotificationService.sendToUser(receiverId,
                 "New message from " + senderName,
                 "Tap to read it. Order " + trackingCode,
-                Map.of("type", "chat", "orderId", String.valueOf(orderId),
+                Map.of("type", receiverId.equals(driverId) ? "driver_chat" : "chat", "orderId", String.valueOf(orderId),
                         "trackingCode", trackingCode));
     }
 

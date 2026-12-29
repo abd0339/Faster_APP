@@ -59,6 +59,14 @@ class ChatAlertsTest {
                 eq(Map.of("type", "chat", "orderId", "50", "trackingCode", "FST-1")));
     }
 
+    // Their apps open it in different places.
+    @Test
+    void theDriverGetsTheirOwnKind() {
+        alerts.alert(50L, "FST-1", 2L, 2L, "Rana", 7L);
+        verify(push).sendToUser(eq(2L), anyString(), anyString(),
+                eq(Map.of("type", "driver_chat", "orderId", "50", "trackingCode", "FST-1")));
+    }
+
     @Test
     void whoHasReadItHearsNothing() {
         when(chats.lastRead(50L, 2L, 1L)).thenReturn(7L);

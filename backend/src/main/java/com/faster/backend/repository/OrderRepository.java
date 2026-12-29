@@ -40,6 +40,7 @@ public interface OrderRepository
 
     // ─── Every order, newest first (admin) ────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "LEFT JOIN FETCH o.merchant " +
            "WHERE o.id < :before ORDER BY o.id DESC")
     List<Order> findAllWithDriver(@Param("before") long before, Pageable page);
 
@@ -133,6 +134,7 @@ public interface OrderRepository
 
     // ─── All orders for a customer ────────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "LEFT JOIN FETCH o.merchant " +
            "WHERE o.customer.id = :customerId " +
            "AND o.hiddenByCustomer = false " +
            "AND o.id < :before ORDER BY o.id DESC")
@@ -141,6 +143,7 @@ public interface OrderRepository
 
     // ─── Find by single status ordered ────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "LEFT JOIN FETCH o.merchant " +
            "WHERE o.status = :status " +
            "ORDER BY o.createdAt DESC")
     List<Order> findByStatusOrderByCreatedAtDesc(
@@ -151,6 +154,7 @@ public interface OrderRepository
     // in-progress orders: PENDING + ACCEPTED + PREPARING
     //                   + READY_FOR_PICKUP + PICKED_UP
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "LEFT JOIN FETCH o.merchant " +
            "WHERE o.status IN :statuses " +
            "ORDER BY o.createdAt DESC")
     List<Order> findByStatusInOrderByCreatedAtDesc(
