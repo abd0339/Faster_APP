@@ -70,6 +70,27 @@ void main() {
     WebSocketService.instance.disconnect();
   }
 
+  testWidgets('the card shows both places of the order', (tester) async {
+    api.on('GET /api/orders/driver', [
+      order({'pickupAddress': 'Verdun Street'})
+    ]);
+    await open(tester);
+    expect(find.text('Bakery, Verdun Street'), findsOneWidget);
+    expect(find.text('Hamra'), findsWidgets);
+    await end(tester);
+
+    api.on('GET /api/orders/driver', [
+      order({
+        'hasStore': false,
+        'storeName': null,
+        'pickupAddress': 'Sassine Square',
+      })
+    ]);
+    await open(tester);
+    expect(find.text('Sassine Square'), findsOneWidget);
+    await end(tester);
+  });
+
   testWidgets('the number is hidden until the customer shares it',
       (tester) async {
     await open(tester);
@@ -99,8 +120,7 @@ void main() {
     // Also in the list of orders below.
     expect(find.text('630,000 LBP'), findsNWidgets(2)); // from the customer
     expect(find.text('180,000 LBP'), findsNWidgets(2)); // the fee
-    expect(find.textContaining(r'Rate of this order: $1 = 90,000 LBP'),
-        findsOneWidget);
+    expect(find.text(r'Cash in $ or LBP. $1 = 90,000 LBP'), findsOneWidget);
     await end(tester);
   });
 

@@ -39,6 +39,7 @@ import '../../auth/screens/account_screen.dart';
 import '../../chat/chat_button.dart';
 import '../../chat/chat_screen.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/vehicle.dart';
 
 class _StatusStage {
   final String next;
@@ -840,7 +841,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                           ),
                           Text(
                             _isOnline
-                                ? 'Mode: $_currentMode'
+                                ? driverModes[_currentMode]?.$3 ?? ''
                                 : 'Go online to receive orders',
                             style: AppTextStyles.bodyMedium,
                           ),
@@ -881,13 +882,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                   // Mode selector (offline only)
                   if (!_isOnline)
                     Row(
-                      children: ['PACKAGE', 'PEOPLE', 'HYBRID'].map((mode) {
+                      children: driverModes.entries.map((entry) {
+                        final MapEntry(key: mode, value: (name, icon, _)) =
+                            entry;
                         final isSel = _currentMode == mode;
-                        final icon = mode == 'PACKAGE'
-                            ? Icons.inventory_2_rounded
-                            : mode == 'PEOPLE'
-                                ? Icons.people_rounded
-                                : Icons.bolt_rounded;
                         return Expanded(
                           child: Tappable(
                             selected: isSel,
@@ -914,13 +912,12 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                                         ? AppColors.primary
                                         : AppColors.textHint),
                                 const SizedBox(height: 2),
-                                Text(mode,
+                                Text(name,
                                     textAlign: TextAlign.center,
                                     style: AppTextStyles.caption.copyWith(
                                         color: isSel
                                             ? AppColors.primary
-                                            : AppColors.textHint,
-                                        fontSize: 9)),
+                                            : AppColors.textSecondary)),
                               ]),
                             ),
                           ),
@@ -959,9 +956,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                                 ? Icons.wifi_off_rounded
                                 : Icons.wifi_rounded),
                             label: Text(
-                              _isOnline
-                                  ? 'Go Offline'
-                                  : 'Go Online — $_currentMode',
+                              _isOnline ? 'Go Offline' : 'Go Online',
                               style: AppTextStyles.labelLarge
                                   .copyWith(color: AppColors.background),
                             ),
@@ -1082,8 +1077,11 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     final status = order['status'] as String? ?? '';
     final note = _orderNote(order);
     final tracking = order['trackingCode'] as String? ?? '';
-    final address = order['deliveryAddress'] ??
-        order['offlineCustomerLandmark'] ??
+    final pickup = order['hasStore'] == true
+        ? pickupText(order)
+        : order['pickupAddress'] as String? ?? 'Pickup point';
+    final address = order['deliveryAddress'] as String? ??
+        order['offlineCustomerLandmark'] as String? ??
         'No address';
     final payStore = (order['driverPaysMerchant'] as num?) ?? 0;
 
@@ -1109,11 +1107,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
         const SizedBox(height: 12),
         Text(tracking,
             style: AppTextStyles.labelLarge.copyWith(color: AppColors.primary)),
-        const SizedBox(height: 4),
-        Text(address.toString(),
-            style: AppTextStyles.bodyMedium,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 8),
+        _stop('Pick up', pickup, OrderCard.iconOf(order), AppColors.primary),
+        const SizedBox(height: 8),
+        _stop('Bring to', address, Icons.place_rounded, AppColors.accent),
         OrderContents(order: order),
         const SizedBox(height: 12),
         Wrap(spacing: 24, runSpacing: 8, children: [
@@ -1126,7 +1123,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
         ]),
         if (order['exchangeRate'] case final num rate) ...[
           const SizedBox(height: 8),
-          Text('Take dollars or LBP. Rate of this order: ${rateText(rate)}',
+          Text('Cash in \$ or LBP. ${rateText(rate)}',
               style: AppTextStyles.bodySmall),
         ],
         ..._contactRow(order),
@@ -1170,6 +1167,25 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
       ]),
     );
   }
+
+  Widget _stop(String label, String place, IconData icon, Color color) =>
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 18, color: color),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: AppTextStyles.caption),
+            Text(place,
+                style: AppTextStyles.bodyLarge,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
+          ]),
+        ),
+      ]);
 
   Widget _amount(String label, Object? usd, Map order, {Color? color}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
