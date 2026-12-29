@@ -26,6 +26,7 @@ import '../widgets/ledger_view.dart';
 import '../widgets/order_chat_sheet.dart';
 import '../widgets/settle_dialog.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/vehicle.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -319,8 +320,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     required double? oldRate,
     required double newRate,
   }) {
-    String sampleConversion(double rate) =>
-        rateText(rate);
+    String sampleConversion(double rate) => rateText(rate);
 
     return showDialog<bool>(
       context: context,
@@ -1108,12 +1108,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             // Info row
             WrapRow(children: [
               Wrap(spacing: 16, runSpacing: 4, children: [
-                if (mode.isNotEmpty)
+                if (driverModes[mode] case (_, final icon, final words))
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.directions_bike_outlined,
-                        size: 13, color: AppColors.textHint),
+                    Icon(icon, size: 13, color: AppColors.textHint),
                     const SizedBox(width: 4),
-                    Text(mode, style: AppTextStyles.caption),
+                    Flexible(child: Text(words, style: AppTextStyles.caption)),
                   ]),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.account_balance_wallet_outlined,
@@ -1139,17 +1138,25 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             if (isPending) ...[
               const SizedBox(height: 12),
               _driverDocThumbnails(id, driver),
-            ] else
-              Wrap(children: [
-                _historyButton(id, name),
-                // Private papers: loaded only when somebody asks for them.
-                if (_documents(driver).isNotEmpty)
-                  TextButton.icon(
-                    onPressed: () => _showDocuments(id, name, driver),
-                    icon: const Icon(Icons.badge_outlined, size: 18),
-                    label: const Text('Documents'),
-                  ),
+            ] else ...[
+              const SizedBox(height: 4),
+              WrapRow(children: [
+                Wrap(children: [
+                  _historyButton(id, name),
+                  // Private papers: loaded only when somebody asks for them.
+                  if (_documents(driver).isNotEmpty)
+                    TextButton.icon(
+                      onPressed: () => _showDocuments(id, name, driver),
+                      icon: const Icon(Icons.badge_outlined, size: 18),
+                      label: const Text('Documents'),
+                    ),
+                ]),
+                Wrap(spacing: 10, children: [
+                  _renameButton(id, name),
+                  ..._removePictureButton(id, driver['photoUrl'] as String?),
+                ]),
               ]),
+            ],
 
             const SizedBox(height: 12),
             const Divider(color: AppColors.glassBorder, height: 1),
@@ -1180,42 +1187,44 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ),
               ])
             else
-              Row(children: [
-                if (debt > 0)
-                  Expanded(
-                    child: AppButton(
-                      label: 'Settle Debt',
-                      icon: Icons.payments_outlined,
-                      color: AppColors.warning,
-                      textColor: AppColors.background,
-                      height: 44,
-                      onPressed: () => _settleDriver(id, name, debt),
-                    ),
-                  ),
-                if (debt > 0)
-                  const SizedBox(width: 10),
-                _renameButton(id, name),
-                ..._removePictureButton(id, driver['photoUrl'] as String?),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: AppButton(
-                    label: isBlocked ? 'Unblock' : 'Block',
-                    icon: isBlocked
-                        ? Icons.lock_open_rounded
-                        : Icons.block_rounded,
-                    color: isBlocked ? AppColors.accent : AppColors.error,
-                    textColor: isBlocked ? AppColors.background : null,
-                    height: 44,
-                    onPressed: () =>
-                        isBlocked ? _unblockUser(id) : _blockUser(id, name),
-                  ),
-                ),
-              ]),
+              _settleAndBlock(id, name,
+                  isBlocked: isBlocked,
+                  onSettle:
+                      debt > 0 ? () => _settleDriver(id, name, debt) : null),
           ],
         ),
       ),
     );
   }
+
+  Widget _settleAndBlock(int id, String name,
+          {required bool isBlocked, required VoidCallback? onSettle}) =>
+      Row(children: [
+        if (onSettle != null) ...[
+          Expanded(
+            child: AppButton(
+              label: 'Settle',
+              icon: Icons.payments_outlined,
+              color: AppColors.warning,
+              textColor: AppColors.background,
+              height: 44,
+              onPressed: onSettle,
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
+        Expanded(
+          child: AppButton(
+            label: isBlocked ? 'Unblock' : 'Block',
+            icon: isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
+            color: isBlocked ? AppColors.accent : AppColors.error,
+            textColor: isBlocked ? AppColors.background : null,
+            height: 44,
+            onPressed: () =>
+                isBlocked ? _unblockUser(id) : _blockUser(id, name),
+          ),
+        ),
+      ]);
 
   Widget _historyButton(int id, String name) => TextButton.icon(
         onPressed: () => showLedgerOf(context, id: id, name: name),
@@ -1228,7 +1237,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       {bool isCover = false}) {
     if (photoUrl == null || photoUrl.isEmpty) return const [];
     return [
-      const SizedBox(width: 10),
       SizedBox(
         height: 44,
         width: 44,
@@ -1561,42 +1569,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ),
               ]),
             ),
-            _historyButton(id, name),
+            const SizedBox(height: 8),
+            WrapRow(children: [
+              _historyButton(id, name),
+              Wrap(spacing: 10, children: [
+                _renameButton(id, name),
+                ..._removePictureButton(id, merchant['photoUrl'] as String?),
+                ..._removePictureButton(id, merchant['coverUrl'] as String?,
+                    isCover: true),
+              ]),
+            ]),
             const SizedBox(height: 12),
             const Divider(color: AppColors.glassBorder, height: 1),
             const SizedBox(height: 12),
-            Row(children: [
-              if (hasDebt) ...[
-                Expanded(
-                  child: AppButton(
-                    label: 'Settle',
-                    icon: Icons.payments_outlined,
-                    color: AppColors.warning,
-                    textColor: AppColors.background,
-                    height: 44,
-                    onPressed: () => _settleMerchant(id, name, debt),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              _renameButton(id, name),
-              ..._removePictureButton(id, merchant['photoUrl'] as String?),
-              ..._removePictureButton(id, merchant['coverUrl'] as String?,
-                  isCover: true),
-              const SizedBox(width: 10),
-              Expanded(
-                child: AppButton(
-                  label: isBlocked ? 'Unblock' : 'Block',
-                  icon:
-                      isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
-                  color: isBlocked ? AppColors.accent : AppColors.error,
-                  textColor: isBlocked ? AppColors.background : null,
-                  height: 44,
-                  onPressed: () =>
-                      isBlocked ? _unblockUser(id) : _blockUser(id, name),
-                ),
-              ),
-            ]),
+            _settleAndBlock(id, name,
+                isBlocked: isBlocked,
+                onSettle:
+                    hasDebt ? () => _settleMerchant(id, name, debt) : null),
           ],
         ),
       ),

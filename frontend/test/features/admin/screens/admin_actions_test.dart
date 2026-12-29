@@ -205,8 +205,8 @@ void main() {
     api.on('GET /api/admin/drivers', [driver('APPROVED')]);
     api.on('PATCH /api/admin/drivers/7/settle', {'remainingDebt': 7.0});
     await openTab(tester, 'Drivers');
-    await tap(tester, 'Settle Debt');
-    await tester.enterText(field('Paid (\$)'), '5');
+    await tap(tester, 'Settle');
+    await tester.enterText(field('In dollars'), '5');
     await tester.enterText(field('Payment Reference'), 'OMT-1');
     await tap(tester, 'Confirm');
     await pumpFor(tester, const Duration(milliseconds: 500));

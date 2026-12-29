@@ -17,7 +17,8 @@ import '../../../shared/widgets/tappable.dart';
 import '../../../shared/widgets/wrap_row.dart';
 
 /// The commissions and payments of one driver or store.
-void showLedgerOf(BuildContext context, {required int id, required String name}) {
+void showLedgerOf(BuildContext context,
+    {required int id, required String name}) {
   Navigator.push(
     context,
     MaterialPageRoute<void>(
@@ -46,7 +47,11 @@ class LedgerView extends StatefulWidget {
 }
 
 class LedgerViewState extends State<LedgerView> {
-  static const _roles = {null: 'Everybody', 'DRIVER': 'Drivers', 'MERCHANT': 'Stores'};
+  static const _roles = {
+    null: 'Everybody',
+    'DRIVER': 'Drivers',
+    'MERCHANT': 'Stores'
+  };
   static const _kinds = {
     null: 'All',
     'COMMISSION': 'Commission',
@@ -128,8 +133,8 @@ class LedgerViewState extends State<LedgerView> {
   Widget _tiles(Map summary) {
     final today = numberOf(summary['storesToday']);
     final tiles = [
-      _tile('Drivers owe', summary['driversOwe'],
-          Icons.delivery_dining_rounded, AppColors.warning),
+      _tile('Drivers owe', summary['driversOwe'], Icons.delivery_dining_rounded,
+          AppColors.warning),
       _tile('Stores owe', summary['storesOwe'], Icons.storefront_rounded,
           AppColors.warning,
           note: today > 0 ? '+ ${money(today)} tonight' : null),
@@ -175,12 +180,12 @@ class LedgerViewState extends State<LedgerView> {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Icon(icon, color: color, size: 20),
             const SizedBox(height: AppSpacing.sm),
-            Price(usd, style: AppTextStyles.headlineSmall.copyWith(color: color)),
+            Price(usd,
+                style: AppTextStyles.headlineSmall.copyWith(color: color)),
             const SizedBox(height: 2),
             Text(label, style: AppTextStyles.bodySmall),
             if (note != null)
-              Text(note,
-                  style: AppTextStyles.bodySmall.copyWith(color: color)),
+              Text(note, style: AppTextStyles.bodySmall.copyWith(color: color)),
           ]),
         ),
       );
@@ -214,6 +219,8 @@ class LedgerViewState extends State<LedgerView> {
                     ? AppColors.primary
                     : AppColors.glassBorder),
             shape: const StadiumBorder(),
+            // Room between the rows, on a computer too.
+            materialTapTargetSize: MaterialTapTargetSize.padded,
             onSelected: (_) => onChosen(value),
           ),
       ]);
@@ -315,6 +322,29 @@ class _Row extends StatelessWidget {
     final name = showName ? entry['userName'] as String? : null;
     final isDriver = entry['userRole'] == 'DRIVER';
     const round = Radius.circular(16);
+    final what = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(name ?? look.label, style: AppTextStyles.labelLarge),
+        Text(
+          [
+            if (name != null) ...[isDriver ? 'Driver' : 'Store', look.label],
+            if (_trackingOf(entry) case final code?) code,
+            if (time != null) clock(time),
+          ].join(' · '),
+          style: AppTextStyles.bodySmall,
+        ),
+      ],
+    );
+    final amounts = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text(_amount(entry),
+            style: AppTextStyles.labelLarge.copyWith(color: look.color)),
+        Text('Owes ${money(entry['balanceAfter'])}',
+            style: AppTextStyles.bodySmall),
+      ],
+    );
     return Tappable(
       onTap: () => _showDetails(context),
       child: Container(
@@ -338,37 +368,14 @@ class _Row extends StatelessWidget {
             child: Icon(look.icon, color: look.color, size: 18),
           ),
           const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: WrapRow(children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(name ?? look.label, style: AppTextStyles.labelLarge),
-                  Text(
-                    [
-                      if (name != null) ...[
-                        isDriver ? 'Driver' : 'Store',
-                        look.label,
-                      ],
-                      if (_trackingOf(entry) case final code?) code,
-                      if (time != null) clock(time),
-                    ].join(' · '),
-                    style: AppTextStyles.bodySmall,
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(_amount(entry),
-                      style: AppTextStyles.labelLarge
-                          .copyWith(color: look.color)),
-                  Text('Owes ${money(entry['balanceAfter'])}',
-                      style: AppTextStyles.bodySmall),
-                ],
-              ),
-            ]),
-          ),
+          // Large letters need the whole width.
+          if (MediaQuery.textScalerOf(context).scale(1) > 1.3)
+            Expanded(child: WrapRow(children: [what, amounts]))
+          else ...[
+            Expanded(child: what),
+            const SizedBox(width: AppSpacing.md),
+            amounts,
+          ],
         ]),
       ),
     );
@@ -376,19 +383,17 @@ class _Row extends StatelessWidget {
 
   void _showDetails(BuildContext context) {
     final time = localTime(entry['createdAt']);
-    Widget line(String label, Object? value) =>
-        value == null || value == ''
-            ? const SizedBox.shrink()
-            : Padding(
-                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                child: WrapRow(children: [
-                  Text(label, style: AppTextStyles.bodyMedium),
-                  value is Widget
-                      ? value
-                      : SelectableText('$value',
-                          style: AppTextStyles.labelLarge),
-                ]),
-              );
+    Widget line(String label, Object? value) => value == null || value == ''
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: WrapRow(children: [
+              Text(label, style: AppTextStyles.bodyMedium),
+              value is Widget
+                  ? value
+                  : SelectableText('$value', style: AppTextStyles.labelLarge),
+            ]),
+          );
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -414,8 +419,11 @@ class _Row extends StatelessWidget {
                   Price(entry['balanceAfter'], align: CrossAxisAlignment.end)),
               line('Order', _trackingOf(entry)),
               line('Payment reference', entry['paymentReference']),
-              line('Recorded',
-                  entry['processedBy'] == null ? 'Automatically' : 'By an admin'),
+              line(
+                  'Recorded',
+                  entry['processedBy'] == null
+                      ? 'Automatically'
+                      : 'By an admin'),
               if (entry['description'] case final String text) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(text, style: AppTextStyles.bodyMedium),

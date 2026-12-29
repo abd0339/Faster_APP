@@ -69,6 +69,9 @@ class _AppButtonState extends State<AppButton> {
               foregroundColor: widget.textColor ?? AppColors.background,
               disabledBackgroundColor:
                   (widget.color ?? AppColors.primary).withValues(alpha: 0.4),
+              // Two buttons next to each other need the room for their words.
+              padding: EdgeInsets.symmetric(
+                  horizontal: widget.isFullWidth ? 12 : 24),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
