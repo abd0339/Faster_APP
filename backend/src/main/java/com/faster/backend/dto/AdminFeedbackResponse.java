@@ -32,12 +32,15 @@ public class AdminFeedbackResponse {
     private String negativeNote;
     private Integer driverStars;
     private Integer merchantStars;
+    private String storeReview;
+    private Boolean reviewHidden;
+    private Long reviewReports;
     private Boolean resolved;
     private LocalDateTime resolvedAt;
     private LocalDateTime createdAt;
 
     public static AdminFeedbackResponse from(
-            OrderFeedback f, String driverName, String merchantName) {
+            OrderFeedback f, String driverName, String merchantName, long reviewReports) {
         return AdminFeedbackResponse.builder()
                 .id(f.getId())
                 .orderId(f.getOrderId())
@@ -50,6 +53,9 @@ public class AdminFeedbackResponse {
                 .negativeNote(f.getNegativeNote())
                 .driverStars(f.getDriverStars())
                 .merchantStars(f.getMerchantStars())
+                .storeReview(f.getStoreReview())
+                .reviewHidden(f.getReviewHidden())
+                .reviewReports(reviewReports)
                 .resolved(f.getResolved())
                 .resolvedAt(f.getResolvedAt())
                 .createdAt(f.getCreatedAt())

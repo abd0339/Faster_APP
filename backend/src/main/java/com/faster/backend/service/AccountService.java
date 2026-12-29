@@ -12,6 +12,7 @@ import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.repository.OfferRepository;
+import com.faster.backend.repository.OrderFeedbackRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.OtpVerificationRepository;
 import com.faster.backend.repository.StoreScheduleRepository;
@@ -58,6 +59,7 @@ public class AccountService {
     private final ItemRepository itemRepository;
     private final CategoryRepository categoryRepository;
     private final StoreScheduleRepository scheduleRepository;
+    private final OrderFeedbackRepository feedbackRepository;
     private final DriverService driverService;
     private final MenuCacheService menuCacheService;
     private final FileStorageService fileStorageService;
@@ -95,6 +97,8 @@ public class AccountService {
         deviceTokenRepository.deleteByUserId(userId);
         otpRepository.deleteAllByUserId(userId);
         messageLogRepository.deleteByRecipientPhone(user.getPhone());
+        feedbackRepository.eraseReviewsOf(userId);
+        feedbackRepository.deleteReportsOf(userId);
 
         boolean hasHistory = orderRepository.existsForUser(userId)
                 || ledgerRepository.existsByUserId(userId);
@@ -108,6 +112,11 @@ public class AccountService {
             if (photo != null) {
                 user.setPhotoUrl(null);
                 afterCommit(() -> fileStorageService.deleteImage(photo));
+            }
+            String cover = user.getStoreCoverUrl();
+            if (cover != null) {
+                user.setStoreCoverUrl(null);
+                afterCommit(() -> fileStorageService.deleteImage(cover));
             }
             if (user.getRole() == User.Role.CUSTOMER) {
                 user.setFullName("Deleted user");
@@ -154,6 +163,7 @@ public class AccountService {
         Long userId = user.getId();
         List<String> publicImages = new ArrayList<>();
         publicImages.add(user.getPhotoUrl());
+        publicImages.add(user.getStoreCoverUrl());
 
         List<Offer> offers = offerRepository.findByMerchantIdOrderByCreatedAtDesc(userId);
         offers.forEach(offer -> publicImages.add(offer.getImageUrl()));

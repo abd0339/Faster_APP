@@ -376,4 +376,13 @@ public interface OrderRepository
 
         /** Asks the database, not the copy already loaded in this transaction. */
         boolean existsByIdAndStatusAndDriverIsNull(Long id, Order.OrderStatus status);
+
+    // ─── Delivered, and the store has no stars for it yet ─
+    @Query("SELECT o FROM Order o WHERE o.merchant.id = :merchantId " +
+           "AND o.customer.id = :customerId AND o.status = 'DELIVERED' " +
+           "AND NOT EXISTS (SELECT f.id FROM OrderFeedback f " +
+           "     WHERE f.orderId = o.id AND f.merchantStars IS NOT NULL) " +
+           "ORDER BY o.id DESC")
+    List<Order> findToReview(@Param("merchantId") Long merchantId,
+            @Param("customerId") Long customerId, Pageable page);
 }

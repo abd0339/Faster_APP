@@ -29,4 +29,8 @@ public class OrderFeedbackRequest {
 
     // 1-5, or null if the customer skipped this specific rating
     private Integer merchantStars;
+
+    // Public words about the store. Only together with its stars.
+    @Size(max = 500, message = "Your review is too long (500 characters max)")
+    private String storeReview;
 }

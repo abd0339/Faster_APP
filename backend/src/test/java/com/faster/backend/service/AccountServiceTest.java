@@ -2,6 +2,7 @@ package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -34,6 +35,7 @@ import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.LedgerRepository;
 import com.faster.backend.repository.MessageLogRepository;
 import com.faster.backend.repository.OfferRepository;
+import com.faster.backend.repository.OrderFeedbackRepository;
 import com.faster.backend.repository.OrderRepository;
 import com.faster.backend.repository.OtpVerificationRepository;
 import com.faster.backend.repository.StoreScheduleRepository;
@@ -62,6 +64,8 @@ class AccountServiceTest {
     private CategoryRepository categoryRepository;
     @Mock
     private StoreScheduleRepository scheduleRepository;
+    @Mock
+    private OrderFeedbackRepository feedbackRepository;
     @Mock
     private DriverService driverService;
     @Mock
@@ -149,6 +153,7 @@ class AccountServiceTest {
     @Test
     void withoutHistoryEverythingIsDeleted() {
         User store = user(User.Role.MERCHANT);
+        store.setStoreCoverUrl("/uploads/covers/c.jpg");
         when(itemRepository.findByMerchantIdOrderByDisplayOrderAsc(7L)).thenReturn(
                 List.of(Item.builder().id(1L).imageUrl("/uploads/a.jpg").build()));
 
@@ -157,6 +162,7 @@ class AccountServiceTest {
         verify(userRepository).delete(store);
         verify(messageLogRepository).deleteByRecipientPhone("+96170000007");
         verify(fileStorageService).deleteImage("/uploads/a.jpg");
+        verify(fileStorageService).deleteImage("/uploads/covers/c.jpg");
         verify(menuCacheService).evictMenuCache(7L);
     }
 
@@ -168,6 +174,8 @@ class AccountServiceTest {
         accountService.deleteAccount(7L, "right");
 
         assertEquals("Deleted user", customer.getFullName());
+        verify(feedbackRepository).eraseReviewsOf(7L);
+        verify(feedbackRepository).deleteReportsOf(7L);
         verify(liveSessions).closeAll("rana@example.test");
         assertFalse(customer.getPhone().contains("70000007"));
         assertFalse(customer.getEmail().contains("rana"));
@@ -205,5 +213,17 @@ class AccountServiceTest {
 
         verify(emailService).sendAccountDeleted("rana@example.test", "Rana");
         assertEquals("Deleted user", customer.getFullName());
+    }
+
+    @Test
+    void aStoreWithOrdersLosesItsCover() {
+        User store = user(User.Role.MERCHANT);
+        store.setStoreCoverUrl("/uploads/covers/c.jpg");
+        when(orderRepository.existsForUser(7L)).thenReturn(true);
+
+        accountService.deleteAccount(7L, "right");
+
+        assertNull(store.getStoreCoverUrl());
+        verify(fileStorageService).deleteImage("/uploads/covers/c.jpg");
     }
 }

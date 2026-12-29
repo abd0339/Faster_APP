@@ -43,7 +43,8 @@ public class OrderFeedbackService {
             Boolean driverThumbsUp,
             String negativeNote,
             Integer driverStars,
-            Integer merchantStars) {
+            Integer merchantStars,
+            String storeReview) {
 
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new NotFoundException("Order not found"));
@@ -90,6 +91,8 @@ public class OrderFeedbackService {
                 .negativeNote(negativeNote)
                 .driverStars(driverStars)
                 .merchantStars(merchantStars)
+                .storeReview(merchantStars != null && order.getMerchant() != null
+                        ? StoreReviewService.checked(storeReview) : null)
                 .resolved(false)
                 .build();
 
@@ -99,9 +102,10 @@ public class OrderFeedbackService {
     // ─────────────────────────────────────────────────
     // ADMIN — everything still open, then the newest
     // ─────────────────────────────────────────────────
-    private List<OrderFeedback> getFeedbackToRead() {
+    private List<OrderFeedback> getFeedbackToRead(Map<Long, Long> reports) {
         Map<Long, OrderFeedback> feedback = new LinkedHashMap<>();
         getUnresolvedNegativeFeedback().forEach(f -> feedback.put(f.getId(), f));
+        feedbackRepository.findAllById(reports.keySet()).forEach(f -> feedback.put(f.getId(), f));
         feedbackRepository.findAllByOrderByIdDesc(Paging.of(NEWEST))
                 .forEach(f -> feedback.putIfAbsent(f.getId(), f));
         return List.copyOf(feedback.values());
@@ -117,7 +121,11 @@ public class OrderFeedbackService {
     // list (not one lookup per row) avoids trading that gap for an N+1.
     // ─────────────────────────────────────────────────
     public List<AdminFeedbackResponse> getAllFeedbackForAdmin() {
-        List<OrderFeedback> feedback = getFeedbackToRead();
+        // Review id → how many people reported it
+        Map<Long, Long> reports = feedbackRepository.countAllReports().stream()
+                .collect(Collectors.toMap(row -> ((Number) row[0]).longValue(),
+                        row -> ((Number) row[1]).longValue()));
+        List<OrderFeedback> feedback = getFeedbackToRead(reports);
 
         Set<Long> userIds = new HashSet<>();
         for (OrderFeedback f : feedback) {
@@ -133,7 +141,8 @@ public class OrderFeedbackService {
                 .map(f -> AdminFeedbackResponse.from(
                         f,
                         namesById.get(f.getDriverId()),
-                        namesById.get(f.getMerchantId())))
+                        namesById.get(f.getMerchantId()),
+                        reports.getOrDefault(f.getId(), 0L)))
                 .collect(Collectors.toList());
     }
 

@@ -15,6 +15,8 @@ import com.faster.backend.service.FileStorageService;
 import com.faster.backend.service.LedgerService;
 import com.faster.backend.service.NameService;
 import com.faster.backend.service.ProfilePhotoService;
+import com.faster.backend.service.StoreProfileService;
+import com.faster.backend.service.StoreReviewService;
 import com.faster.backend.util.Paging;
 import com.faster.backend.controller.CurrentUserController.NameRequest;
 import jakarta.validation.Valid;
@@ -44,6 +46,8 @@ public class AdminController {
         private final DriverLookupSupport driverLookupSupport;
         private final NameService nameService;
         private final ProfilePhotoService photoService;
+        private final StoreProfileService storeProfileService;
+        private final StoreReviewService reviewService;
 
         // ─────────────────────────────────────────────────
         // DASHBOARD STATS
@@ -139,6 +143,13 @@ public class AdminController {
         @DeleteMapping("/users/{id}/photo")
         public ResponseEntity<?> removeUserPhoto(@PathVariable Long id) {
                 photoService.remove(id);
+                return ResponseEntity.ok(Map.of("message", "Picture removed"));
+        }
+
+        // DELETE /api/admin/users/{id}/cover — the same for the cover of a store
+        @DeleteMapping("/users/{id}/cover")
+        public ResponseEntity<?> removeStoreCover(@PathVariable Long id) {
+                storeProfileService.removeCover(id);
                 return ResponseEntity.ok(Map.of("message", "Picture removed"));
         }
 
@@ -442,6 +453,14 @@ public class AdminController {
                 feedbackService.resolveFeedback(id, adminId);
                 return ResponseEntity.ok(Map.of(
                                 "message", "Feedback marked as resolved"));
+        }
+
+        // PATCH /api/admin/feedback/{id}/review?hidden=true — a reported review
+        @PatchMapping("/feedback/{id}/review")
+        public ResponseEntity<?> hideReview(@PathVariable Long id, @RequestParam boolean hidden) {
+                reviewService.setHidden(id, hidden);
+                return ResponseEntity.ok(Map.of(
+                                "message", hidden ? "Review hidden" : "Review is shown"));
         }
 
         // GET /api/admin/drivers/{id}/rating

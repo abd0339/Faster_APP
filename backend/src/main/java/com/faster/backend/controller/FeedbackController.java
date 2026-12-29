@@ -40,7 +40,8 @@ public class FeedbackController {
                 req.getDriverThumbsUp(),
                 req.getNegativeNote(),
                 req.getDriverStars(),
-                req.getMerchantStars());
+                req.getMerchantStars(),
+                req.getStoreReview());
 
         return ResponseEntity.ok(Map.of(
                 "message", "Thank you for your feedback!",
