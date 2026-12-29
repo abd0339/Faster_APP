@@ -27,6 +27,7 @@ void main() {
         'orderType': 'LOGISTICS',
         'hasStore': true,
         'storeName': 'Bakery',
+        'totalPrice': 5.0,
         'grandTotal': 7.0,
         'deliveryFee': 2.0,
         'exchangeRate': 90000,
@@ -106,6 +107,48 @@ void main() {
     expect(find.text('630,000 LBP'), findsOneWidget);
     expect(find.text(r'$5.00'), findsOneWidget); // the items
     expect(find.textContaining(r'$1 = 90,000 LBP'), findsOneWidget);
+    await end(tester);
+  });
+
+  testWidgets('free delivery is shown as free', (tester) async {
+    api.on('GET $path', order('ACCEPTED', {'grandTotal': 5.0}));
+    await open(tester);
+    expect(find.text(r'$5.00'), findsNWidgets(2)); // the items and the total
+    expect(find.text(r'$0.00'), findsOneWidget);
+    expect(find.text(r'$2.00'), findsOneWidget); // crossed out
+    expect(find.bySemanticsLabel(r'instead of $2.00'), findsOneWidget);
+    await end(tester);
+  });
+
+  testWidgets('a driver without a position does not load the order again',
+      (tester) async {
+    api
+      ..on('GET $path', order('PICKED_UP'))
+      ..on('GET $path/driver-location', null, status: 204);
+    await open(tester);
+    await settle(tester, 2000);
+    expect(api.sent('GET $path'), hasLength(1));
+    expect(api.sent('GET $path/driver-location'), hasLength(1));
+    expect(find.text('Track your driver live'), findsOneWidget);
+    await end(tester);
+  });
+
+  testWidgets('the privacy page tells who sees the number', (tester) async {
+    api.on('GET $path', order('ACCEPTED'));
+    await open(tester);
+    await tester.tap(find.text('Your privacy'));
+    await settle(tester);
+    expect(find.text('Your number stays hidden'), findsOneWidget);
+    await end(tester);
+
+    // The store took it by phone.
+    api.on('GET $path',
+        order('ACCEPTED', {'offlineCustomerPhone': '+96170000008'}));
+    await open(tester);
+    await tester.tap(find.text('Your privacy'));
+    await settle(tester);
+    expect(find.text('Your number stays hidden'), findsNothing);
+    expect(find.text('The driver sees your number'), findsOneWidget);
     await end(tester);
   });
 

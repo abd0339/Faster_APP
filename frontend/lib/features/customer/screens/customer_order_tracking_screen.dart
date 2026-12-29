@@ -229,7 +229,8 @@ class _CustomerOrderTrackingScreenState
       _chat.load();
       // For the place of the vehicle on the way.
       if (_onTheWay.value && _driverPosition.value == null) {
-        _refreshDriverPosition();
+        // The order was loaded just now: doing it again would never end.
+        _refreshDriverPosition(reloadOrder: false);
       }
     } else {
       _chat.close();
@@ -294,14 +295,14 @@ class _CustomerOrderTrackingScreenState
         LatLng(lat.toDouble(), lng.toDouble()), DateTime.now().subtract(age));
   }
 
-  Future<void> _refreshDriverPosition() async {
+  Future<void> _refreshDriverPosition({bool reloadOrder = true}) async {
     try {
       final res = await ApiService.instance
           .get(ApiConstants.driverPosition(widget.orderId));
       if (!mounted) return;
       if (res.data is Map<String, dynamic>) {
         _setDriverPosition(res.data as Map<String, dynamic>);
-      } else {
+      } else if (reloadOrder) {
         // Nothing to show: perhaps the order was delivered while this phone
         // was not connected.
         _loadOrder();
@@ -625,7 +626,9 @@ class _CustomerOrderTrackingScreenState
             _placesCard(order),
             Wrap(alignment: WrapAlignment.center, children: [
               TextButton.icon(
-                onPressed: () => showPrivacySheet(context),
+                onPressed: () => showPrivacySheet(context,
+                    byPhone:
+                        _hasStore && order['offlineCustomerPhone'] != null),
                 icon: const Icon(Icons.verified_user_outlined, size: 18),
                 label: const Text('Your privacy'),
               ),
@@ -916,9 +919,13 @@ class _CustomerOrderTrackingScreenState
     final fee = order['deliveryFee'] as num?;
     final total = order['grandTotal'] as num? ?? 0;
     final rate = order['exchangeRate'] as num?;
-    final goods = fee == null || _isRide ? 0 : total - fee;
+    final goods = _isRide ? 0 : order['totalPrice'] as num? ?? 0;
+    // With a free-delivery offer the store pays the fee, or a part of it.
+    final feeOff =
+        fee == null ? 0 : max(0, ((goods + fee - total) * 100).round()) / 100;
 
-    Widget line(String label, num usd, {bool isTotal = false}) => Padding(
+    Widget line(String label, num usd, {num? was, bool isTotal = false}) =>
+        Padding(
           padding: const EdgeInsets.only(top: 10),
           child: WrapRow(children: [
             Text(label,
@@ -926,6 +933,7 @@ class _CustomerOrderTrackingScreenState
                     ? AppTextStyles.labelLarge
                     : AppTextStyles.bodyMedium),
             Price(usd,
+                was: was,
                 order: order,
                 align: CrossAxisAlignment.end,
                 style:
@@ -940,7 +948,7 @@ class _CustomerOrderTrackingScreenState
             style: AppTextStyles.headlineSmall),
         OrderContents(order: order),
         if (goods > 0) line(_hasStore ? 'Items' : 'Value of the parcel', goods),
-        if (fee != null && !_isRide) line('Delivery', fee),
+        if (fee != null && !_isRide) line('Delivery', fee - feeOff, was: fee),
         const Padding(
           padding: EdgeInsets.only(top: 12),
           child: Divider(color: AppColors.glassBorder, height: 1),

@@ -553,6 +553,7 @@ void main() {
         (c) => showDriverSheet(c,
             driver: _driver, chat: chat, trackingCode: 'FST-20261226-00002'),
         showPrivacySheet,
+        (c) => showPrivacySheet(c, byPhone: true),
         (c) => showOrderChat(c, orderId: 2, trackingCode: 'FST-20261226-00002'),
         (c) => showSettleDialog(c,
             name: 'The Grand Bakery of Tripoli', due: 12345.67),

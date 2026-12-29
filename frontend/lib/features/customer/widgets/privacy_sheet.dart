@@ -5,27 +5,39 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 
 /// What the driver sees of the customer, and until when. Every line here is
-/// kept by the server.
-Future<void> showPrivacySheet(BuildContext context) => showModalBottomSheet(
+/// kept by the server. [byPhone]: the store took the order by phone, so the
+/// driver has the number.
+Future<void> showPrivacySheet(BuildContext context, {bool byPhone = false}) =>
+    showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (_) => const _PrivacySheet(),
+      builder: (_) => _PrivacySheet(byPhone: byPhone),
     );
 
 class _PrivacySheet extends StatelessWidget {
-  const _PrivacySheet();
+  final bool byPhone;
+
+  const _PrivacySheet({required this.byPhone});
+
+  static const _hiddenNumber = (
+    Icons.phone_locked_rounded,
+    'Your number stays hidden',
+    'The driver sees your number only if you share it with the switch on '
+        'this order.'
+  );
+
+  static const _numberOfPhoneOrder = (
+    Icons.phone_enabled_rounded,
+    'The driver sees your number',
+    'You ordered from the store by phone, so the driver can call you. When '
+        'the order has ended, the app no longer shows it.'
+  );
 
   static const _facts = [
-    (
-      Icons.phone_locked_rounded,
-      'Your number stays hidden',
-      'The driver sees your number only if you share it with the switch on '
-          'this order.'
-    ),
     (
       Icons.forum_rounded,
       'The chat ends with the order',
@@ -69,10 +81,12 @@ class _PrivacySheet extends StatelessWidget {
                 ),
               ]),
               const SizedBox(height: AppSpacing.md),
-              for (final (icon, title, text) in _facts)
+              for (final (icon, title, text) in [
+                byPhone ? _numberOfPhoneOrder : _hiddenNumber,
+                ..._facts,
+              ])
                 Padding(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: AppSpacing.md),
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
