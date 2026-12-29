@@ -88,30 +88,34 @@ public class StoreReviewService {
     /** Takes the words away; the stars stay. */
     @Transactional
     public void removeOwn(Long reviewId, Long customerId) {
-        OrderFeedback feedback = feedbackRepository.findById(reviewId)
+        OrderFeedback feedback = feedbackRepository.findByIdForUpdate(reviewId)
                 .filter(review -> review.getCustomerId().equals(customerId))
                 .orElseThrow(() -> new NotFoundException("Review not found"));
         feedback.setStoreReview(null);
         feedbackRepository.save(feedback);
+        // Nothing is left for an admin to decide.
+        feedbackRepository.deleteReports(reviewId);
     }
 
     @Transactional
     public void report(Long reviewId, Long userId) {
-        OrderFeedback feedback = feedbackRepository.findById(reviewId)
+        // One report after the other, or two at once would not count each other.
+        OrderFeedback feedback = feedbackRepository.findByIdForUpdate(reviewId)
                 .filter(review -> review.getStoreReview() != null)
                 .orElseThrow(() -> new NotFoundException("Review not found"));
         if (feedbackRepository.addReport(reviewId, userId) == 0) {
             return; // reported it before
         }
         long reports = feedbackRepository.countReports(reviewId);
-        if (reports == REPORTS_TO_HIDE) {
+        boolean hide = reports >= REPORTS_TO_HIDE && !Boolean.TRUE.equals(feedback.getReviewHidden());
+        if (hide) {
             feedback.setReviewHidden(true);
             feedbackRepository.save(feedback);
         }
-        if (reports == 1 || reports == REPORTS_TO_HIDE) {
+        if (reports == 1 || hide) {
             AfterCommit.run(() -> adminAlerts.send("A review was reported",
                     "Review " + reviewId + " was reported " + reports + " time(s)"
-                            + (reports == REPORTS_TO_HIDE ? " and is hidden now" : "")
+                            + (hide ? " and is hidden now" : "")
                             + ". Please look at it in the Feedback tab."));
         }
     }

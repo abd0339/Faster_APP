@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -324,13 +325,43 @@ class StoreBrowseDatabaseTest {
     }
 
     @Test
+    void reportsAtTheSameMomentHideAReview() {
+        for (int round = 0; round < 5; round++) {
+            delivered();
+            reviews.write(store.getId(), customer.getId(), 1, "Something rude");
+            Long id = reviews.newest(store.getId(), Long.MAX_VALUE, 20, null).get(0).id();
+            CompletableFuture.allOf(LongStream.rangeClosed(1, 4)
+                    .mapToObj(user -> CompletableFuture.runAsync(() -> reviews.report(id, user)))
+                    .toArray(CompletableFuture[]::new)).join();
+            assertThat(reviews.newest(store.getId(), Long.MAX_VALUE, 20, null)).isEmpty();
+        }
+    }
+
+    // More than one could be counted before without anybody hiding it.
+    @Test
+    void aReviewWithManyReportsIsHiddenByTheNextOne() {
+        delivered();
+        reviews.write(store.getId(), customer.getId(), 1, "Something rude");
+        Long id = reviews.newest(store.getId(), Long.MAX_VALUE, 20, null).get(0).id();
+        for (long user = 1; user <= 3; user++) {
+            jdbc.update("INSERT INTO review_reports (feedback_id, user_id) VALUES (?, ?)", id, user);
+        }
+        reviews.report(id, 4L);
+        assertThat(reviews.newest(store.getId(), Long.MAX_VALUE, 20, null)).isEmpty();
+    }
+
+    @Test
     void onlyTheWriterCanRemoveAReview() {
         delivered();
         reviews.write(store.getId(), customer.getId(), 3, "It was fine");
         Long id = reviews.newest(store.getId(), Long.MAX_VALUE, 20, null).get(0).id();
 
+        reviews.report(id, 1L);
         assertThatThrownBy(() -> reviews.removeOwn(id, store.getId())).hasMessage("Review not found");
         reviews.removeOwn(id, customer.getId());
         assertThat(reviews.newest(store.getId(), Long.MAX_VALUE, 20, null)).isEmpty();
+        // The admin has nothing to decide any more.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_reports WHERE feedback_id = ?",
+                Long.class, id)).isZero();
     }
 }

@@ -36,6 +36,10 @@ public interface OrderFeedbackRepository
     @Query("SELECT f FROM OrderFeedback f WHERE f.orderId = :orderId")
     OrderFeedback findByOrderIdForUpdate(@Param("orderId") Long orderId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT f FROM OrderFeedback f WHERE f.id = :id")
+    Optional<OrderFeedback> findByIdForUpdate(@Param("id") Long id);
+
     // Admin — newest first, without those where everything was skipped
     @Query("SELECT f FROM OrderFeedback f WHERE f.driverStars IS NOT NULL " +
            "OR f.merchantStars IS NOT NULL OR f.driverThumbsUp IS NOT NULL ORDER BY f.id DESC")
