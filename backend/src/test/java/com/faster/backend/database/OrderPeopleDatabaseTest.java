@@ -107,6 +107,8 @@ class OrderPeopleDatabaseTest {
         assertThat(forCustomer.open()).isTrue();
         assertThat(forCustomer.topic()).isEqualTo("/topic/chat/" + order.getId() + "/" + driver.getId());
         assertThat(forCustomer.otherName()).isEqualTo("Samir Haddad");
+        // The last name of a customer is not for the driver.
+        assertThat(chat.read(order.getId(), driver, 0).otherName()).isEqualTo("Rana");
         assertThat(forCustomer.messages()).hasSize(2);
         assertThat(forCustomer.unread()).isEqualTo(1);
         assertThat(chat.read(order.getId(), customer, hello.id()).messages()).hasSize(1);

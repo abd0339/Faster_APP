@@ -72,7 +72,10 @@ public class ChatService {
         List<ChatMessage> messages = chats
                 .findByOrderIdAndDriverIdAndIdGreaterThanOrderById(orderId, driverId, after);
         long read = chats.lastRead(orderId, driverId, user.getId());
-        return new ChatView(true, topic(orderId, driverId), user.getId(), room.other().getFullName(),
+        // The driver gets only the first name, as on the order.
+        String otherName = driverId.equals(user.getId())
+                ? OrderService.firstName(room.other().getFullName()) : room.other().getFullName();
+        return new ChatView(true, topic(orderId, driverId), user.getId(), otherName,
                 messages.stream().map(ChatView.Message::of).toList(),
                 chats.lastRead(orderId, driverId, room.other().getId()),
                 messages.stream().filter(message -> message.getId() > read
