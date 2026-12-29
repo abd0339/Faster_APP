@@ -8,8 +8,10 @@ import '../../../core/constants/app_motion.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/order_sender.dart';
 import '../../../core/services/location_service.dart';
+import '../../../core/services/websocket_service.dart';
 import '../../../core/constants/business_rules.dart';
 import '../../../core/utils/distance_calculator.dart';
+import '../../../core/utils/order_status.dart';
 import '../../../shared/widgets/delivery_fee_box.dart';
 import '../../../shared/widgets/dual_price_field.dart';
 import '../../../shared/widgets/glass_card.dart';
@@ -26,7 +28,7 @@ import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/paged_list.dart';
 import '../../../shared/widgets/tappable.dart';
-import '../../../shared/mixins/lazy_tab_mixin.dart';
+import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
@@ -44,7 +46,7 @@ class CustomerDashboardScreen extends StatefulWidget {
 }
 
 class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
-    with LazyTabMixin {
+    with RefreshAfterGap {
   int _currentIndex = 0;
   final _orderList = PagedList(ApiConstants.customerOrders);
   List<dynamic> get _myOrders => _orderList.items;
@@ -60,6 +62,62 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
   // animation; a long list beyond that would just mean a long wait for
   // the last items to appear.
   static const int _maxAnimatedOrderCards = 5;
+
+  // On the home tab; the rest is behind "My Orders".
+  static const int _maxOrdersOnHome = 2;
+
+  // Orders under way, whose changes the server tells at once.
+  final Set<int> _followed = {};
+  bool _isInFront = false;
+
+  // Another screen on top may have placed, moved or ended an order.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isInFront = ModalRoute.isCurrentOf(context) ?? true;
+    if (isInFront && !_isInFront) _loadOrders();
+    _isInFront = isInFront;
+  }
+
+  @override
+  void refreshAfterGap() => _loadOrders();
+
+  @override
+  void dispose() {
+    _unfollow(_followed);
+    super.dispose();
+  }
+
+  void _unfollow(Iterable<int> orderIds) {
+    for (final id in orderIds) {
+      WebSocketService.instance
+          .unsubscribe(ApiConstants.orderTopic(id), _onOrderUpdate);
+    }
+  }
+
+  void _onOrderUpdate(Map<String, dynamic> _) => _loadOrders();
+
+  Future<void> _followOrders() async {
+    final underway = {
+      for (final order in _myOrders)
+        if (isUnderway((order as Map)['status'] as String?)) order['id'] as int
+    };
+    _unfollow(_followed.difference(underway));
+    _followed.removeWhere((id) => !underway.contains(id));
+    // An open order screen listens itself, and only one of the two can.
+    if (underway.isEmpty || !_isInFront) return;
+    await WebSocketService.instance.connect();
+    if (!mounted || !_isInFront) return;
+    for (final id in underway) {
+      WebSocketService.instance.subscribeToOrder(id, _onOrderUpdate);
+    }
+    _followed.addAll(underway);
+  }
+
+  void _showTab(int tab) {
+    setState(() => _currentIndex = tab);
+    if (tab == 2) _loadOrders();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +189,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
               Tappable(
                 onTap: () {
                   Navigator.pop(ctx);
-                  setState(() => _currentIndex = 1); // Go to Stores tab
+                  _showTab(1);
                 },
                 child: GlassCard(
                   padding: const EdgeInsets.all(18),
@@ -719,121 +777,151 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
   // ═══════════════════════════════════════════════
   Widget _buildHomeTab(String name) {
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Hello, ${name.split(' ').first}!',
-                        style: AppTextStyles.displayMedium,
-                        overflow: TextOverflow.ellipsis),
-                    Text('What do you need today?',
-                        style: AppTextStyles.bodyMedium,
-                        overflow: TextOverflow.ellipsis),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Row(children: [
-                const NotificationBellButton(),
-                const SizedBox(width: 8),
-                AccountButton(
-                  onLogout: () =>
-                      context.read<AuthBloc>().add(LogoutRequested()),
-                ),
-              ]),
-            ]),
+      child: RefreshIndicator(
+        onRefresh: _loadOrders,
+        color: AppColors.primary,
+        child: _homeContent(name),
+      ),
+    );
+  }
 
-            const SizedBox(height: 28),
-
-            // Quick actions grid
-            Row(children: [
-              Expanded(
-                  child: _quickAction(
-                icon: Icons.store_rounded,
-                label: 'Browse\nStores',
-                color: AppColors.primary,
-                onTap: () => setState(() => _currentIndex = 1),
-              )),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: _quickAction(
-                icon: Icons.receipt_long_rounded,
-                label: 'My\nOrders',
-                color: AppColors.accent,
-                onTap: () => setState(() => _currentIndex = 2),
-              )),
-            ]),
-
-            const SizedBox(height: 12),
-
-            // Ride card
-            Tappable(
-              onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const CustomerRideScreen())),
-              child: GlassCard(
-                padding: const EdgeInsets.all(16),
-                child: Row(children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.driverColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.directions_car_rounded,
-                        color: AppColors.driverColor, size: 24),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Request a Ride',
-                              style: AppTextStyles.headlineSmall),
-                          Text('Moto, Car, or Toktok',
-                              style: AppTextStyles.bodyMedium),
-                        ]),
-                  ),
-                  const Icon(Icons.chevron_right_rounded,
-                      color: AppColors.textHint),
-                ]),
-              ),
-            ),
-
-            const SizedBox(height: 28),
-
-            // How it works
-            GlassCard(
-              padding: const EdgeInsets.all(20),
+  Widget _homeContent(String name) {
+    final underway = _myOrders
+        .cast<Map<String, dynamic>>()
+        .where((order) => isUnderway(order['status'] as String?))
+        .toList();
+    return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Expanded(
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      const Icon(Icons.info_outline,
-                          color: AppColors.primary, size: 20),
-                      const SizedBox(width: 8),
-                      Text('How it works', style: AppTextStyles.headlineSmall),
-                    ]),
-                    const SizedBox(height: 16),
-                    _howItWorksRow('1', 'Tap + New Order or browse stores',
-                        AppColors.primary),
-                    _howItWorksRow('2', 'Add items or set delivery details',
-                        AppColors.accent),
-                    _howItWorksRow(
-                        '3', 'Driver picks up and delivers', AppColors.warning),
-                    _howItWorksRow(
-                        '4', 'Pay cash on delivery', AppColors.customerText),
-                  ]),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Hello, ${name.split(' ').first}!',
+                      style: AppTextStyles.displayMedium,
+                      overflow: TextOverflow.ellipsis),
+                  Text('What do you need today?',
+                      style: AppTextStyles.bodyMedium,
+                      overflow: TextOverflow.ellipsis),
+                ],
+              ),
             ),
+            const SizedBox(width: 12),
+            Row(children: [
+              const NotificationBellButton(),
+              const SizedBox(width: 8),
+              AccountButton(
+                onLogout: () => context.read<AuthBloc>().add(LogoutRequested()),
+              ),
+            ]),
+          ]),
+
+          const SizedBox(height: 28),
+
+          // What is on its way
+          if (underway.isNotEmpty) ...[
+            for (final order in underway.take(_maxOrdersOnHome)) ...[
+              OrderCard(
+                order: order,
+                title: OrderCard.nameOf(order),
+                brief: true,
+                onTap: () => _openOrder(order),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (underway.length > _maxOrdersOnHome)
+              Center(
+                child: TextButton(
+                  onPressed: () => _showTab(2),
+                  child: Text('See all ${underway.length} orders under way'),
+                ),
+              ),
+            const SizedBox(height: 12),
           ],
-        ),
+
+          // Quick actions grid
+          Row(children: [
+            Expanded(
+                child: _quickAction(
+              icon: Icons.store_rounded,
+              label: 'Browse\nStores',
+              color: AppColors.primary,
+              onTap: () => _showTab(1),
+            )),
+            const SizedBox(width: 12),
+            Expanded(
+                child: _quickAction(
+              icon: Icons.receipt_long_rounded,
+              label: 'My\nOrders',
+              color: AppColors.accent,
+              onTap: () => _showTab(2),
+            )),
+          ]),
+
+          const SizedBox(height: 12),
+
+          // Ride card
+          Tappable(
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const CustomerRideScreen())),
+            child: GlassCard(
+              padding: const EdgeInsets.all(16),
+              child: Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.driverColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.directions_car_rounded,
+                      color: AppColors.driverColor, size: 24),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Request a Ride',
+                            style: AppTextStyles.headlineSmall),
+                        Text('Moto, Car, or Toktok',
+                            style: AppTextStyles.bodyMedium),
+                      ]),
+                ),
+                const Icon(Icons.chevron_right_rounded,
+                    color: AppColors.textHint),
+              ]),
+            ),
+          ),
+
+          const SizedBox(height: 28),
+
+          // How it works
+          GlassCard(
+            padding: const EdgeInsets.all(20),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Icon(Icons.info_outline,
+                    color: AppColors.primary, size: 20),
+                const SizedBox(width: 8),
+                Text('How it works', style: AppTextStyles.headlineSmall),
+              ]),
+              const SizedBox(height: 16),
+              _howItWorksRow(
+                  '1', 'Tap + New Order or browse stores', AppColors.primary),
+              _howItWorksRow(
+                  '2', 'Add items or set delivery details', AppColors.accent),
+              _howItWorksRow(
+                  '3', 'Driver picks up and delivers', AppColors.warning),
+              _howItWorksRow(
+                  '4', 'Pay cash on delivery', AppColors.customerText),
+            ]),
+          ),
+        ],
       ),
     );
   }
@@ -908,10 +996,6 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
   // TAB 3 — MY ORDERS
   // ═══════════════════════════════════════════════
   Widget _buildOrdersTab() {
-    if (onFirstVisit(2, _currentIndex)) {
-      _loadOrders();
-    }
-
     return SafeArea(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
@@ -999,8 +1083,19 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
       // shows AppErrorState with a retry instead of "No orders yet".
       _ordersLoadFailed = true;
     }
-    if (mounted) setState(() => _ordersLoading = false);
+    if (!mounted) return;
+    setState(() => _ordersLoading = false);
+    _followOrders();
   }
+
+  void _openOrder(Map<String, dynamic> order) => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => CustomerOrderTrackingScreen(
+              orderId: order['id'] as int,
+              trackingCode: order['trackingCode'] as String? ?? ''),
+        ),
+      );
 
   Future<void> _confirmCancel(Map<String, dynamic> order) async {
     final confirmed = await showDialog<bool>(
@@ -1073,14 +1168,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
     return OrderCard(
       order: order,
       title: OrderCard.nameOf(order),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => CustomerOrderTrackingScreen(
-              orderId: orderId,
-              trackingCode: order['trackingCode'] as String? ?? ''),
-        ),
-      ),
+      onTap: () => _openOrder(order),
       action: order['status'] == 'CANCELLED'
           ? RemoveOrderButton(
               order: order,
@@ -1090,8 +1178,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
           : canCancel
               ? TextButton.icon(
                   onPressed: () => _confirmCancel(order),
-                  style:
-                      TextButton.styleFrom(foregroundColor: AppColors.error),
+                  style: TextButton.styleFrom(foregroundColor: AppColors.error),
                   icon: const Icon(Icons.close_rounded, size: 18),
                   label: const Text('Cancel'),
                 )
@@ -1107,7 +1194,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
       ),
       child: BottomNavigationBar(
         currentIndex: _currentIndex,
-        onTap: (i) => setState(() => _currentIndex = i),
+        onTap: _showTab,
         items: const [
           BottomNavigationBarItem(
               icon: Icon(Icons.home_outlined),

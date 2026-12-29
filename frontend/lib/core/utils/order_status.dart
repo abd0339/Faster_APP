@@ -7,6 +7,10 @@ bool canChangePlace(String? status) => const {
       'READY_FOR_PICKUP',
     }.contains(status);
 
+/// Placed and not over yet.
+bool isUnderway(String? status) =>
+    canChangePlace(status) || status == 'PICKED_UP';
+
 /// The way of an order, from the server's answer. Only a store prepares
 /// something: a parcel and a ride never have those steps, so with them the
 /// order would look stuck.

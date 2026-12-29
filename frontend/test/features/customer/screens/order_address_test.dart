@@ -117,7 +117,8 @@ void main() {
   testWidgets('ride: both places must be chosen, not only typed',
       (tester) async {
     await open(tester, const CustomerRideScreen());
-    final order = find.byIcon(Icons.directions_car_rounded);
+    // The button; the first one is the vehicle to choose.
+    final order = find.byIcon(Icons.two_wheeler_rounded).last;
 
     await choose(tester, 'Pickup Point');
     await choose(tester, 'Destination');
@@ -154,7 +155,7 @@ void main() {
         find.byWidgetPredicate(
             (w) => w is TextField && w.keyboardType == TextInputType.phone),
         '70123456');
-    await tester.enterText(field('Item value (\$)'), '20');
+    await tester.enterText(field('In dollars'), '20');
     await tapAndRead(tester, find.text('Place Order'));
     expect(find.textContaining(askForPlace), findsOneWidget);
     expect(api.sent('POST /api/orders'), isEmpty);

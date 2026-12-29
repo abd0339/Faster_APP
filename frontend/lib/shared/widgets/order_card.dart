@@ -33,6 +33,9 @@ class OrderCard extends StatelessWidget {
   /// Below everything else.
   final List<Widget> children;
 
+  /// Only what it is and how far, for the home screen.
+  final bool brief;
+
   const OrderCard({
     super.key,
     required this.order,
@@ -42,6 +45,7 @@ class OrderCard extends StatelessWidget {
     this.amounts,
     this.action,
     this.children = const [],
+    this.brief = false,
   });
 
   static bool isRide(Map order) => order['orderType'] == 'MOBILITY';
@@ -67,7 +71,8 @@ class OrderCard extends StatelessWidget {
     final isOver = status == 'DELIVERED' || status == 'CANCELLED';
     final tracking = order['trackingCode'] as String? ?? '';
     final created = localTime(order['createdAt']);
-    final address = order['deliveryAddress'] ?? order['offlineCustomerLandmark'];
+    final address =
+        order['deliveryAddress'] ?? order['offlineCustomerLandmark'];
 
     return GlassCard(
       onTap: onTap,
@@ -102,6 +107,13 @@ class OrderCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           OrderProgressBar(order: order),
         ],
+        if (!brief) ..._details(address),
+        ...children,
+      ]),
+    );
+  }
+
+  List<Widget> _details(Object? address) => [
         OrderContents(order: order),
         if (address is String && address.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -130,8 +142,7 @@ class OrderCard extends StatelessWidget {
             runSpacing: AppSpacing.sm,
             children: [
               for (final (label, usd)
-                  in amounts ??
-                      [('Total', order['grandTotal'])])
+                  in amounts ?? [('Total', order['grandTotal'])])
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -143,10 +154,7 @@ class OrderCard extends StatelessWidget {
             ],
           ),
         ),
-        ...children,
-      ]),
-    );
-  }
+      ];
 }
 
 class _KindIcon extends StatelessWidget {
@@ -163,13 +171,19 @@ class _KindIcon extends StatelessWidget {
         height: 44,
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0.08)],
+            colors: [
+              color.withValues(alpha: 0.28),
+              color.withValues(alpha: 0.08)
+            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(14),
           boxShadow: glows
-              ? [BoxShadow(color: color.withValues(alpha: 0.25), blurRadius: 14)]
+              ? [
+                  BoxShadow(
+                      color: color.withValues(alpha: 0.25), blurRadius: 14)
+                ]
               : null,
         ),
         child: Icon(icon, color: color, size: 22),
