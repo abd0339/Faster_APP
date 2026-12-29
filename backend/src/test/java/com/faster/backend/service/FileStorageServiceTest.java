@@ -8,11 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
 import java.util.Optional;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -104,6 +108,48 @@ class FileStorageServiceTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> service.saveImage(notAnImage, "items"));
+    }
+
+    private static byte[] picture(String format, int width, int height) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY), format, out);
+        return out.toByteArray();
+    }
+
+    private String refusal(byte[] content, String type) {
+        MockMultipartFile file = new MockMultipartFile("file", "photo.png", type, content);
+        String message = assertThrows(IllegalArgumentException.class,
+                () -> service.saveImage(file, "items")).getMessage();
+        assertThrows(IllegalArgumentException.class, () -> service.savePrivateImage(file, "drivers", 1L));
+        assertFalse(Files.exists(tempDir.resolve("uploads")), "nothing is saved");
+        assertFalse(Files.exists(tempDir.resolve("private-uploads")), "nothing is saved");
+        return message;
+    }
+
+    // A small file that needs a lot of memory on the phone that shows it.
+    @Test
+    void aPictureWithTooManyPixelsIsRefused() throws IOException {
+        for (String format : new String[] {"png", "jpg"}) {
+            assertTrue(refusal(picture(format, 4097, 10), "image/png").contains("4096 x 4096"));
+            assertTrue(refusal(picture(format, 10, 4097), "image/png").contains("4096 x 4096"));
+        }
+        assertTrue(service.saveImage(new MockMultipartFile(
+                "file", "a.png", "image/png", picture("png", 4096, 4096)), "items").endsWith(".png"));
+    }
+
+    @Test
+    void aGifIsRefusedWhateverItIsCalled() throws IOException {
+        assertEquals("Please choose a JPG, PNG or WebP picture",
+                refusal(picture("gif", 10, 10), "image/gif"));
+        refusal(picture("gif", 10, 10), "image/png");
+        refusal("GIF89a/*<script>alert(1)</script>".getBytes(), "image/png");
+    }
+
+    @Test
+    void theNameOfTheFileDoesNotDecideItsType() throws IOException {
+        String url = service.saveImage(new MockMultipartFile(
+                "file", "page.html", "image/png", picture("jpg", 10, 10)), "items");
+        assertTrue(url.endsWith(".jpg"), url);
     }
 
     @Test

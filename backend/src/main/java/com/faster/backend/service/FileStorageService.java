@@ -1,6 +1,7 @@
 package com.faster.backend.service;
 
 import com.faster.backend.exception.BusinessException;
+import com.faster.backend.util.ImageHeader;
 import com.faster.backend.util.ImageMetadata;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,9 +49,6 @@ public class FileStorageService {
     @Value("${app.private-upload.dir}")
     private String privateUploadDir;
 
-    private static final Set<String> ALLOWED_EXT =
-            Set.of("jpg", "jpeg", "png", "gif", "webp");
-
     private static final Set<String> ALLOWED_SUBFOLDERS =
             Set.of("items", "offers", "profiles", "covers");
 
@@ -66,6 +64,9 @@ public class FileStorageService {
     private static final String PUBLIC_URL_PREFIX = "/uploads/";
 
     private static final long MAX_BYTES = 5L * 1024 * 1024;
+
+    // More than any phone screen shows. The app sends at most 1600.
+    private static final int MAX_SIDE = 4096;
 
     // ═════════════════════════════════════════════════
     // PUBLIC STORAGE — unchanged from before
@@ -179,30 +180,32 @@ public class FileStorageService {
     // ═════════════════════════════════════════════════
 
     /**
-     * Validates, sniffs, and copies an uploaded image into targetDir
+     * Validates, checks, and copies an uploaded image into targetDir
      * (under root), returning the generated filename. saveImage and
      * savePrivateImage each used to run this same ~35-line pipeline
-     * independently — the path-traversal guard and the magic-byte
-     * sniff are security-relevant, so a future fix to either now only
+     * independently — the path-traversal guard and the content
+     * check are security-relevant, so a future fix to either now only
      * has to land in one place.
      */
     private String storeValidatedImage(
             MultipartFile file, Path root, Path targetDir, String ioErrorMessage) {
 
         validateImage(file);
-        String extension = getSafeExtension(file.getOriginalFilename());
 
         try {
             byte[] image = file.getBytes();
-            if (!looksLikeImage(image)) {
-                throw new IllegalArgumentException("File content is not a valid image");
+            // The type comes from the content: the name can say anything.
+            ImageHeader header = ImageHeader.read(image);
+            if (header.width() > MAX_SIDE || header.height() > MAX_SIDE) {
+                throw new IllegalArgumentException("This picture is too large. Please choose one with at most "
+                        + MAX_SIDE + " x " + MAX_SIDE + " pixels");
             }
             // Phones hide the place a photo was taken inside the file.
             image = ImageMetadata.strip(image);
 
             Files.createDirectories(targetDir);
 
-            String fileName = UUID.randomUUID() + "." + extension;
+            String fileName = UUID.randomUUID() + "." + header.extension();
             Path targetPath = targetDir.resolve(fileName).normalize();
 
             if (!targetPath.startsWith(root)) {
@@ -247,19 +250,6 @@ public class FileStorageService {
         }
     }
 
-    private String getSafeExtension(String filename) {
-        if (filename == null || !filename.contains(".")) {
-            return "jpg";
-        }
-        String ext = filename.substring(filename.lastIndexOf(".") + 1)
-                .toLowerCase().replaceAll("[^a-z0-9]", "");
-        if (!ALLOWED_EXT.contains(ext)) {
-            throw new IllegalArgumentException(
-                    "Unsupported image type. Allowed: " + ALLOWED_EXT);
-        }
-        return ext;
-    }
-
     /**
      * Guesses an image's MIME type from its stored filename extension.
      * DriverController and AdminController each wrote this out
@@ -273,16 +263,5 @@ public class FileStorageService {
         if (lower.endsWith(".gif")) return "image/gif";
         if (lower.endsWith(".webp")) return "image/webp";
         return "image/jpeg";
-    }
-
-    /** Minimal magic-byte sniff for JPEG / PNG / GIF / WEBP. */
-    private boolean looksLikeImage(byte[] b) {
-        if (b.length < 4) return false;
-        if ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) return true;
-        if ((b[0] & 0xFF) == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return true;
-        if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F') return true;
-        if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
-                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return true;
-        return false;
     }
 }
