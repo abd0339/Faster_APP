@@ -211,4 +211,47 @@ void main() {
     expect(find.textContaining(r'Still owed: $7.00'), findsOneWidget);
     await close(tester);
   });
+
+  testWidgets('a reported review comes first and can be hidden or kept',
+      (tester) async {
+    Map<String, dynamic> review(int id, int reports, {bool hidden = false}) => {
+          'id': id,
+          'merchantName': 'Bakery',
+          'merchantStars': 1,
+          'storeReview': 'Review $id',
+          'reviewHidden': hidden,
+          'reviewReports': reports,
+          'createdAt': '2026-12-2${id}T10:00:00',
+        };
+    api.on('GET /api/admin/feedback',
+        [review(1, 1), review(2, 0), review(3, 3, hidden: true)]);
+    api.on('PATCH /api/admin/feedback/1/review', <String, dynamic>{});
+    api.on('PATCH /api/admin/feedback/3/review', <String, dynamic>{});
+    await openTab(tester, 'Feedback');
+
+    double top(int id) => tester.getTopLeft(find.text('"Review $id"')).dy;
+    expect(top(1), lessThan(top(2)));
+    expect(find.text('Hidden review · reported 3 times'), findsOneWidget);
+    expect(find.text('Keep review'), findsOneWidget);
+
+    await tester.tap(find.text('Hide review').first);
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    await tap(tester, 'Show review');
+    expect(
+        api
+            .sent('PATCH /api/admin/feedback/1/review')
+            .single
+            .uri
+            .queryParameters,
+        {'hidden': 'true'});
+    expect(
+        api
+            .sent('PATCH /api/admin/feedback/3/review')
+            .single
+            .uri
+            .queryParameters,
+        {'hidden': 'false'});
+    await close(tester);
+    await tester.pump(AppToast.displayDuration);
+  });
 }

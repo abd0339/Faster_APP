@@ -7,6 +7,7 @@ import 'package:faster_app/features/auth/screens/login_screen.dart';
 import 'package:faster_app/features/auth/screens/otp_screen.dart';
 import 'package:faster_app/features/auth/screens/register_screen.dart';
 import 'package:faster_app/features/customer/models/cart_item.dart';
+import 'package:faster_app/features/customer/models/store_cards.dart';
 import 'package:faster_app/features/customer/screens/customer_cart_screen.dart';
 import 'package:faster_app/features/customer/screens/customer_dashboard_screen.dart';
 import 'package:faster_app/features/customer/screens/customer_order_tracking_screen.dart';
@@ -14,6 +15,7 @@ import 'package:faster_app/features/customer/screens/customer_ride_screen.dart';
 import 'package:faster_app/features/customer/screens/customer_store_menu_screen.dart';
 import 'package:faster_app/features/customer/screens/customer_stores_screen.dart';
 import 'package:faster_app/features/customer/screens/public_tracking_screen.dart';
+import 'package:faster_app/features/customer/screens/store_info_screen.dart';
 import 'package:faster_app/features/customer/services/cart_service.dart';
 import 'package:faster_app/features/driver/screens/driver_dashboard_screen.dart';
 import 'package:faster_app/features/driver/screens/driver_profile_screen.dart';
@@ -32,9 +34,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/fake_api.dart';
 import '../helpers/small_phone.dart';
+import '../helpers/store_answers.dart';
 
 const _name = 'Abdulrahman Mohammad El-Khatib';
 const _address = 'Hamra Main Street, next to the old pharmacy, Beirut';
+
+final _store = storeJson(
+    name: 'The Grand Bakery of Tripoli', offerLabel: 'UP TO 50% OFF');
 
 Map<String, Object?> _order(int id, String status, {String? type}) => {
       'id': id,
@@ -218,6 +224,9 @@ void main() {
           'merchantStars': 1,
           'driverStars': 2,
           'negativeNote': 'The driver was late and the food was cold',
+          'storeReview': 'The bread was cold and the box was open',
+          'reviewHidden': false,
+          'reviewReports': 2,
           'driverName': _name,
           'merchantName': 'The Grand Bakery of Tripoli',
           'resolved': false,
@@ -229,21 +238,21 @@ void main() {
       })
       ..on('POST /api/orders/quote-delivery-fee', {'deliveryFee': 12.5});
     api
-      ..on('GET /api/store/all', [
-        {'id': 7, 'fullName': 'The Grand Bakery of Tripoli', 'isOpen': true},
-        {'id': 8, 'fullName': 'Closed', 'isOpen': false},
-      ])
-      ..on('GET /api/store/7/menu', {
-        'isOpen': true,
-        'menu': [
-          {
-            'id': 1,
-            'name': 'Bread, pies and pastries',
-            'items': [item]
-          },
-        ],
-      })
-      ..on('GET /api/store/7/status', {'isOpen': true})
+      ..on(
+          'GET /api/store/browse',
+          browseJson(offers: [
+            comboJson(store: _store),
+            itemOfferJson(store: _store),
+            comboJson(store: storeJson(isOpen: false)),
+          ], stores: [
+            _store,
+            storeJson(id: 8, isOpen: false, rating: null),
+          ]))
+      ..on('GET /api/store/7/menu', menuJson)
+      ..on('GET /api/store/7/details', detailsJson(store: _store))
+      ..on('GET /api/store-reviews/store/7/allowed', {'canReview': true})
+      ..on('GET /api/exchange-rate', {'usdToLbpRate': 89500})
+      ..on('GET /api/merchant/store', {'coverUrl': null, 'description': null})
       ..on('GET /api/tracking/public/FST-20261226-00001', {
         'trackingCode': 'FST-20261226-00001',
         'status': 'PICKED_UP',
@@ -275,6 +284,10 @@ void main() {
     'customer home': () => withLogin(const CustomerDashboardScreen()),
     'ride': () => const CustomerRideScreen(),
     'stores': () => const Scaffold(body: CustomerStoresScreen()),
+    'store information': () => StoreInfoScreen(
+        store: StoreSummary.fromJson(_store),
+        details: detailsJson(store: _store),
+        onChanged: () {}),
     'menu': () =>
         const CustomerStoreMenuScreen(merchantId: 7, merchantName: _name),
     'cart': () => const CustomerCartScreen(),
@@ -299,6 +312,9 @@ void main() {
     'customer home': ['New Order', 'Stores', 'Orders'],
     'driver home': ['Orders', 'Earnings'],
     'store home': ['New Order'],
+    'stores': ['Lunch box', 'See all (3)'],
+    'store information': ['Write a review', 'Open until 23:00'],
+    'offers': ['Combination'],
     'admin': ['Drivers', 'Merchants', 'Orders', 'Ledger', 'Feedback'],
   };
 

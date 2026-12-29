@@ -1228,7 +1228,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   }
 
   // Only when there is a picture, so an unsuitable one can be taken down.
-  List<Widget> _removePictureButton(int id, String? photoUrl) {
+  List<Widget> _removePictureButton(int id, String? photoUrl,
+      {bool isCover = false}) {
     if (photoUrl == null || photoUrl.isEmpty) return const [];
     return [
       const SizedBox(width: 10),
@@ -1236,7 +1237,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         height: 44,
         width: 44,
         child: IconButton.outlined(
-          tooltip: 'Remove picture',
+          tooltip: isCover ? 'Remove cover picture' : 'Remove picture',
           onPressed: () async {
             final confirmed = await _confirm(
               title: 'Remove this picture?',
@@ -1247,7 +1248,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             );
             if (!confirmed || !mounted) return;
             try {
-              await ApiService.instance.delete(ApiConstants.adminUserPhoto(id));
+              await ApiService.instance.delete(isCover
+                  ? ApiConstants.adminUserCover(id)
+                  : ApiConstants.adminUserPhoto(id));
               await _refreshCurrentTab();
               if (mounted) _showSuccess('Picture removed.');
             } catch (e) {
@@ -1572,6 +1575,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ],
               _renameButton(id, name),
               ..._removePictureButton(id, merchant['photoUrl'] as String?),
+              ..._removePictureButton(id, merchant['coverUrl'] as String?,
+                  isCover: true),
               const SizedBox(width: 10),
               Expanded(
                 child: AppButton(
@@ -1895,17 +1900,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         _feedback.map((e) => e as Map<String, dynamic>));
 
     items.sort((a, b) {
-      final aUrgent = a['driverThumbsUp'] == false && a['resolved'] != true;
-      final bUrgent = b['driverThumbsUp'] == false && b['resolved'] != true;
+      final aUrgent = _needsAttention(a);
+      final bUrgent = _needsAttention(b);
       if (aUrgent && !bUrgent) return -1;
       if (!aUrgent && bUrgent) return 1;
       return (b['createdAt'] as String? ?? '')
           .compareTo(a['createdAt'] as String? ?? '');
     });
 
-    final unresolvedCount = items
-        .where((e) => e['driverThumbsUp'] == false && e['resolved'] != true)
-        .length;
+    final unresolvedCount = items.where(_needsAttention).length;
 
     return RefreshIndicator(
       onRefresh: _loadFeedback,
@@ -1923,6 +1926,60 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ],
       ),
     );
+  }
+
+  // An open complaint about a driver, or a review somebody reported.
+  static bool _needsAttention(Map<String, dynamic> entry) =>
+      entry['driverThumbsUp'] == false && entry['resolved'] != true ||
+      (entry['reviewReports'] as int? ?? 0) > 0;
+
+  Future<void> _setReviewHidden(int id, bool hidden) async {
+    try {
+      await ApiService.instance
+          .patch(ApiConstants.adminReview(id, hidden: hidden));
+      await _loadFeedback();
+      if (mounted) {
+        _showSuccess(hidden ? 'Review hidden.' : 'Customers see this review.');
+      }
+    } catch (e) {
+      if (mounted) _showError(ApiService.getErrorMessage(e));
+    }
+  }
+
+  /// The public words about the store, and what an admin can do with them.
+  Widget _publicReview(int id, Map<String, dynamic> entry) {
+    final hidden = entry['reviewHidden'] == true;
+    final reports = entry['reviewReports'] as int? ?? 0;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 8),
+      Text('"${entry['storeReview']}"',
+          style:
+              AppTextStyles.bodyMedium.copyWith(color: AppColors.textPrimary)),
+      WrapRow(children: [
+        Text(
+          [
+            hidden ? 'Hidden review' : 'Public review',
+            if (reports > 0)
+              'reported $reports ${reports == 1 ? 'time' : 'times'}',
+          ].join(' · '),
+          style: AppTextStyles.caption.copyWith(
+              color:
+                  reports > 0 || hidden ? AppColors.error : AppColors.textHint),
+        ),
+        Wrap(children: [
+          // Keeping it also answers the reports.
+          if (hidden || reports > 0)
+            TextButton(
+                onPressed: () => _setReviewHidden(id, false),
+                child: Text(hidden ? 'Show review' : 'Keep review')),
+          if (!hidden)
+            TextButton(
+                onPressed: () => _setReviewHidden(id, true),
+                child: const Text('Hide review',
+                    style: TextStyle(color: AppColors.error))),
+        ]),
+      ]),
+    ]);
   }
 
   Widget _feedbackCard(Map<String, dynamic> entry) {
@@ -2005,6 +2062,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   ]),
               ]),
             ],
+            if (entry['storeReview'] != null) _publicReview(id, entry),
             const SizedBox(height: 8),
             WrapRow(children: [
               Text(dateStr, style: AppTextStyles.caption),
