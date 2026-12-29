@@ -47,12 +47,16 @@ class DriverTripView extends StatefulWidget {
   final Widget? nextStep;
   final VoidCallback onClose;
 
+  /// Null when the customer has no app to write to.
+  final Widget? chatButton;
+
   const DriverTripView({
     super.key,
     required this.order,
     required this.position,
     required this.onClose,
     this.nextStep,
+    this.chatButton,
     this.note,
     this.noteIsWarning = false,
   });
@@ -195,8 +199,8 @@ class _DriverTripViewState extends State<DriverTripView> {
         : order['deliveryAddress'] ?? order['offlineCustomerLandmark'];
     final payStore = (order['driverPaysMerchant'] as num?) ?? 0;
     final amount = _toPickup
-        ? (payStore > 0 ? 'Pay the store ${money(payStore)}' : null)
-        : 'Collect ${money(order['grandTotal'] ?? 0)}';
+        ? (payStore > 0 ? 'Pay the store ${dollarsOrPounds(payStore, order['exchangeRate'])}' : null)
+        : 'Collect ${dollarsOrPounds(order['grandTotal'], order['exchangeRate'])}';
 
     return Container(
       width: double.infinity,
@@ -239,10 +243,16 @@ class _DriverTripViewState extends State<DriverTripView> {
               ],
             ),
           ),
-          if (target != null || contact != null) ...[
+          if (target != null ||
+              contact != null ||
+              widget.chatButton != null) ...[
             const SizedBox(width: 12),
             Column(children: [
               if (target != null) _navigateButton(target),
+              if (widget.chatButton != null) ...[
+                const SizedBox(height: 8),
+                widget.chatButton!,
+              ],
               if (contact != null) ...[
                 const SizedBox(height: 8),
                 CallButton(phone: contact.phone, label: 'Call ${contact.name}'),

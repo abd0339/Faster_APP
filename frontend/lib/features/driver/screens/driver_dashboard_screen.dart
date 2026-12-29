@@ -11,6 +11,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/driver_offers.dart';
 import '../../../core/services/location_service.dart';
+import '../../../core/services/order_chat.dart';
 import '../../../core/services/websocket_service.dart';
 import '../../../core/services/trip_route.dart';
 import '../../../core/constants/api_constants.dart';
@@ -25,14 +26,18 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/call_button.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
+import '../../../shared/widgets/order_card.dart';
 import '../../../shared/widgets/order_contents.dart';
 import '../../../shared/widgets/paged_list.dart';
+import '../../../shared/widgets/price.dart';
 import '../../../shared/widgets/report_problem_button.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../../auth/bloc/auth_bloc.dart';
 import '../../auth/bloc/auth_event.dart';
 import '../../auth/screens/account_screen.dart';
+import '../../chat/chat_button.dart';
+import '../../chat/chat_screen.dart';
 import '../../../core/utils/money.dart';
 
 class _StatusStage {
@@ -96,6 +101,9 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
   Map? _summary;
   Map<String, dynamic>? _debtInfo;
   Map<String, dynamic>? _activeOrder;
+
+  // With the customer of the active order.
+  OrderChat? _chat;
   bool _isLoading = false;
   bool _loadFailed = false;
 
@@ -154,6 +162,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
   void initState() {
     super.initState();
     DriverOffers.instance.pending.addListener(_showPendingOffer);
+    ChatRequests.instance.orderId.addListener(_openRequestedChat);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showPendingOffer());
     // Single init — fetch driverId then load everything
     _initDriver();
@@ -163,6 +172,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
   void dispose() {
     _disposed = true;
     DriverOffers.instance.pending.removeListener(_showPendingOffer);
+    ChatRequests.instance.orderId.removeListener(_openRequestedChat);
+    _chat?.dispose();
     // Stop GPS stream first (prevents more API calls)
     _stopLocationStream();
     // Then disconnect WebSocket
@@ -246,6 +257,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
             );
         if (_activeOrder == null) _mapOpen = false;
       });
+      _followChat();
       // While an order is carried the GPS also works with the phone locked,
       // and only then.
       if (_locationSub != null && _streamIsForDelivery != _isDelivering) {
@@ -257,6 +269,54 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
       _loadFailed = true;
     }
     if (mounted && !_disposed) setState(() => _isLoading = false);
+  }
+
+  // ─── CHAT ─────────────────────────────────────────
+  void _followChat() {
+    final order = _activeOrder;
+    if (_chat?.orderId != order?['id']) {
+      // An open chat screen still shows it, so it only ends here.
+      _chat?.close();
+      _chat = null;
+    }
+    // Without a name there is nobody with the app to write to.
+    if (order == null || order['customerName'] == null) return;
+    if (_chat == null) {
+      _chat = OrderChat(order['id'] as int)..addListener(_openRequestedChat);
+      _connectWebSocket(); // also when the driver is offline by now
+    }
+    _chat!.load();
+  }
+
+  Widget? _chatButton(Map<String, dynamic> order) {
+    final chat = _chat;
+    if (chat == null || chat.orderId != order['id']) return null;
+    return ChatButton(
+      chat: chat,
+      label: 'Chat with ${order['customerName']}',
+      trackingCode: order['trackingCode'] as String? ?? '',
+      quickReplies: driverQuickReplies,
+      phone: order['customerPhone'] as String?,
+    );
+  }
+
+  // A tapped notification. The chat must know first whether it is open.
+  void _openRequestedChat() {
+    final chat = _chat, order = _activeOrder;
+    if (!mounted || chat == null || order == null || !chat.isLoaded) return;
+    if (!ChatRequests.instance.take(chat.orderId) || !chat.isOpen) return;
+    // It can come while the screen is being built.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      openChat(
+        context,
+        chat: chat,
+        trackingCode: order['trackingCode'] as String? ?? '',
+        quickReplies: driverQuickReplies,
+        phone: order['customerPhone'] as String?,
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   // ─── WEBSOCKET ────────────────────────────────────
@@ -310,6 +370,10 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
       _withdrawOffer(data);
     } else if (type == 'ORDER_UPDATE') {
       _loadData();
+      // For example that the customer has shared their number.
+      if (data['message'] case final String message) {
+        AppToast.info(context, message);
+      }
     }
   }
 
@@ -930,7 +994,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                         children: [
                           Text('Commission Due',
                               style: AppTextStyles.bodyMedium),
-                          Text(money(debt), style: AppTextStyles.price),
+                          Price(debt, style: AppTextStyles.price),
                         ]),
                     SizedBox(
                       width: 44,
@@ -1002,56 +1066,25 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     );
   }
 
-  Widget _recentOrderCard(Map<String, dynamic> order) {
-    return GlassCard(
-      padding: const EdgeInsets.all(14),
-      child: Row(children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(order['trackingCode'] ?? '',
-                  style: AppTextStyles.labelLarge
-                      .copyWith(color: AppColors.primary)),
-              const SizedBox(height: 4),
-              Text(
-                order['deliveryAddress'] ??
-                    order['offlineCustomerLandmark'] ??
-                    'No address',
-                style: AppTextStyles.bodyMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          StatusBadge(
-            status: order['status'] ?? '',
-            isRide: order['orderType'] == 'MOBILITY',
-          ),
-          const SizedBox(height: 4),
-          Text(money(order['grandTotal'] ?? 0),
-              style: AppTextStyles.priceSmall),
-        ]),
-      ]),
-    );
-  }
+  Widget _recentOrderCard(Map<String, dynamic> order) => OrderCard(
+        order: order,
+        title: OrderCard.nameOf(order),
+        amounts: [
+          ('Collect', order['grandTotal']),
+          ('Your fee', order['deliveryFee']),
+        ],
+      );
 
   // ═══════════════════════════════════════════════════
   // ACTIVE ORDER CARD
   // ═══════════════════════════════════════════════════
   Widget _buildActiveOrderCard(Map<String, dynamic> order) {
     final status = order['status'] as String? ?? '';
-    final hasStore = order['hasStore'] == true;
     final note = _orderNote(order);
-    final contact = orderContact(order);
     final tracking = order['trackingCode'] as String? ?? '';
     final address = order['deliveryAddress'] ??
         order['offlineCustomerLandmark'] ??
         'No address';
-    final total = order['grandTotal'] ?? 0;
-    final fee = order['deliveryFee'] ?? 0;
     final payStore = (order['driverPaysMerchant'] as num?) ?? 0;
 
     return GlassCard(
@@ -1086,33 +1119,19 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
         Wrap(spacing: 24, runSpacing: 8, children: [
           // With a free-delivery offer this is less than the items cost:
           // the store covers the driver's fee.
-          if (payStore > 0)
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Pay store', style: AppTextStyles.caption),
-              Text(money(payStore), style: AppTextStyles.price),
-            ]),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Collect', style: AppTextStyles.caption),
-            Text(money(total), style: AppTextStyles.price),
-          ]),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Your fee', style: AppTextStyles.caption),
-            Text(money(fee),
-                style: AppTextStyles.price.copyWith(color: AppColors.primary)),
-          ]),
+          if (payStore > 0) _amount('Pay store', payStore, order),
+          _amount('Collect', order['grandTotal'], order),
+          _amount('Your fee', order['deliveryFee'], order,
+              color: AppColors.primary),
         ]),
-        if (contact != null) ...[
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              child: Text('Call ${contact.name}: ${contact.phone}',
-                  style: AppTextStyles.bodyMedium),
-            ),
-            CallButton(phone: contact.phone, label: 'Call ${contact.name}'),
-          ]),
+        if (order['exchangeRate'] case final num rate) ...[
+          const SizedBox(height: 8),
+          Text('Take dollars or LBP. Rate of this order: ${rateText(rate)}',
+              style: AppTextStyles.bodySmall),
         ],
+        ..._contactRow(order),
         const SizedBox(height: 16),
-        _buildStatusProgress(status, hasStore: hasStore),
+        OrderProgressBar(order: order),
         const SizedBox(height: 16),
         if (note != null) ...[
           Text(note.text,
@@ -1152,12 +1171,47 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     );
   }
 
+  Widget _amount(String label, Object? usd, Map order, {Color? color}) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: AppTextStyles.caption),
+        Price(usd,
+            order: order, style: AppTextStyles.price.copyWith(color: color)),
+      ]);
+
+  List<Widget> _contactRow(Map<String, dynamic> order) {
+    final contact = orderContact(order);
+    final chat = _chatButton(order);
+    if (contact == null && chat == null) return const [];
+    return [
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(
+          child: contact == null
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(order['customerName'] as String,
+                      style: AppTextStyles.labelLarge),
+                  Text('The number is hidden. Use the chat.',
+                      style: AppTextStyles.bodySmall),
+                ])
+              : Text('Call ${contact.name}: ${contact.phone}',
+                  style: AppTextStyles.bodyMedium),
+        ),
+        if (chat != null) ...[const SizedBox(width: 8), chat],
+        if (contact != null) ...[
+          const SizedBox(width: 8),
+          CallButton(phone: contact.phone, label: 'Call ${contact.name}'),
+        ],
+      ]),
+    ];
+  }
+
   Widget _buildTripView(Map<String, dynamic> order) {
     final note = _orderNote(order);
     return DriverTripView(
       key: ValueKey('trip-${order['id']}'),
       order: order,
       position: _position,
+      chatButton: _chatButton(order),
       note: note?.text,
       noteIsWarning: note?.warning ?? false,
       nextStep: _nextStepButton(order),
@@ -1198,84 +1252,12 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
     'READY_FOR_PICKUP': 'The order is ready. You can collect it.',
   };
 
-  Widget _buildStatusProgress(String current, {required bool hasStore}) {
-    final steps = [
-      'ACCEPTED',
-      if (hasStore) ...['PREPARING', 'READY_FOR_PICKUP'],
-      'PICKED_UP',
-      'DELIVERED'
-    ];
-    final labels = [
-      'Accepted',
-      if (hasStore) ...['Prep', 'Ready'],
-      'Picked',
-      'Done'
-    ];
-    final currentIdx = steps.indexOf(current);
-
-    return Row(
-      children: List.generate(steps.length, (i) {
-        final done = i <= currentIdx;
-        final isCurrent = i == currentIdx;
-        return Expanded(
-          child: Row(children: [
-            Expanded(
-                child: Column(children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: done ? AppColors.accent : AppColors.glassWhite,
-                    border: Border.all(
-                        color: done ? AppColors.accent : AppColors.glassBorder,
-                        width: isCurrent ? 2 : 1),
-                    boxShadow: isCurrent
-                        ? [
-                            BoxShadow(
-                                color: AppColors.accent.withValues(alpha: 0.4),
-                                blurRadius: 8)
-                          ]
-                        : null),
-                child: done
-                    ? const Icon(Icons.check_rounded,
-                        color: AppColors.background, size: 13)
-                    : null,
-              ),
-              const SizedBox(height: 4),
-              Text(labels[i],
-                  style: AppTextStyles.caption.copyWith(
-                      color: done ? AppColors.accent : AppColors.textHint,
-                      fontSize: 8),
-                  textAlign: TextAlign.center,
-                  // One line: a narrow screen split "Accepted" in two.
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.visible),
-            ])),
-            if (i < steps.length - 1)
-              Expanded(
-                  child: Container(
-                      height: 2,
-                      margin: const EdgeInsets.only(bottom: 16),
-                      color: i < currentIdx
-                          ? AppColors.accent
-                          : AppColors.glassBorder)),
-          ]),
-        );
-      }),
-    );
-  }
-
   // ═══════════════════════════════════════════════════
   // INCOMING ORDER OVERLAY
   // ═══════════════════════════════════════════════════
   Widget _buildIncomingOrderOverlay() {
     final order = _offers.first;
     final orderId = _offerOrderId(order)!;
-    final total = order['grandTotal'] ?? order['totalPrice'] ?? 0;
-    final fee = order['deliveryFee'] ?? 0;
     final address = order['deliveryAddress'] ??
         order['offlineCustomerLandmark'] ??
         'No address';
@@ -1327,25 +1309,12 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                     _orderDetailRow(Icons.location_on_outlined, 'Delivery',
                         address.toString(), AppColors.accent),
                     const Divider(color: AppColors.glassBorder, height: 24),
-                    Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Collect from customer',
-                                    style: AppTextStyles.caption),
-                                Text(money(total), style: AppTextStyles.price),
-                              ]),
-                          Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                Text('Your fee', style: AppTextStyles.caption),
-                                Text(money(fee),
-                                    style: AppTextStyles.price
-                                        .copyWith(color: AppColors.primary)),
-                              ]),
-                        ]),
+                    WrapRow(children: [
+                      _amount('Collect from customer',
+                          order['grandTotal'] ?? order['totalPrice'], order),
+                      _amount('Your fee', order['deliveryFee'], order,
+                          color: AppColors.primary),
+                    ]),
                   ]),
                 ),
                 const SizedBox(height: 24),
@@ -1448,45 +1417,14 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                               onLoaded: () => setState(() {}));
                         }
                         final order = _orders[i] as Map<String, dynamic>;
-                        return GlassCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              WrapRow(children: [
-                                Text(order['trackingCode'] ?? '',
-                                    style: AppTextStyles.labelLarge
-                                        .copyWith(color: AppColors.primary)),
-                                StatusBadge(
-                                  status: order['status'] ?? '',
-                                  isRide: order['orderType'] == 'MOBILITY',
-                                ),
-                              ]),
-                              const SizedBox(height: 8),
-                              Text('Pickup: ${order['pickupAddress'] ?? 'N/A'}',
-                                  style: AppTextStyles.bodyMedium,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
-                              Text(
-                                  'Delivery: ${order['deliveryAddress'] ?? 'N/A'}',
-                                  style: AppTextStyles.bodyMedium,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis),
-                              const SizedBox(height: 8),
-                              WrapRow(children: [
-                                Text(
-                                    'Collect: ${money(order['grandTotal'] ?? 0)}',
-                                    style: AppTextStyles.price),
-                                Text(
-                                    'Your fee: ${money(order['deliveryFee'] ?? 0)}',
-                                    style: AppTextStyles.bodyMedium),
-                                Text(
-                                    'Commission: ${money(order['commissionAmount'] ?? 0)}',
-                                    style: AppTextStyles.bodyMedium
-                                        .copyWith(color: AppColors.error)),
-                              ]),
-                            ],
-                          ),
+                        return OrderCard(
+                          order: order,
+                          title: OrderCard.nameOf(order),
+                          amounts: [
+                            ('Collect', order['grandTotal']),
+                            ('Your fee', order['deliveryFee']),
+                            ('Commission', order['commissionAmount']),
+                          ],
                         );
                       },
                     ),
@@ -1542,7 +1480,7 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                       const Icon(Icons.attach_money_rounded,
                           color: AppColors.primary, size: 22),
                       const SizedBox(height: 8),
-                      Text(money(totalEarned),
+                      Price(totalEarned,
                           style: AppTextStyles.headlineLarge
                               .copyWith(color: AppColors.primary)),
                       Text('Fees Collected', style: AppTextStyles.bodyMedium),
@@ -1556,7 +1494,8 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
             child: Column(children: [
               WrapRow(children: [
                 Text('Commission Due', style: AppTextStyles.headlineSmall),
-                Text(money(debt),
+                Price(debt,
+                    align: CrossAxisAlignment.end,
                     style: AppTextStyles.price.copyWith(
                         color: debt > 15 ? AppColors.error : AppColors.accent)),
               ]),
@@ -1570,9 +1509,6 @@ class _DriverDashboardScreenState extends State<DriverDashboardScreen>
                   minHeight: 8,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text('${money(debt)} accumulated',
-                  style: AppTextStyles.bodyMedium),
               if (debt > 0) ...[
                 const SizedBox(height: 12),
                 const Divider(color: AppColors.glassBorder),

@@ -173,8 +173,10 @@ void main() {
     // "Fee: $0.60" looked like the pay for the order.
     await tester.tap(find.text('Orders').last);
     await pumpFor(tester, const Duration(milliseconds: 500));
-    expect(find.text(r'Your fee: $3.00'), findsOneWidget);
-    expect(find.text(r'Commission: $0.60'), findsOneWidget);
+    expect(find.text('Your fee'), findsWidgets);
+    expect(find.text(r'$3.00'), findsWidgets);
+    expect(find.text('Commission'), findsOneWidget);
+    expect(find.text(r'$0.60'), findsOneWidget);
 
     await tester.tap(find.text('Earnings').last);
     await pumpFor(tester, const Duration(milliseconds: 500));
