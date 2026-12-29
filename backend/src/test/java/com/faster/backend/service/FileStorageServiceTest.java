@@ -2,19 +2,26 @@ package com.faster.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import com.faster.backend.entity.User;
+import com.faster.backend.repository.UserRepository;
 
 /**
  * Full-codebase review cleanup round (2026-11) — saveImage/savePrivateImage
@@ -53,6 +60,23 @@ class FileStorageServiceTest {
     private MockMultipartFile pngFile() {
         return new MockMultipartFile(
                 "file", "photo.png", "image/png", PNG);
+    }
+
+    @Test
+    void aStoreCoverIsSavedAndRemovedAgain() {
+        UserRepository users = mock(UserRepository.class);
+        User store = new User();
+        store.setRole(User.Role.MERCHANT);
+        when(users.findByIdForUpdate(7L)).thenReturn(Optional.of(store));
+        when(users.save(store)).thenReturn(store);
+        StoreProfileService profile = new StoreProfileService(users, service);
+
+        String url = profile.uploadCover(7L, pngFile()).getStoreCoverUrl();
+        assertTrue(url.startsWith("/uploads/covers/"), url);
+        assertTrue(Files.exists(onDisk(url)));
+
+        assertNull(profile.removeCover(7L).getStoreCoverUrl());
+        assertFalse(Files.exists(onDisk(url)));
     }
 
     @Test
