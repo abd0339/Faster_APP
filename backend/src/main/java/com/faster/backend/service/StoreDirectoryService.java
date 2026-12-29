@@ -41,6 +41,9 @@ public class StoreDirectoryService {
 
     private static final int MAX_OFFERS = 30;
     private static final int MAX_OFFER_ITEMS = 12;
+    private static final int MAX_POPULAR = 6;
+    private static final int POPULAR_ORDERS = 3;
+    private static final int POPULAR_DAYS = 90;
     private static final int NEW_FOR_DAYS = 30;
     private static final int USUAL_PREPARATION = 15;
 
@@ -74,7 +77,7 @@ public class StoreDirectoryService {
 
         String words = StoreSearchService.clean(query);
         if (words.length() < StoreSearchService.MIN_LENGTH) {
-            return new BrowseResult(offers(liveOffers, stores), List.of(),
+            return new BrowseResult(offers(liveOffers, stores, MAX_OFFER_ITEMS), List.of(),
                     List.copyOf(stores.values()), List.of());
         }
         StoreSearchService.Hits hits = searchService.search(words, List.copyOf(stores.keySet()));
@@ -102,10 +105,13 @@ public class StoreDirectoryService {
                 .filter(StoreDirectoryService::canBeOrdered)
                 .toList();
         StoreCard card = cards(List.of(store), offers, lat, lng).get(0);
-        return new StorePage(store, card, offers(offers, Map.of(storeId, card)));
+        return new StorePage(store, card,
+                offers(offers, Map.of(storeId, card), Integer.MAX_VALUE),
+                itemRepository.findPopular(storeId, LocalDateTime.now().minusDays(POPULAR_DAYS),
+                        POPULAR_ORDERS, MAX_POPULAR));
     }
 
-    public record StorePage(User store, StoreCard card, List<OfferCard> offers) {
+    public record StorePage(User store, StoreCard card, List<OfferCard> offers, List<Long> popularItemIds) {
     }
 
     private List<StoreCard> stores(List<Offer> liveOffers, Double lat, Double lng) {
@@ -162,17 +168,17 @@ public class StoreDirectoryService {
         }).toList();
     }
 
-    private List<OfferCard> offers(List<Offer> offers, Map<Long, StoreCard> stores) {
+    private List<OfferCard> offers(List<Offer> offers, Map<Long, StoreCard> stores, int maxItems) {
         return offers.stream()
                 .filter(offer -> stores.containsKey(offer.getMerchant().getId()))
-                .map(offer -> card(offer, stores.get(offer.getMerchant().getId())))
+                .map(offer -> card(offer, stores.get(offer.getMerchant().getId()), maxItems))
                 .sorted(Comparator.comparing((OfferCard offer) -> offer.store().isOpen()).reversed()
                         .thenComparing(offer -> offer.store().tooFar()))
                 .limit(MAX_OFFERS)
                 .toList();
     }
 
-    private static OfferCard card(Offer offer, StoreCard store) {
+    private static OfferCard card(Offer offer, StoreCard store, int maxItems) {
         BigDecimal normalPrice = offer.isCombo() ? PricingService.comboPrice(offer) : null;
         BigDecimal saved = offer.isCombo() ? PricingService.comboDiscount(offer) : null;
         List<Item> items = offer.getAppliedToItems().stream().filter(Item::isSellable).toList();
@@ -188,7 +194,7 @@ public class StoreDirectoryService {
                 .discountPercent(offer.getDiscountPercent())
                 .label(OfferLabels.of(offer))
                 .combo(offer.isCombo())
-                .items(items.stream().limit(offer.isCombo() ? items.size() : MAX_OFFER_ITEMS)
+                .items(items.stream().limit(offer.isCombo() ? items.size() : maxItems)
                         .map(item -> part(offer, item)).toList())
                 .categories(offer.getAppliedToCategories().stream()
                         .filter(category -> !Boolean.FALSE.equals(category.getIsActive()))

@@ -240,6 +240,20 @@ class StoreBrowseDatabaseTest {
     }
 
     @Test
+    void popularIsWhatWasDeliveredSeveralTimes() {
+        for (int i = 0; i < 3; i++) {
+            Long order = delivered().getId();
+            jdbc.update("INSERT INTO order_item_lines (order_id, item_id, quantity) VALUES (?, ?, 1)",
+                    order, burger.getId());
+        }
+        // Many pieces in one order are still one order.
+        jdbc.update("INSERT INTO order_item_lines (order_id, item_id, quantity) VALUES (?, ?, 50)",
+                delivered().getId(), cola.getId());
+        assertThat(directory.page(store.getId(), null, null).popularItemIds())
+                .containsExactly(burger.getId());
+    }
+
+    @Test
     void onlyAnOrderThatArrivedCanBeReviewedAndOnlyOnce() {
         Long id = customer.getId();
         assertThat(reviews.canReview(store.getId(), id)).isFalse();

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,6 +50,16 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
                         "AND i.is_available IS NOT FALSE AND i.is_snoozed IS NOT TRUE " +
                         "GROUP BY i.merchant_id", nativeQuery = true)
         List<StoreMenuFacts> findMenuFacts(@Param("merchantIds") List<Long> merchantIds);
+
+        // ─── What customers of a store really order ────────
+        @Query(value = "SELECT l.item_id FROM order_item_lines l " +
+                        "JOIN orders o ON o.id = l.order_id " +
+                        "WHERE o.merchant_id = :merchantId AND o.status = 'DELIVERED' " +
+                        "AND o.created_at > :since " +
+                        "GROUP BY l.item_id HAVING count(DISTINCT o.id) >= :orders " +
+                        "ORDER BY count(DISTINCT o.id) DESC, l.item_id LIMIT :max", nativeQuery = true)
+        List<Long> findPopular(@Param("merchantId") Long merchantId, @Param("since") LocalDateTime since,
+                        @Param("orders") int orders, @Param("max") int max);
 
         // ─── DISTRIBUTED LOCK for stock updates ──────────
         // Prevents overselling when 2 orders hit at same time

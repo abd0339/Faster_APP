@@ -153,6 +153,7 @@ public class PublicMenuController {
                 Map<String, Object> details = new HashMap<>();
                 details.put("store", page.card());
                 details.put("offers", page.offers());
+                details.put("popularItemIds", page.popularItemIds());
                 details.put("address", page.store().getStoreAddress());
                 details.put("latitude", page.store().getStoreLatitude());
                 details.put("longitude", page.store().getStoreLongitude());
