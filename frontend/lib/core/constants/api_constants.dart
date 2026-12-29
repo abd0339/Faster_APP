@@ -78,9 +78,6 @@ class ApiConstants {
   // Real fare per vehicle for a trip, shown before the customer confirms.
   static const String quoteRide = '/api/orders/quote-ride';
 
-  // NEW — customer submits feedback after delivery confirmation
-  static String orderFeedback(int orderId) => '/api/orders/$orderId/feedback';
-
   // Customer cancels their own order: any time until a driver accepts. The
   // server enforces it, the app only hides the button.
   static String cancelOrder(int orderId) => '/api/orders/$orderId/cancel';
@@ -106,6 +103,7 @@ class ApiConstants {
   static const String adminDrivers = '/api/admin/drivers';
   static const String adminOrders = '/api/admin/orders';
   static const String adminLedger = '/api/admin/ledger';
+  static const String adminLedgerSummary = '/api/admin/ledger/summary';
 
   // NEW — Feedback tab
   static const String adminFeedback = '/api/admin/feedback';
@@ -179,6 +177,16 @@ class ApiConstants {
       '/api/tracking/public/$code/location';
 
   static String orderById(int id) => '/api/orders/$id';
+
+  static String orderOverview(int id) => '/api/orders/$id/overview';
+  static String sharePhone(int id) => '/api/orders/$id/share-phone';
+  static String reviewOrderStore(int id) => '/api/orders/$id/reviews/store';
+  static String reviewOrderDriver(int id) => '/api/orders/$id/reviews/driver';
+
+  // ─── Chat of an order ─────────────────────────────
+  static String orderChat(int id) => '/api/orders/$id/chat';
+  static String orderChatRead(int id) => '/api/orders/$id/chat/read';
+  static String adminOrderChat(int id) => '/api/admin/orders/$id/chat';
 
   // The registered-customer twin of publicTrackingLocation above — for
   // an order whose offlineCustomerPhone matches the logged-in user's own

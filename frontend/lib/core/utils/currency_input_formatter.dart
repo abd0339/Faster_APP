@@ -49,9 +49,5 @@ class CurrencyInputFormatter {
   /// 2 more digits.
   static TextInputFormatter usd() => RejectingRegexInputFormatter(_usdPattern);
 
-  /// LBP: whole numbers only — no decimal point (LBP has no cents).
-  static TextInputFormatter lbp() => RejectingRegexInputFormatter(_lbpPattern);
-
   static final RegExp _usdPattern = RegExp(r'^\d*\.?\d{0,2}$');
-  static final RegExp _lbpPattern = RegExp(r'^\d*$');
 }

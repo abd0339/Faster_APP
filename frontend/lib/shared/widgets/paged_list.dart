@@ -7,9 +7,10 @@ import 'app_toast.dart';
 /// A long list that is loaded in parts: the newest rows first, older ones
 /// when the user asks for them.
 class PagedList {
-  PagedList(this.path);
+  PagedList(this.path, {this.filter = const {}});
 
   final String path;
+  final Map<String, dynamic> filter;
   List<dynamic> items = [];
   bool hasMore = false;
 
@@ -44,7 +45,8 @@ class PagedList {
   }
 
   Future<List<dynamic>> _load(Map<String, dynamic> query) async {
-    final res = await ApiService.instance.get(path, queryParams: query);
+    final res = await ApiService.instance
+        .get(path, queryParams: {...filter, ...query});
     final data = res.data;
     return data is List
         ? List.of(data)

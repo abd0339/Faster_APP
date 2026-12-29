@@ -119,6 +119,15 @@ class WebSocketService {
     _subscribe('/topic/driver-position/$orderId', onUpdate);
   }
 
+  // ─── The chat of an order ─────────────────────────
+  // The server names the topic: it is a new one for every driver.
+  void subscribeToChat(
+    String topic,
+    void Function(Map<String, dynamic>) onUpdate,
+  ) {
+    _subscribe(topic, onUpdate);
+  }
+
   // ─── Subscribe to driver notifications ────────────
   void subscribeToDriver(
     int driverId,
@@ -133,6 +142,11 @@ class WebSocketService {
     void Function(Map<String, dynamic>) onUpdate,
   ) {
     _subscribe('/topic/merchant/$merchantId', onUpdate);
+  }
+
+  // ─── The admin changed the USD/LBP rate ───────────
+  void subscribeToExchangeRate(void Function(Map<String, dynamic>) onUpdate) {
+    _subscribe('/topic/exchange-rate', onUpdate);
   }
 
   // ─── Internal subscribe helper ────────────────────

@@ -243,7 +243,7 @@ class _TripMapState extends State<TripMap>
           _pin(widget.destination!, widget.destinationLabel,
               Icons.home_rounded, Colors.white, AppColors.customerColor),
         if (driver != null)
-          _pin(driver, widget.driverLabel, _vehicleIcon, AppColors.background,
+          _pin(driver, widget.driverLabel, vehicleIcon(widget.vehicleType), AppColors.background,
               AppColors.driverColor,
               size: 46, heading: _heading),
       ];
@@ -309,11 +309,12 @@ class _TripMapState extends State<TripMap>
       ]),
     );
   }
-
-  IconData get _vehicleIcon => switch (widget.vehicleType?.toUpperCase()) {
-        'CAR' => Icons.directions_car_rounded,
-        'TOKTOK' => Icons.electric_rickshaw_rounded,
-        'VAN' => Icons.local_shipping_rounded,
-        _ => Icons.two_wheeler_rounded,
-      };
 }
+
+/// The picture of a driver's vehicle.
+IconData vehicleIcon(String? type) => switch (type?.toUpperCase()) {
+    'CAR' => Icons.directions_car_rounded,
+    'TOKTOK' => Icons.electric_rickshaw_rounded,
+    'VAN' => Icons.local_shipping_rounded,
+    _ => Icons.two_wheeler_rounded,
+  };

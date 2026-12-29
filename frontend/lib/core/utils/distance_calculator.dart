@@ -5,7 +5,7 @@ import 'dart:math';
 /// No I/O, no state — a Dart port of the same haversine formula
 /// used server-side in `PricingService.haversineKm` (Earth radius
 /// 6371 km), so the frontend can warn before ever calling the API.
-/// Kept purely functional, like [CurrencyConverter], so every
+/// Kept purely functional, so every
 /// screen that needs a quick distance check computes it the same
 /// way.
 class DistanceCalculator {

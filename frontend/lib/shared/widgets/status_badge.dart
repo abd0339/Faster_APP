@@ -19,7 +19,9 @@ class StatusBadge extends StatelessWidget {
   /// existing usage keeps its delivery wording unchanged.
   final bool isRide;
 
-  Color get _color {
+  Color get _color => colorOf(status);
+
+  static Color colorOf(String status) {
     switch (status.toUpperCase()) {
       case 'PENDING':
         return AppColors.pending;

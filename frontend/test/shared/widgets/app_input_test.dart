@@ -47,26 +47,6 @@ void main() {
     expect(parsed!.isFinite, isTrue);
   });
 
-  testWidgets(
-      'LBP amount field truncates a long digit string to a finite, '
-      'parseable value', (tester) async {
-    final controller = TextEditingController();
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AppInput(
-      hint: '0',
-      controller: controller,
-      inputFormatters: [CurrencyInputFormatter.lbp()],
-      maxLength: 12,
-      counterText: '',
-    ))));
-
-    await tester.enterText(find.byType(TextFormField), '9' * 500);
-
-    expect(controller.text.length, lessThanOrEqualTo(12));
-    final parsed = double.tryParse(controller.text);
-    expect(parsed, isNotNull);
-    expect(parsed!.isFinite, isTrue);
-  });
-
   testWidgets('AppInput suppresses the default maxLength counter when '
       'counterText is empty', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AppInput(

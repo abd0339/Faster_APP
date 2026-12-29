@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:faster_app/core/utils/currency_input_formatter.dart';
+import 'package:faster_app/shared/widgets/dual_price_field.dart';
 
 /// Task 9 wired `FilteringTextInputFormatter.allow(RegExp(...))`
 /// directly into merchant_dashboard_screen.dart and
@@ -31,7 +32,7 @@ import 'package:faster_app/core/utils/currency_input_formatter.dart';
 /// from empty — needed to actually prove point 1 above.
 void main() {
   final usdFormatter = CurrencyInputFormatter.usd();
-  final lbpFormatter = CurrencyInputFormatter.lbp();
+  const lbpFormatter = GroupedNumberFormatter();
 
   String applyEdit(TextInputFormatter f, String oldText, String newText) {
     final oldValue = TextEditingValue(
@@ -120,45 +121,38 @@ void main() {
     });
   });
 
-  group('LBP amount formatter (^\\d*\$)', () {
-    test('accepts a clean integer value', () {
-      expect(apply(lbpFormatter, '89500'), equals('89500'));
+  group('LBP amount formatter', () {
+    test('groups the digits while typing', () {
+      expect(apply(lbpFormatter, '89500'), equals('89,500'));
+      expect(applyEdit(lbpFormatter, '89,500', '89,5000'), equals('895,000'));
     });
 
-    test('rejects Arabic-Indic digits', () {
+    test('takes only the digits of a pasted text', () {
+      expect(apply(lbpFormatter, 'LBP 1,234,000'), equals('1,234,000'));
+      expect(apply(lbpFormatter, '12\u000034'), equals('1,234'));
+      expect(apply(lbpFormatter, 'abc😀'), equals(''));
+    });
+
+    test('takes no Arabic-Indic or full-width digits', () {
       expect(apply(lbpFormatter, '١٢٣٤٥'), equals(''));
-    });
-
-    test('rejects full-width digits', () {
       expect(apply(lbpFormatter, '１２３４５'), equals(''));
     });
 
-    test('rejects scientific notation', () {
-      expect(apply(lbpFormatter, '1e10'), equals(''));
+    TextEditingValue at(String text, int cursor) => TextEditingValue(
+        text: text, selection: TextSelection.collapsed(offset: cursor));
+
+    test('the cursor stays behind the digit that was typed', () {
+      // 1|,234 -> a 9 behind the 1
+      final now =
+          lbpFormatter.formatEditUpdate(at('1,234', 1), at('19,234', 2));
+      expect(now.text, '19,234');
+      expect(now.selection.end, 2);
     });
 
-    test('rejects a decimal point entirely (LBP has no cents)', () {
-      expect(apply(lbpFormatter, '89500.00'), equals(''));
-    });
-
-    test('rejects pasted currency-symbol/comma strings', () {
-      expect(apply(lbpFormatter, '\$1,234.56'), equals(''));
-    });
-
-    test('rejects a 500+ character string (contains letters)', () {
-      expect(apply(lbpFormatter, 'A' * 500 + '123'), equals(''));
-    });
-
-    test('rejects emoji', () {
-      expect(apply(lbpFormatter, '😀123'), equals(''));
-    });
-
-    test('rejects an embedded null byte', () {
-      expect(apply(lbpFormatter, '12\u000034'), equals(''));
-    });
-
-    test('rejects a decimal point mid-edit WITHOUT clearing the field', () {
-      expect(applyEdit(lbpFormatter, '895', '895.'), equals('895'));
+    test('deleting a comma deletes the digit before it', () {
+      final now = lbpFormatter.formatEditUpdate(at('1,234', 2), at('1234', 1));
+      expect(now.text, '234');
+      expect(now.selection.end, 0);
     });
   });
 }
