@@ -394,7 +394,7 @@ void main() {
   const presses = <String, List<String>>{
     'customer home': ['New Order', 'Stores', 'Orders'],
     'driver home': ['Orders', 'Earnings'],
-    'store home': ['New Order'],
+    'store home': ['New Order', 'Orders'],
     'stores': ['Lunch box', 'See all (3)'],
     'store information': ['Write a review', 'Open until 23:00'],
     'offers': ['Combination'],

@@ -234,7 +234,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         const SizedBox(height: 16),
                         AppInput(
                           controller: _passwordController,
-                          hint: 'Password (min 8 chars)',
+                          label: 'Password',
+                          hint: '8+ characters',
                           prefixIcon: Icons.lock_outline,
                           isPassword: true,
                           validator: (v) {

@@ -62,11 +62,11 @@ void main() {
     expect(find.text('Terms of Service'), findsOneWidget);
     expect(find.text('Privacy Policy'), findsOneWidget);
 
-    Future<void> fill(String hint, String text) => tester.enterText(
-        find.widgetWithText(TextField, hint), text);
+    Future<void> fill(String hint, String text) =>
+        tester.enterText(find.widgetWithText(TextField, hint), text);
     await fill('Full name', 'Rana Test');
     await fill('name@email.com', 'rana@example.test');
-    await fill('Password (min 8 chars)', 'Local-Test-1');
+    await fill('Password', 'Local-Test-1');
     await tester.enterText(
         find.descendant(
             of: find.byType(PhoneInputField), matching: find.byType(TextField)),

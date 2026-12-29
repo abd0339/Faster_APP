@@ -1634,7 +1634,7 @@ class _MerchantDashboardScreenState extends State<MerchantDashboardScreen>
                           AppInput(
                             controller: notesCtrl,
                             maxLength: 500,
-                            hint: 'Any special instructions? (optional)',
+                            hint: 'Anything special? (optional)',
                             label: 'Notes',
                             prefixIcon: Icons.note_outlined,
                           ),
