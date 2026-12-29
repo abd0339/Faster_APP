@@ -1,5 +1,6 @@
 package com.faster.backend.service;
 
+import com.faster.backend.dto.OfferRequest;
 import com.faster.backend.entity.Category;
 import com.faster.backend.entity.Item;
 import com.faster.backend.entity.Offer;
@@ -22,8 +23,10 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -214,6 +217,68 @@ public class OfferService {
         }
 
         return offerRepository.save(offer);
+    }
+
+    // ─── Combination: create, or change one ───────────
+    @Transactional
+    public Offer saveCombo(Long merchantId, Long offerId, OfferRequest request) {
+        requireLimits(request.getStartDate(), request.getEndDate(), request.getUsageLimit());
+        validateDiscount(request.getOfferType(), request.getDiscountPercent());
+
+        Offer offer;
+        if (offerId == null) {
+            offer = Offer.builder()
+                    .merchant(userRepository.findById(merchantId)
+                            .orElseThrow(() -> new NotFoundException("Merchant not found")))
+                    .isActive(true)
+                    .build();
+        } else {
+            offer = offerRepository.findByIdAndMerchantId(offerId, merchantId)
+                    .orElseThrow(() -> new NotFoundException("Offer not found"));
+            if (!offer.isCombo()) {
+                throw new BusinessException(
+                        "This offer is not a combination. Please create a new one.");
+            }
+        }
+
+        // An app from before combinations sends none: the items stay.
+        if (offerId == null || request.getComboItems() != null) {
+            setComboItems(merchantId, offer, request.getComboItems());
+        }
+        offer.setTitle(request.getTitle());
+        offer.setDescription(request.getDescription());
+        offer.setOfferType(request.getOfferType() != null
+                ? request.getOfferType() : Offer.OfferType.PERCENTAGE);
+        offer.setDiscountPercent(offer.getOfferType() == Offer.OfferType.FREE_DELIVERY
+                ? null : request.getDiscountPercent());
+        offer.setStartDate(request.getStartDate());
+        offer.setEndDate(request.getEndDate());
+        offer.setUsageLimit(request.getUsageLimit());
+
+        if (offer.getOfferType() == Offer.OfferType.FIXED_AMOUNT
+                && offer.getDiscountPercent().compareTo(PricingService.comboPrice(offer)) >= 0) {
+            throw new BusinessException("The discount must be lower than the price of the combination ($"
+                    + PricingService.comboPrice(offer) + ")");
+        }
+        return offerRepository.save(offer);
+    }
+
+    private void setComboItems(Long merchantId, Offer offer, List<OfferRequest.ComboLine> lines) {
+        Map<Long, Integer> quantities = new HashMap<>();
+        if (lines != null) {
+            lines.forEach(line -> quantities.merge(line.getItemId(), line.getQuantity(), Integer::sum));
+        }
+        if (quantities.values().stream().mapToInt(Integer::intValue).sum() < 2) {
+            throw new BusinessException("Choose at least two pieces for this combination");
+        }
+        offer.setAppliedToItems(resolveOwnedItems(merchantId, List.copyOf(quantities.keySet())));
+        offer.setAppliedToCategories(new ArrayList<>());
+        offer.setComboQuantities(quantities);
+    }
+
+    public boolean isCombo(Long merchantId, Long offerId) {
+        return offerRepository.findByIdAndMerchantId(offerId, merchantId)
+                .map(Offer::isCombo).orElse(false);
     }
 
     // ─── Upload image ─────────────────────────────────

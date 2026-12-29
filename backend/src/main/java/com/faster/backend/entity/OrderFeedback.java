@@ -70,6 +70,14 @@ public class OrderFeedback {
     @Column(name = "merchant_stars")
     private Integer merchantStars;
 
+    // Everybody can read it, unless an admin (or several reports) hid it.
+    @Column(name = "store_review", length = 500)
+    private String storeReview;
+
+    @Builder.Default
+    @Column(name = "review_hidden", nullable = false)
+    private Boolean reviewHidden = false;
+
     // ─── Admin resolution (only meaningful when
     // driverThumbsUp == false) ─────────────────────────
     @Builder.Default

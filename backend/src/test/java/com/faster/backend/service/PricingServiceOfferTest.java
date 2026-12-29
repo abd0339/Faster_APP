@@ -9,7 +9,9 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -136,6 +138,83 @@ class PricingServiceOfferTest {
         when(offerRepository.claimUse(9L)).thenReturn(0);
         assertThrows(BusinessException.class,
                 () -> pricing.claimOffer(offer(OfferType.PERCENTAGE, "20").build()));
+    }
+
+    /** One burger with two colas: $14.00. */
+    private Offer combo(OfferType type, String value) {
+        return offer(type, value).appliedToItems(List.of(burger, cola))
+                .comboQuantities(Map.of(1L, 1, 2L, 2)).build();
+    }
+
+    private CartPrice cart(Offer offer, int burgers, int colas) {
+        when(offerRepository.findLiveOffers(eq(7L), any())).thenReturn(List.of(offer));
+        List<OrderItemLineRequest> lines = new ArrayList<>();
+        if (burgers > 0) lines.add(line(burger, burgers));
+        if (colas > 0) lines.add(line(cola, colas));
+        return pricing.priceCart(7L, lines, FEE);
+    }
+
+    @Test
+    void aCombinationNeedsAllItsPieces() {
+        Offer half = combo(OfferType.PERCENTAGE, "50");
+        assertPrice(cart(half, 1, 2), "7.00", "10.00", "7.00");
+        assertPrice(cart(half, 1, 1), "12.00", "15.00", "12.00");
+        assertPrice(cart(half, 3, 0), "30.00", "33.00", "30.00");
+        assertNull(cart(half, 0, 4).offer());
+    }
+
+    @Test
+    void whatIsNotPartOfTheCombinationKeepsItsPrice() {
+        // One set of $14.00, and a burger and a cola more.
+        assertPrice(cart(combo(OfferType.PERCENTAGE, "50"), 2, 3), "19.00", "22.00", "19.00");
+        assertPrice(cart(combo(OfferType.FIXED_AMOUNT, "4"), 2, 3), "22.00", "25.00", "22.00");
+    }
+
+    @Test
+    void twoSetsSaveTwice() {
+        assertPrice(cart(combo(OfferType.PERCENTAGE, "50"), 2, 4), "14.00", "17.00", "14.00");
+        assertPrice(cart(combo(OfferType.FIXED_AMOUNT, "4"), 2, 4), "20.00", "23.00", "20.00");
+    }
+
+    @Test
+    void aCombinationCanGiveFreeDelivery() {
+        assertPrice(cart(combo(OfferType.FREE_DELIVERY, null), 1, 2), "14.00", "14.00", "11.00");
+        assertPrice(cart(combo(OfferType.FREE_DELIVERY, null), 1, 0), "10.00", "13.00", "10.00");
+    }
+
+    // The same item twice in the list, for example with other extras.
+    @Test
+    void theSameItemOnTwoLinesCountsTogether() {
+        when(offerRepository.findLiveOffers(eq(7L), any()))
+                .thenReturn(List.of(combo(OfferType.PERCENTAGE, "50")));
+        assertPrice(pricing.priceCart(7L,
+                List.of(line(cola, 1), line(burger, 1), line(cola, 1)), FEE), "7.00", "10.00", "7.00");
+    }
+
+    @Test
+    void aCombinationAndAnOfferAreNotAddedUp() {
+        Offer store = offer(OfferType.PERCENTAGE, "30").id(11L).build();
+        when(offerRepository.findLiveOffers(eq(7L), any()))
+                .thenReturn(List.of(combo(OfferType.PERCENTAGE, "50"), store));
+        // The set saves $7.00, 30% of everything $4.20.
+        assertEquals(9L, pricing.priceCart(7L, List.of(line(burger, 1), line(cola, 2)), FEE)
+                .offer().getId());
+        // Many burgers: now 30% of everything is better.
+        CartPrice big = pricing.priceCart(7L, List.of(line(burger, 5), line(cola, 2)), FEE);
+        assertEquals(11L, big.offer().getId());
+        assertEquals(new BigDecimal("16.20"), big.discount());
+    }
+
+    // The price on the offer card must be the price in the cart.
+    @Test
+    void theShownPriceIsTheChargedPrice() {
+        burger.setServiceFee(new BigDecimal("0.35"));
+        for (Offer offer : List.of(combo(OfferType.PERCENTAGE, "33.33"),
+                combo(OfferType.FIXED_AMOUNT, "4.10"))) {
+            BigDecimal shown = PricingService.comboPrice(offer)
+                    .subtract(PricingService.comboDiscount(offer));
+            assertEquals(shown, cart(offer, 1, 2).itemsTotal());
+        }
     }
 
     // More than the database can store ended in an error 500.

@@ -244,8 +244,8 @@ public class PricingService {
                         + "\" does not have enough stock");
             }
 
-            // Base item price (server-side, never client-side)
-            BigDecimal lineUnitPrice = item.getPrice();
+            // Item price with its service fee (server-side, never client-side)
+            BigDecimal lineUnitPrice = item.unitPrice();
 
             // Add selected modifier options (e.g. "Large +$1.00")
             // — each verified to belong to THIS merchant
@@ -276,22 +276,16 @@ public class PricingService {
                 }
             }
 
-            // Item-level service fee, if the merchant set one
-            if (item.getServiceFee() != null
-                    && item.getServiceFee().compareTo(BigDecimal.ZERO) > 0) {
-                lineUnitPrice = lineUnitPrice.add(item.getServiceFee());
-            }
-
             BigDecimal lineTotal = lineUnitPrice
                     .multiply(BigDecimal.valueOf(line.getQuantity()));
 
-            priced.add(new PricedLine(item, lineTotal));
+            priced.add(new PricedLine(item, line.getQuantity(), lineTotal));
         }
 
         return priced;
     }
 
-    private record PricedLine(Item item, BigDecimal total) {
+    private record PricedLine(Item item, int quantity, BigDecimal total) {
     }
 
     // ─────────────────────────────────────────────────
@@ -325,6 +319,10 @@ public class PricingService {
     private CartPrice applyOffer(Offer offer, List<PricedLine> priced,
             BigDecimal subtotal, BigDecimal deliveryFee) {
 
+        if (offer.isCombo()) {
+            return applyCombo(offer, priced, subtotal, deliveryFee);
+        }
+
         BigDecimal eligible = sum(priced.stream()
                 .filter(line -> covers(offer, line.item()))
                 .toList());
@@ -335,9 +333,7 @@ public class PricingService {
         BigDecimal deliveryDiscount = BigDecimal.ZERO;
 
         switch (offer.getOfferType()) {
-            case PERCENTAGE -> itemsDiscount = eligible
-                    .multiply(value.min(ONE_HUNDRED))
-                    .divide(ONE_HUNDRED, 2, RoundingMode.HALF_UP);
+            case PERCENTAGE -> itemsDiscount = percentOf(eligible, value);
             case FIXED_AMOUNT -> itemsDiscount = value.min(eligible);
             // The store pays the driver's fee out of its sale, so it can
             // never cover more than the sale is worth.
@@ -350,6 +346,50 @@ public class PricingService {
         }
         return new CartPrice(
                 subtotal, itemsDiscount, deliveryFee, deliveryDiscount, offer);
+    }
+
+    // Counts once for every complete set in the cart. Extras and pieces that
+    // are left over keep their normal price.
+    private CartPrice applyCombo(Offer offer, List<PricedLine> priced,
+            BigDecimal subtotal, BigDecimal deliveryFee) {
+
+        Map<Long, Integer> inCart = priced.stream().collect(Collectors.groupingBy(
+                line -> line.item().getId(), Collectors.summingInt(PricedLine::quantity)));
+        int sets = offer.getComboQuantities().entrySet().stream()
+                .mapToInt(part -> inCart.getOrDefault(part.getKey(), 0) / part.getValue())
+                .min().orElse(0);
+        BigDecimal deliveryDiscount = sets > 0 && offer.getOfferType() == Offer.OfferType.FREE_DELIVERY
+                ? deliveryFee.min(subtotal)
+                : BigDecimal.ZERO;
+        BigDecimal itemsDiscount = comboDiscount(offer)
+                .multiply(BigDecimal.valueOf(sets))
+                .min(subtotal);
+        return new CartPrice(subtotal, itemsDiscount, deliveryFee, deliveryDiscount, offer);
+    }
+
+    /** What one set of a combination costs without the offer. */
+    public static BigDecimal comboPrice(Offer combo) {
+        return combo.getComboItems().stream()
+                .map(part -> part.price().multiply(BigDecimal.valueOf(part.quantity())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** What the customer saves on the items of one set. */
+    public static BigDecimal comboDiscount(Offer combo) {
+        BigDecimal price = comboPrice(combo);
+        BigDecimal value = combo.getDiscountPercent() != null
+                ? combo.getDiscountPercent().max(BigDecimal.ZERO)
+                : BigDecimal.ZERO;
+        return switch (combo.getOfferType()) {
+            case PERCENTAGE -> percentOf(price, value);
+            case FIXED_AMOUNT -> value.min(price);
+            case FREE_DELIVERY, BUY_X_GET_Y -> BigDecimal.ZERO;
+        };
+    }
+
+    public static BigDecimal percentOf(BigDecimal amount, BigDecimal percent) {
+        return amount.multiply(percent.min(ONE_HUNDRED)).divide(ONE_HUNDRED, 2, RoundingMode.HALF_UP);
     }
 
     // No items and no categories selected means the whole store.
@@ -689,7 +729,7 @@ public class PricingService {
     // Haversine great-circle distance in kilometers.
     // Standard formula — no external dependency needed.
     // ─────────────────────────────────────────────────
-    private double haversineKm(
+    static double haversineKm(
             double lat1, double lng1,
             double lat2, double lng2) {
 

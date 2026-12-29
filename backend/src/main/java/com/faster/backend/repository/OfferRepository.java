@@ -47,6 +47,17 @@ public interface OfferRepository
             @Param("merchantId") Long merchantId,
             @Param("now") LocalDateTime now);
 
+    // ─── The live offers of every open account ────────
+    @Query("SELECT o FROM Offer o JOIN FETCH o.merchant m " +
+           "WHERE m.isActive = true " +
+           "AND (m.isBlocked IS NULL OR m.isBlocked = false) " +
+           "AND o.isActive = true " +
+           "AND (o.startDate IS NULL OR o.startDate <= :now) " +
+           "AND (o.endDate IS NULL OR o.endDate >= :now) " +
+           "AND (o.usageLimit IS NULL OR o.usageCount < o.usageLimit) " +
+           "ORDER BY o.createdAt DESC, o.id DESC")
+    List<Offer> findAllLiveOffers(@Param("now") LocalDateTime now);
+
     // ─── Auto-expire offers past their end date ───────
     @Modifying
     @Query("UPDATE Offer o SET o.isActive = false " +

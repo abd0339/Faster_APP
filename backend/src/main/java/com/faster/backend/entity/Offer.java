@@ -2,6 +2,7 @@ package com.faster.backend.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.DynamicUpdate;
@@ -10,7 +11,9 @@ import org.hibernate.annotations.FetchMode;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Entity
 @Table(name = "offers", indexes = {
@@ -84,6 +87,19 @@ public class Offer {
     @Builder.Default
     private List<Item> appliedToItems = new ArrayList<>();
 
+    // ─── Combination: item id → how many of it ───────
+    // Empty = a normal offer. The items of a combination are in
+    // appliedToItems too, so an item in it cannot be deleted.
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "offer_combo_items",
+        joinColumns = @JoinColumn(name = "offer_id"))
+    @MapKeyColumn(name = "item_id")
+    @Column(name = "quantity", nullable = false)
+    @JsonIgnore
+    @Builder.Default
+    private Map<Long, Integer> comboQuantities = new HashMap<>();
+
     // ─── Validity window ─────────────────────────────
     private LocalDateTime startDate;
     private LocalDateTime endDate;
@@ -111,6 +127,22 @@ public class Offer {
         updatedAt = LocalDateTime.now();
     }
 
+    @JsonProperty("combo")
+    public boolean isCombo() {
+        return !comboQuantities.isEmpty();
+    }
+
+    public List<ComboItem> getComboItems() {
+        return appliedToItems.stream()
+                .filter(item -> comboQuantities.containsKey(item.getId()))
+                .map(item -> new ComboItem(item.getId(), item.getName(),
+                        comboQuantities.get(item.getId()), item.unitPrice(), item.getImageUrl()))
+                .toList();
+    }
+
+    public record ComboItem(Long id, String name, int quantity, BigDecimal price, String imageUrl) {
+    }
+
     public enum OfferType {
         PERCENTAGE,
         FIXED_AMOUNT,
@@ -123,6 +155,7 @@ public class Offer {
     public enum Scope {
         STORE,
         CATEGORIES,
-        ITEMS
+        ITEMS,
+        COMBO
     }
 }

@@ -129,6 +129,20 @@ public class Item {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    /** What one piece costs the customer without extras. */
+    public BigDecimal unitPrice() {
+        return serviceFee != null && serviceFee.signum() > 0 ? price.add(serviceFee) : price;
+    }
+
+    /** Can be ordered now. */
+    @JsonIgnore
+    public boolean isSellable() {
+        return !Boolean.FALSE.equals(isAvailable)
+                && !Boolean.TRUE.equals(isSnoozed)
+                && (stockQuantity == null || stockQuantity != 0)
+                && (category == null || !Boolean.FALSE.equals(category.getIsActive()));
+    }
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

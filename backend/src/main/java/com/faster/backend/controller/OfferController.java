@@ -29,6 +29,9 @@ public class OfferController {
             Authentication auth) {
 
         Long merchantId = authResolver.resolveId(auth);
+        if (isCombo(req)) {
+            return ResponseEntity.ok(offerService.saveCombo(merchantId, null, req));
+        }
         Offer offer = offerService.createOffer(
                 merchantId,
                 req.getTitle(),
@@ -45,6 +48,11 @@ public class OfferController {
         return ResponseEntity.ok(offer);
     }
 
+    private static boolean isCombo(OfferRequest req) {
+        return req.getScope() == Offer.Scope.COMBO
+                || req.getComboItems() != null && !req.getComboItems().isEmpty();
+    }
+
     // ─── PUT /api/merchant/offers/{id} ────────────────
     @PutMapping("/{id}")
     public ResponseEntity<?> updateOffer(
@@ -53,6 +61,9 @@ public class OfferController {
             Authentication auth) {
 
         Long merchantId = authResolver.resolveId(auth);
+        if (isCombo(req) || offerService.isCombo(merchantId, id)) {
+            return ResponseEntity.ok(offerService.saveCombo(merchantId, id, req));
+        }
         Offer offer = offerService.updateOffer(
                 merchantId,
                 id,

@@ -149,6 +149,13 @@ public class User {
     // ─── Public profile picture (stores and drivers) ─
     private String photoUrl;
 
+    // ─── What customers see on the page of a store ───
+    @JsonIgnore
+    private String storeCoverUrl;
+    @Column(length = 300)
+    @JsonIgnore
+    private String storeDescription;
+
     // ─── Timestamps ──────────────────────────────────
     @Column(updatable = false)
     private LocalDateTime createdAt;
