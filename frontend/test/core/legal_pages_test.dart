@@ -38,6 +38,14 @@ void main() {
         privacy, contains('your position when the app looks up its address'));
   });
 
+  test('both pages say that reviews are public', () {
+    expect(privacy, contains('the first letter of your last name'));
+    expect(terms, contains('Reviews are public'));
+    final note = File('lib/features/customer/widgets/write_review_sheet.dart')
+        .readAsStringSync();
+    expect(note, contains('and the first letter of your last name'));
+  });
+
   test('a problem is reported where the pages say', () {
     final button = File('lib/shared/widgets/report_problem_button.dart')
         .readAsStringSync();

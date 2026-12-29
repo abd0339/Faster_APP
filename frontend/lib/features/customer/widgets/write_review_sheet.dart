@@ -9,8 +9,9 @@ import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 
 /// Said wherever a customer writes about a store.
-const publicReviewNote = 'Everybody can read this, with your first name. '
-    'Please write no phone numbers, insults or links.';
+const publicReviewNote = 'Everybody can read this, with your first name '
+    'and the first letter of your last name. Please write no phone numbers, '
+    'insults or links.';
 
 /// Stars and words for a store. True once the review is saved.
 Future<bool> showWriteReviewSheet(BuildContext context,
