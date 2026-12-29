@@ -166,6 +166,23 @@ public class StoreScheduleService {
         return Optional.of("This store is closed.");
     }
 
+    /** "Open until 23:00", or when a closed store opens. */
+    public static String openingText(List<StoreSchedule> week, ZonedDateTime now) {
+        return closedMessage(week, now).orElseGet(() -> {
+            StoreSchedule.DayOfWeek today = toScheduleDay(now.getDayOfWeek());
+            StoreSchedule.DayOfWeek yesterday = toScheduleDay(now.getDayOfWeek().minus(1));
+            // The hours of last night first: they may still run.
+            return week.stream()
+                    .filter(s -> !Boolean.TRUE.equals(s.getIsClosed()))
+                    .filter(s -> s.getDayOfWeek() == today && isOpenAt(s, now.toLocalTime(), true)
+                            || s.getDayOfWeek() == yesterday && isOpenAt(s, now.toLocalTime(), false))
+                    .min(java.util.Comparator.comparing(s -> s.getDayOfWeek() == today))
+                    .map(s -> "Open until " + s.getCloseTime()
+                            .format(DateTimeFormatter.ofPattern("HH:mm")))
+                    .orElse("Open");
+        });
+    }
+
     // A store that never set its hours counts as open: it has always been
     // getting orders.
     private static boolean isOpen(List<StoreSchedule> week, ZonedDateTime now) {

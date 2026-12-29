@@ -38,14 +38,17 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
         List<Item> findByIdInAndMerchantId(
                         List<Long> ids, Long merchantId);
 
-        // ─── Search items by name (for customer search) ───
-        @Query("SELECT i FROM Item i " +
-                        "WHERE i.merchant.id = :merchantId " +
-                        "AND LOWER(i.name) LIKE LOWER(CONCAT('%', :name, '%')) " +
-                        "AND i.isAvailable = true")
-        List<Item> searchByNameAndMerchant(
-                        @Param("merchantId") Long merchantId,
-                        @Param("name") String name);
+        // ─── For the store list: usual preparation time and a picture ──
+        @Query(value = "SELECT i.merchant_id AS \"merchantId\", " +
+                        "percentile_disc(0.5) WITHIN GROUP " +
+                        "  (ORDER BY coalesce(i.prep_time_minutes, 15)) AS \"prepMinutes\", " +
+                        "(array_agg(i.image_url ORDER BY i.display_order, i.id) " +
+                        "  FILTER (WHERE i.image_url IS NOT NULL))[1] AS \"imageUrl\" " +
+                        "FROM items i JOIN categories c ON c.id = i.category_id " +
+                        "WHERE i.merchant_id IN (:merchantIds) AND c.is_active IS NOT FALSE " +
+                        "AND i.is_available IS NOT FALSE AND i.is_snoozed IS NOT TRUE " +
+                        "GROUP BY i.merchant_id", nativeQuery = true)
+        List<StoreMenuFacts> findMenuFacts(@Param("merchantIds") List<Long> merchantIds);
 
         // ─── DISTRIBUTED LOCK for stock updates ──────────
         // Prevents overselling when 2 orders hit at same time
