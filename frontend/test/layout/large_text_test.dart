@@ -1,11 +1,15 @@
 import 'package:faster_app/core/services/driver_offers.dart';
+import 'package:faster_app/core/services/order_chat.dart';
 import 'package:faster_app/features/admin/screens/admin_dashboard_screen.dart';
+import 'package:faster_app/features/admin/widgets/order_chat_sheet.dart';
+import 'package:faster_app/features/admin/widgets/settle_dialog.dart';
 import 'package:faster_app/features/auth/bloc/auth_bloc.dart';
 import 'package:faster_app/features/auth/screens/account_screen.dart';
 import 'package:faster_app/features/auth/screens/forgot_password_screen.dart';
 import 'package:faster_app/features/auth/screens/login_screen.dart';
 import 'package:faster_app/features/auth/screens/otp_screen.dart';
 import 'package:faster_app/features/auth/screens/register_screen.dart';
+import 'package:faster_app/features/chat/chat_screen.dart';
 import 'package:faster_app/features/customer/models/cart_item.dart';
 import 'package:faster_app/features/customer/models/store_cards.dart';
 import 'package:faster_app/features/customer/screens/customer_cart_screen.dart';
@@ -15,8 +19,11 @@ import 'package:faster_app/features/customer/screens/customer_ride_screen.dart';
 import 'package:faster_app/features/customer/screens/customer_store_menu_screen.dart';
 import 'package:faster_app/features/customer/screens/customer_stores_screen.dart';
 import 'package:faster_app/features/customer/screens/public_tracking_screen.dart';
+import 'package:faster_app/features/customer/screens/review_order_screen.dart';
 import 'package:faster_app/features/customer/screens/store_info_screen.dart';
 import 'package:faster_app/features/customer/services/cart_service.dart';
+import 'package:faster_app/features/customer/widgets/driver_sheet.dart';
+import 'package:faster_app/features/customer/widgets/privacy_sheet.dart';
 import 'package:faster_app/features/driver/screens/driver_dashboard_screen.dart';
 import 'package:faster_app/features/driver/screens/driver_profile_screen.dart';
 import 'package:faster_app/features/driver/screens/driver_verification_screen.dart';
@@ -32,6 +39,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/chat_answers.dart';
 import '../helpers/fake_api.dart';
 import '../helpers/small_phone.dart';
 import '../helpers/store_answers.dart';
@@ -39,8 +47,8 @@ import '../helpers/store_answers.dart';
 const _name = 'Abdulrahman Mohammad El-Khatib';
 const _address = 'Hamra Main Street, next to the old pharmacy, Beirut';
 
-final _store = storeJson(
-    name: 'The Grand Bakery of Tripoli', offerLabel: 'UP TO 50% OFF');
+final _store =
+    storeJson(name: 'The Grand Bakery of Tripoli', offerLabel: 'UP TO 50% OFF');
 
 Map<String, Object?> _order(int id, String status, {String? type}) => {
       'id': id,
@@ -59,6 +67,12 @@ Map<String, Object?> _order(int id, String status, {String? type}) => {
       'pickupLng': 35.49,
       'driverPaysMerchant': 1200.0,
       'hasStore': type == null,
+      'storeName': 'The Grand Bakery of Tripoli',
+      'exchangeRate': 89500,
+      'items': [
+        {'name': 'Bread with cheese, thyme and tomatoes', 'quantity': 12},
+      ],
+      if (type == null && status != 'PENDING') 'customerName': 'Abdulrahman',
       'customerNotes': 'Please ring twice and wait at the gate',
       'offlineCustomerLandmark': 'Next to the old pharmacy',
       'offlineCustomerPhone': '96170123456',
@@ -77,6 +91,23 @@ Map<String, Object?> _order(int id, String status, {String? type}) => {
       },
       'merchant': {'id': 7, 'fullName': 'The Grand Bakery of Tripoli'},
     };
+
+final _driver = <String, dynamic>{
+  'id': 5,
+  'fullName': _name,
+  'phone': '+96170123456',
+  'vehicleType': 'MOTO',
+  'vehiclePlate': 'B 123456',
+  'finishedOrders': 12345,
+  'averageRating': 4.8,
+  'ratingCount': 1234,
+  'since': '2020-01-01T00:00:00Z',
+  'compliments': [
+    {'tag': 'FRIENDLY', 'count': 870},
+    {'tag': 'CAREFUL', 'count': 640},
+    {'tag': 'ON_TIME', 'count': 512},
+  ],
+};
 
 void main() {
   late FakeApi api;
@@ -140,6 +171,39 @@ void main() {
       ..on('GET /api/orders/merchant', orders)
       ..on('GET /api/orders/driver', orders)
       ..on('GET /api/orders/1', orders.first)
+      ..on('GET /api/orders/2', orders[1])
+      ..on('GET /api/orders/2/overview', {
+        'driver': _driver,
+        'arrivalFrom':
+            DateTime.now().toUtc().add(const Duration(hours: 1)).toString(),
+        'arrivalTo':
+            DateTime.now().toUtc().add(const Duration(hours: 2)).toString(),
+        'phoneShared': false,
+        'reviewStore': false,
+        'reviewDriver': false,
+      })
+      ..on(
+          'GET /api/orders/2/chat',
+          chatJson(
+              orderId: 2,
+              driverId: 5,
+              otherName: _name,
+              messages: [
+                chatMessageJson(
+                    1, 'I am at the store. They need ten more minutes'),
+                chatMessageJson(2, 'Third floor, the door on the left',
+                    from: 9),
+              ],
+              unread: 1))
+      ..on('POST /api/orders/2/chat/read', <String, dynamic>{})
+      ..on('GET /api/admin/orders/2/chat', [
+        {
+          'sender': _name,
+          'fromDriver': true,
+          'text': 'I am at the store. They need ten more minutes',
+          'sentAt': '2026-12-26T10:15:00Z',
+        },
+      ])
       ..on('GET /api/driver/status', {
         'driverId': 5,
         'isOnline': false,
@@ -148,7 +212,12 @@ void main() {
         'currentDebt': 1234.56,
         'verificationStatus': 'APPROVED',
       })
-      ..on('GET /api/ledger/my/debt', {'currentDebt': 1234.56})
+      ..on('GET /api/ledger/my/debt', {
+        'currentDebt': 1234.56,
+        'today': 123.45,
+        'ratePercent': '10%',
+        'paymentMethods': ['OMT', 'Whish'],
+      })
       ..on('GET /api/merchant/location', {
         'storeAddress': _address,
         'storeLatitude': 33.9,
@@ -210,19 +279,31 @@ void main() {
         {
           'id': 1,
           'type': 'DEBIT',
-          'category': 'MERCHANT_COMMISSION',
+          'category': 'DRIVER_COMMISSION',
           'amount': 1234.56,
-          'description': 'Daily commission 10% of the sales',
-          'createdAt': '2026-12-26T10:15:00',
-          'user': person,
+          'balanceAfter': 12345.67,
+          'description': 'Commission of an order',
+          'createdAt': '2026-12-26T10:15:00Z',
+          'userId': 5,
+          'userName': _name,
+          'userRole': 'DRIVER',
+          'order': {'id': 1, 'trackingCode': 'FST-20261226-00001'},
         },
       ])
+      ..on('GET /api/admin/ledger/summary', {
+        'driversOwe': 12345.67,
+        'storesOwe': 12345.67,
+        'storesToday': 1234.56,
+        'receivedThisMonth': 123456.78,
+        'earnedThisMonth': 123456.78,
+      })
       ..on('GET /api/admin/feedback', [
         {
           'id': 1,
           'driverThumbsUp': false,
           'merchantStars': 1,
           'driverStars': 2,
+          'driverTags': ['LATE', 'NOT_FRIENDLY'],
           'negativeNote': 'The driver was late and the food was cold',
           'storeReview': 'The bread was cold and the box was open',
           'reviewHidden': false,
@@ -293,6 +374,8 @@ void main() {
     'cart': () => const CustomerCartScreen(),
     'my order': () => const CustomerOrderTrackingScreen(
         orderId: 1, trackingCode: 'FST-20261226-00001'),
+    'my order on its way': () => const CustomerOrderTrackingScreen(
+        orderId: 2, trackingCode: 'FST-20261226-00002'),
     'public tracking': () =>
         const PublicTrackingScreen(trackingCode: 'FST-20261226-00001'),
     'driver home': () => withLogin(const DriverDashboardScreen()),
@@ -404,6 +487,96 @@ void main() {
         await scrollThrough(tester);
       });
       expect(find.text('Offline Customer Mode'), findsOneWidget);
+      expect(tooBig, isEmpty);
+    });
+
+    // A chat that is already loaded, as the screens give it.
+    Future<OrderChat> loadedChat(WidgetTester tester) async {
+      final chat = OrderChat(2);
+      addTearDown(chat.dispose);
+      await tester.runAsync(chat.load);
+      expect(chat.isOpen, isTrue);
+      return chat;
+    }
+
+    testWidgets('the chat fits at ${size * 100}%', (tester) async {
+      final chat = await loadedChat(tester);
+      final tooBig = await whatDoesNotFit(
+          tester,
+          ChatScreen(
+              chat: chat,
+              trackingCode: 'FST-20261226-00002',
+              quickReplies: customerQuickReplies,
+              phone: '+96170123456'),
+          textSize: size, steps: () async {
+        // The keyboard takes half of the screen.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.enterText(find.byType(TextField), 'A long text ' * 20);
+        await pumpFor(tester, const Duration(milliseconds: 500));
+      });
+      expect(find.text(customerQuickReplies.first), findsOneWidget);
+      expect(tooBig, isEmpty);
+    });
+
+    testWidgets('both reviews fit at ${size * 100}%', (tester) async {
+      final tooBig = await whatDoesNotFit(
+          tester,
+          ReviewOrderScreen(
+              orderId: 2,
+              storeName: 'The Grand Bakery of Tripoli',
+              driver: _driver,
+              reviewStore: true,
+              reviewDriver: true),
+          textSize: size, steps: () async {
+        api.on('POST /api/orders/2/reviews/store', <String, dynamic>{});
+        await scrollThrough(tester);
+        await tester.tap(find.text('Skip'));
+        await pumpFor(tester, const Duration(seconds: 1));
+        await tester.ensureVisible(find.byTooltip('5 stars'));
+        await tester.tap(find.byTooltip('5 stars'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        expect(find.text('Friendly'), findsOneWidget);
+        await scrollThrough(tester);
+        await tester.ensureVisible(find.byTooltip('2 stars'));
+        await tester.tap(find.byTooltip('2 stars'));
+        await pumpFor(tester, const Duration(milliseconds: 500));
+        expect(find.text('Too late'), findsOneWidget);
+        await scrollThrough(tester);
+      });
+      expect(tooBig, isEmpty);
+    });
+
+    testWidgets('the sheets and dialogs fit at ${size * 100}%', (tester) async {
+      final chat = await loadedChat(tester);
+      final sheets = <void Function(BuildContext)>[
+        (c) => showDriverSheet(c,
+            driver: _driver, chat: chat, trackingCode: 'FST-20261226-00002'),
+        showPrivacySheet,
+        (c) => showOrderChat(c, orderId: 2, trackingCode: 'FST-20261226-00002'),
+        (c) => showSettleDialog(c,
+            name: 'The Grand Bakery of Tripoli', due: 12345.67),
+      ];
+      final tooBig = await whatDoesNotFit(
+          tester,
+          Scaffold(
+            body: Builder(
+              builder: (c) => Column(children: [
+                for (final (i, open) in sheets.indexed)
+                  TextButton(onPressed: () => open(c), child: Text('Open $i')),
+              ]),
+            ),
+          ),
+          textSize: size, steps: () async {
+        for (var i = 0; i < sheets.length; i++) {
+          await tester.tap(find.text('Open $i'));
+          await pumpFor(tester, const Duration(seconds: 1));
+          expect(find.text('Open $i').hitTestable(), findsNothing);
+          await scrollThrough(tester);
+          Navigator.pop(tester.element(find.text('Open $i')));
+          await pumpFor(tester, const Duration(seconds: 1));
+        }
+      });
       expect(tooBig, isEmpty);
     });
   }
