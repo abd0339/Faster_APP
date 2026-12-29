@@ -74,6 +74,7 @@ class _AppInputState extends State<AppInput> {
       decoration: InputDecoration(
         hintText: widget.hint,
         labelText: widget.label,
+        alignLabelWithHint: widget.maxLines > 1,
         counterText: widget.counterText,
         prefixIcon: widget.prefixIcon != null
             ? Icon(

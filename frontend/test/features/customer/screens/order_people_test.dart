@@ -308,6 +308,19 @@ void main() {
       await end(tester);
     });
 
+    testWidgets('the stars stay under the finger', (tester) async {
+      api.on('GET $path', order('DELIVERED'));
+      await open(tester);
+      await settle(tester, 1500);
+      final star = find.byTooltip('4 stars');
+      final before = tester.getTopLeft(star);
+      await stars(tester, 4);
+      await settle(tester);
+      expect(find.byType(TextFormField), findsOneWidget);
+      expect(tester.getTopLeft(star), before);
+      await end(tester);
+    });
+
     testWidgets('each can be skipped', (tester) async {
       api.on('GET $path', order('DELIVERED'));
       await open(tester);

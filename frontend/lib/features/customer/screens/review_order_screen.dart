@@ -105,9 +105,8 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
 
   void _skip() {
     // When this gets lost, the button on the order simply stays.
-    ApiService.instance
-        .post(_steps[_at], data: const <String, Object?>{})
-        .then((_) {}, onError: (_) {});
+    ApiService.instance.post(_steps[_at],
+        data: const <String, Object?>{}).then((_) {}, onError: (_) {});
     _next();
   }
 
@@ -139,10 +138,15 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
               duration: AppMotion.reduceMotion(context)
                   ? Duration.zero
                   : AppMotion.transitionDuration,
+              // At the top, so that the stars stay under the finger when more
+              // opens below them.
+              layoutBuilder: (now, before) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [...before, if (now != null) now]),
               child: SingleChildScrollView(
                 key: ValueKey(_at),
-                padding: const EdgeInsets.fromLTRB(AppSpacing.xl,
-                    AppSpacing.xl, AppSpacing.xl, AppSpacing.lg),
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl, AppSpacing.xl, AppSpacing.xl, AppSpacing.lg),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 520),
@@ -159,14 +163,14 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
   }
 
   Widget _progress() => Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.sm,
-            AppSpacing.xl, 0),
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm, AppSpacing.sm, AppSpacing.xl, 0),
         child: Row(children: [
           IconButton(
             tooltip: 'Close',
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close_rounded,
-                color: AppColors.textSecondary),
+            icon:
+                const Icon(Icons.close_rounded, color: AppColors.textSecondary),
           ),
           for (var i = 0; i < _steps.length; i++)
             Expanded(
@@ -245,8 +249,7 @@ class _ReviewOrderScreenState extends State<ReviewOrderScreen> {
           liveRegion: true,
           child: Text(_error!,
               textAlign: TextAlign.center,
-              style:
-                  AppTextStyles.bodyMedium.copyWith(color: AppColors.error)),
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.error)),
         ),
       ],
     ]);
