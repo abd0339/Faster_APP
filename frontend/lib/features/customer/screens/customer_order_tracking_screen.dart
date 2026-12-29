@@ -16,6 +16,7 @@ import '../../../core/utils/dates.dart';
 import '../../../core/utils/distance_calculator.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/order_status.dart';
+import '../../../core/utils/vehicle.dart';
 import '../../../shared/mixins/refresh_after_gap.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_skeleton_card.dart';
@@ -30,7 +31,6 @@ import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/report_problem_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/tappable.dart';
-import '../../../shared/widgets/trip_map.dart' show vehicleIcon;
 import '../../../shared/widgets/wrap_row.dart';
 import '../../chat/chat_button.dart';
 import '../../chat/chat_screen.dart';
@@ -516,9 +516,7 @@ class _CustomerOrderTrackingScreenState
         if (here == null || from == null || to == null) return 0.55;
         final whole = _kilometers(from, to);
         final left = _kilometers(here, to);
-        return whole <= 0
-            ? 0.55
-            : 0.5 + 0.42 * (1 - left / max(whole, left));
+        return whole <= 0 ? 0.55 : 0.5 + 0.42 * (1 - left / max(whole, left));
       case 'DELIVERED':
         return 1;
       default:
@@ -673,8 +671,8 @@ class _CustomerOrderTrackingScreenState
                   : 'Arrives',
               style: AppTextStyles.caption),
           Text(arrival,
-              style:
-                  AppTextStyles.displayMedium.copyWith(color: AppColors.accent)),
+              style: AppTextStyles.displayMedium
+                  .copyWith(color: AppColors.accent)),
         ],
         if (!_isCancelled && _currentStatus != 'DISPUTED') ...[
           const SizedBox(height: AppSpacing.sm),
@@ -758,8 +756,7 @@ class _CustomerOrderTrackingScreenState
       ],
       GlassCard(
         padding: const EdgeInsets.all(16),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             const Icon(Icons.location_on_outlined,
                 color: AppColors.primary, size: 20),
@@ -791,10 +788,7 @@ class _CustomerOrderTrackingScreenState
   // ─── Who brings it ────────────────────────────────
   Widget _driverCard(Map driver) {
     final profile = _overview?['driver'] as Map<String, dynamic>?;
-    final details = [driver['vehicleType'], driver['vehiclePlate']]
-        .whereType<String>()
-        .where((v) => v.isNotEmpty)
-        .join(' · ');
+    final details = vehicleText(driver['vehicleType'], driver['vehiclePlate']);
     final ratings = profile?['ratingCount'] as int? ?? 0;
     final phone = _driverPhone;
     final who = Row(children: [
@@ -903,8 +897,7 @@ class _CustomerOrderTrackingScreenState
 
   Widget _reviewCard() => GlassCard(
         borderColor: AppColors.warning.withValues(alpha: 0.5),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('How was it?', style: AppTextStyles.headlineSmall),
           const SizedBox(height: 4),
           Text('Two taps help the store, the driver and other customers.',
@@ -935,7 +928,8 @@ class _CustomerOrderTrackingScreenState
             Price(usd,
                 order: order,
                 align: CrossAxisAlignment.end,
-                style: isTotal ? AppTextStyles.price : AppTextStyles.labelLarge),
+                style:
+                    isTotal ? AppTextStyles.price : AppTextStyles.labelLarge),
           ]),
         );
 

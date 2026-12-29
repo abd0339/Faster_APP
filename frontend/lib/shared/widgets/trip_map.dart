@@ -7,6 +7,7 @@ import '../../core/constants/app_motion.dart';
 import '../../core/constants/app_text_styles.dart';
 import '../../core/services/trip_route.dart';
 import '../../core/utils/distance_calculator.dart';
+import '../../core/utils/vehicle.dart';
 import 'osm_map.dart';
 
 /// How far a driver at [here] still has to go: by road with the time, or in a
@@ -52,8 +53,7 @@ class TripMap extends StatefulWidget {
   State<TripMap> createState() => _TripMapState();
 }
 
-class _TripMapState extends State<TripMap>
-    with SingleTickerProviderStateMixin {
+class _TripMapState extends State<TripMap> with SingleTickerProviderStateMixin {
   static const _beirut = LatLng(33.8938, 35.5018);
 
   // A shorter step is GPS noise and says nothing about the direction.
@@ -240,17 +240,17 @@ class _TripMapState extends State<TripMap>
           _pin(widget.pickup!, widget.pickupLabel, widget.pickupIcon,
               AppColors.background, AppColors.primary),
         if (widget.destination != null)
-          _pin(widget.destination!, widget.destinationLabel,
-              Icons.home_rounded, Colors.white, AppColors.customerColor),
+          _pin(widget.destination!, widget.destinationLabel, Icons.home_rounded,
+              Colors.white, AppColors.customerColor),
         if (driver != null)
-          _pin(driver, widget.driverLabel, vehicleIcon(widget.vehicleType), AppColors.background,
-              AppColors.driverColor,
+          _pin(driver, widget.driverLabel, vehicleIcon(widget.vehicleType),
+              AppColors.background, AppColors.driverColor,
               size: 46, heading: _heading),
       ];
 
   // The middle of the circle is the exact place.
-  Marker _pin(LatLng point, String label, IconData icon, Color iconColor,
-      Color color,
+  Marker _pin(
+      LatLng point, String label, IconData icon, Color iconColor, Color color,
       {double size = 36, double? heading}) {
     return Marker(
       key: ValueKey('pin-$label'),
@@ -310,11 +310,3 @@ class _TripMapState extends State<TripMap>
     );
   }
 }
-
-/// The picture of a driver's vehicle.
-IconData vehicleIcon(String? type) => switch (type?.toUpperCase()) {
-    'CAR' => Icons.directions_car_rounded,
-    'TOKTOK' => Icons.electric_rickshaw_rounded,
-    'VAN' => Icons.local_shipping_rounded,
-    _ => Icons.two_wheeler_rounded,
-  };

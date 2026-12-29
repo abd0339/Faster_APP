@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max;
 import 'package:dio/dio.dart' as dio;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../../core/services/location_service.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/price.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/vehicle.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
@@ -77,9 +79,9 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
   List<SavedDestination> _saved = [];
 
   static const _vehicles = [
-    {'value': 'MOTO', 'label': 'Moto', 'icon': '🏍️'},
-    {'value': 'CAR', 'label': 'Car', 'icon': '🚗'},
-    {'value': 'TOKTOK', 'label': 'Toktok', 'icon': '🛺'},
+    {'value': 'MOTO', 'label': 'Moto'},
+    {'value': 'CAR', 'label': 'Car'},
+    {'value': 'TOKTOK', 'label': 'Toktok'},
   ];
 
   // Server-computed fare per vehicle for the current trip. Empty while a
@@ -463,67 +465,81 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
           // Vehicle selector
           SizedBox(
             height: card,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
-              itemCount: _vehicles.length,
-              separatorBuilder: (_, __) => const SizedBox(width: AppSpacing.md),
-              itemBuilder: (_, i) {
-                final v = _vehicles[i];
-                final isSel = _selectedVehicle == v['value'];
-                return Tappable(
-                  selected: isSel,
-                  onTap: () {
-                    if (!kIsWeb) HapticFeedback.selectionClick();
-                    setState(() => _selectedVehicle = v['value'] as String);
-                  },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: card,
-                    padding: const EdgeInsets.all(AppSpacing.sm),
-                    decoration: BoxDecoration(
-                        color: isSel
-                            ? AppColors.primary.withValues(alpha: 0.15)
-                            : AppColors.glassWhite,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                            color: isSel
-                                ? AppColors.primary
-                                : AppColors.glassBorder,
-                            width: isSel ? 2 : 1),
-                        boxShadow: isSel
-                            ? [
-                                BoxShadow(
-                                    color: AppColors.primary
-                                        .withValues(alpha: 0.2),
-                                    blurRadius: 12)
-                              ]
-                            : null),
-                    child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(v['icon'] as String,
-                              style: const TextStyle(fontSize: 26)),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(v['label'] as String,
-                              style: AppTextStyles.caption.copyWith(
-                                  color: isSel
-                                      ? AppColors.primary
-                                      : AppColors.textPrimary,
-                                  fontWeight: FontWeight.w700)),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(_fareText(v['value'] as String),
+            child: LayoutBuilder(builder: (_, box) {
+              // All of them side by side where there is room.
+              final all = _vehicles.length;
+              final width = ((box.maxWidth -
+                          2 * AppSpacing.xl -
+                          (all - 1) * AppSpacing.md) /
+                      all)
+                  .clamp(card, max(card, 160.0))
+                  .toDouble();
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+                itemCount: _vehicles.length,
+                separatorBuilder: (_, __) =>
+                    const SizedBox(width: AppSpacing.md),
+                itemBuilder: (_, i) {
+                  final v = _vehicles[i];
+                  final isSel = _selectedVehicle == v['value'];
+                  return Tappable(
+                    selected: isSel,
+                    onTap: () {
+                      if (!kIsWeb) HapticFeedback.selectionClick();
+                      setState(() => _selectedVehicle = v['value']!);
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: width,
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                          color: isSel
+                              ? AppColors.primary.withValues(alpha: 0.15)
+                              : AppColors.glassWhite,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                              color: isSel
+                                  ? AppColors.primary
+                                  : AppColors.glassBorder,
+                              width: isSel ? 2 : 1),
+                          boxShadow: isSel
+                              ? [
+                                  BoxShadow(
+                                      color: AppColors.primary
+                                          .withValues(alpha: 0.2),
+                                      blurRadius: 12)
+                                ]
+                              : null),
+                      child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(vehicleIcon(v['value']),
+                                size: 30,
+                                color: isSel
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(v['label']!,
                                 style: AppTextStyles.caption.copyWith(
                                     color: isSel
                                         ? AppColors.primary
-                                        : AppColors.textHint)),
-                          ),
-                        ]),
-                  ),
-                );
-              },
-            ),
+                                        : AppColors.textPrimary,
+                                    fontWeight: FontWeight.w700)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(_fareText(v['value']!),
+                                  style: AppTextStyles.caption.copyWith(
+                                      color: isSel
+                                          ? AppColors.primary
+                                          : AppColors.textHint)),
+                            ),
+                          ]),
+                    ),
+                  );
+                },
+              );
+            }),
           ),
           const SizedBox(height: AppSpacing.sm),
 
@@ -739,7 +755,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
               AppButton(
                 label:
                     'Request ${(_vehicles.firstWhere((v) => v['value'] == _selectedVehicle)['label'] as String)}${_hasTrip ? ' — ${_fareText(_selectedVehicle)}' : ''}',
-                icon: Icons.directions_car_rounded,
+                icon: vehicleIcon(_selectedVehicle),
                 isLoading: _isRequesting,
                 color: AppColors.primary,
                 textColor: AppColors.background,

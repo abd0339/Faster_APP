@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart' show LatLng;
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/trip_route.dart';
+import '../../../core/utils/vehicle.dart';
 import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/trip_map.dart';
 
@@ -144,9 +145,8 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
 
   Widget _driverPanel() {
     final driver = widget.driver;
-    final details = [driver?['vehicleType'], driver?['vehiclePlate']]
-        .where((v) => v is String && v.isNotEmpty)
-        .join(' • ');
+    final details =
+        vehicleText(driver?['vehicleType'], driver?['vehiclePlate']);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),

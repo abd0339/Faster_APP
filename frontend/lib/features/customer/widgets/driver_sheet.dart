@@ -6,6 +6,7 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/order_chat.dart';
 import '../../../core/utils/dates.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/vehicle.dart';
 import '../../../shared/widgets/call_button.dart';
 import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/rating_ring.dart';
@@ -27,8 +28,8 @@ Future<void> showDriverSheet(
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (_) => _DriverSheet(
-          driver: driver, chat: chat, trackingCode: trackingCode),
+      builder: (_) =>
+          _DriverSheet(driver: driver, chat: chat, trackingCode: trackingCode),
     );
 
 class _DriverSheet extends StatelessWidget {
@@ -50,10 +51,7 @@ class _DriverSheet extends StatelessWidget {
     final rating = (driver['averageRating'] as num? ?? 0).toDouble();
     final ratings = driver['ratingCount'] as int? ?? 0;
     final since = localTime(driver['since']);
-    final vehicle = [driver['vehicleType'], driver['vehiclePlate']]
-        .whereType<String>()
-        .where((text) => text.isNotEmpty)
-        .join(' · ');
+    final vehicle = vehicleText(driver['vehicleType'], driver['vehiclePlate']);
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -193,8 +191,8 @@ class _DriverSheet extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           Text('$count',
-              style: AppTextStyles.labelMedium
-                  .copyWith(color: AppColors.accent)),
+              style:
+                  AppTextStyles.labelMedium.copyWith(color: AppColors.accent)),
         ]),
       );
 }

@@ -17,6 +17,7 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../core/utils/money.dart';
 import '../../../core/utils/order_status.dart';
+import '../../../core/utils/vehicle.dart';
 
 /// PublicTrackingScreen
 /// ────────────────────────────────────────────────────
@@ -252,8 +253,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     final rate = order['exchangeRate'];
     final deliveryArea = order['deliveryArea'] as String? ?? '';
     final driverName = order['driverName'] as String?;
-    final driverVehicle = order['driverVehicleType'] as String?;
-    final driverPlate = order['driverVehiclePlate'] as String?;
+    final driverVehicle =
+        vehicleText(order['driverVehicleType'], order['driverVehiclePlate']);
     final hasDeliveryLocation = order['locationShared'] == true;
 
     final steps = orderSteps(order);
@@ -347,11 +348,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(driverName, style: AppTextStyles.headlineSmall),
-                      if (driverVehicle != null)
-                        Text(
-                          '$driverVehicle${driverPlate != null && driverPlate.isNotEmpty ? " • $driverPlate" : ""}',
-                          style: AppTextStyles.bodyMedium,
-                        ),
+                      if (driverVehicle.isNotEmpty)
+                        Text(driverVehicle, style: AppTextStyles.bodyMedium),
                     ],
                   ),
                 ),
@@ -454,7 +452,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
                     _detailRow(Icons.delivery_dining_outlined, 'Delivery fee',
                         dollarsOrPounds(deliveryFee, rate)),
                     const SizedBox(height: 10),
-                    _detailRow(Icons.payments_outlined,
+                    _detailRow(
+                        Icons.payments_outlined,
                         isOver ? 'Total' : 'Total to pay',
                         dollarsOrPounds(grandTotal, rate),
                         highlight: true),

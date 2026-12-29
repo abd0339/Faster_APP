@@ -98,8 +98,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    await tester.ensureVisible(find.byIcon(Icons.directions_car_rounded));
-    await tester.tap(find.byIcon(Icons.directions_car_rounded));
+    await tester.ensureVisible(find.byIcon(Icons.two_wheeler_rounded).last);
+    await tester.tap(find.byIcon(Icons.two_wheeler_rounded).last);
     await tester.pump();
 
     expect(find.text('Set pickup location'), findsOneWidget);
@@ -144,7 +144,7 @@ void main() {
     await open(tester);
     await chooseTrip(tester);
 
-    await tester.tap(find.byIcon(Icons.directions_car_rounded));
+    await tester.tap(find.byIcon(Icons.two_wheeler_rounded).last);
     await settle(tester);
     expect(find.textContaining('Calculating your fare'), findsOneWidget);
     expect(ordersPlaced, 0);
