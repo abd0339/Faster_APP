@@ -1208,11 +1208,10 @@ public class OrderService {
         // nobody's business.
         // ─────────────────────────────────────────────────
         public Optional<LocationService.Position> getDriverPosition(
-                        Long orderId, Long customerId) {
+                        Long orderId, User user) {
                 Order order = orderRepository.findById(orderId)
                                 .orElseThrow(() -> new NotFoundException("Order not found"));
-                if (order.getCustomer() == null
-                                || !order.getCustomer().getId().equals(customerId)) {
+                if (!order.isFor(user)) {
                         throw new ForbiddenException("Access denied");
                 }
                 if (order.getStatus() != Order.OrderStatus.PICKED_UP

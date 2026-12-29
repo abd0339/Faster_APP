@@ -266,6 +266,23 @@ class StompChannelInterceptorTest {
     }
 
     @Test
+    void theReceiverOfAPhoneOrderMayFollowTheDriver() {
+        when(orderRepository.findById(5L)).thenReturn(Optional.of(Order.builder().id(5L)
+                .offlineCustomerPhone("+96170000008")
+                .merchant(User.builder().id(3L).build())
+                .build()));
+        when(userRepository.findByEmail(CUSTOMER_EMAIL)).thenReturn(Optional.of(User.builder()
+                .id(8L).email(CUSTOMER_EMAIL).role(User.Role.CUSTOMER).phone("+96170000008").build()));
+        assertDoesNotThrow(() ->
+                preSend("/topic/driver-position/5", principal(CUSTOMER_EMAIL)));
+
+        when(userRepository.findByEmail(CUSTOMER_EMAIL)).thenReturn(Optional.of(User.builder()
+                .id(1L).email(CUSTOMER_EMAIL).role(User.Role.CUSTOMER).phone("+96170000001").build()));
+        assertThrows(IllegalArgumentException.class, () ->
+                preSend("/topic/driver-position/5", principal(CUSTOMER_EMAIL)));
+    }
+
+    @Test
     void unrecognizedDestinationStillFailsClosed() {
         stubUser(CUSTOMER_EMAIL, User.Role.CUSTOMER, 1L);
 

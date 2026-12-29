@@ -261,8 +261,7 @@ public class StompChannelInterceptor implements ChannelInterceptor {
         Long orderId = parseTrailingId(destination, "/topic/driver-position/");
         Order order = orderId == null ? null
                 : orderRepository.findById(orderId).orElse(null);
-        if (order == null || order.getCustomer() == null
-                || !order.getCustomer().getId().equals(user.getId())) {
+        if (order == null || !order.isFor(user)) {
             throw new IllegalArgumentException(
                     "Not authorized to subscribe to " + destination);
         }

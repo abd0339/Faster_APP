@@ -212,14 +212,24 @@ class OrderServiceUpdateStatusTest {
         mine.setCustomer(User.builder().id(2L).build());
         when(orderRepository.findById(9L)).thenReturn(Optional.of(mine));
 
-        assertThrows(ForbiddenException.class, () -> orderService.getDriverPosition(9L, 7L));
-        assertTrue(orderService.getDriverPosition(9L, 2L).isEmpty());
+        assertThrows(ForbiddenException.class, () -> orderService.getDriverPosition(9L, person(7L)));
+        assertTrue(orderService.getDriverPosition(9L, person(2L)).isEmpty());
         verifyNoInteractions(locationService);
 
         mine.setStatus(OrderStatus.PICKED_UP);
         LocationService.Position here = new LocationService.Position(33.9, 35.5, Instant.now());
         when(locationService.lastPosition(5L)).thenReturn(Optional.of(here));
-        assertEquals(Optional.of(here), orderService.getDriverPosition(9L, 2L));
+        assertEquals(Optional.of(here), orderService.getDriverPosition(9L, person(2L)));
+
+        // A store's phone order is for the one with that number.
+        mine.setCustomer(null);
+        mine.setOfflineCustomerPhone("+96170000008");
+        assertEquals(Optional.of(here), orderService.getDriverPosition(9L, person(8L)));
+        assertThrows(ForbiddenException.class, () -> orderService.getDriverPosition(9L, person(2L)));
+    }
+
+    private static User person(Long id) {
+        return User.builder().id(id).phone("+9617000000" + id).build();
     }
 
     @Test

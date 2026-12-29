@@ -528,7 +528,7 @@ public class OrderController {
                         Authentication auth) {
 
                 User user = authResolver.resolve(auth);
-                return orderService.getDriverPosition(orderId, user.getId())
+                return orderService.getDriverPosition(orderId, user)
                                 .<ResponseEntity<?>>map(p -> ResponseEntity.ok(Map.of(
                                                 "lat", p.lat(),
                                                 "lng", p.lng(),
