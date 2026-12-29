@@ -47,6 +47,7 @@
       <li>Delivery addresses you enter or select</li>
       <li><strong>GPS coordinates</strong>, if you allow the app to use your location</li>
       <li>Order history: items, prices, times, tracking codes</li>
+      <li>Messages you write to the driver in the app</li>
       <li>Ratings and written feedback you submit, and the reviews of
       stores you write (<strong>reviews are public</strong>, see section 4)</li>
     </ul>
@@ -59,6 +60,7 @@
       <li>Vehicle type and plate number</li>
       <li>Profile picture, if you add one (separate from your verification photograph)</li>
       <li><strong>Live GPS location while you are online</strong> — used to match you with nearby orders and to show customers where their delivery is</li>
+      <li>Messages you write to customers in the app</li>
       <li>Commission balance and settlement history</li>
       <li>Ratings and feedback about you</li>
     </ul>
@@ -103,7 +105,8 @@
       <tr><td>Notifying you about your order</td><td>Phone number, push token</td></tr>
       <tr><td>Verifying drivers are who they say</td><td>Photo, ID, licence</td></tr>
       <tr><td>Recording commission owed</td><td>Order values, ledger entries</td></tr>
-      <tr><td>Handling complaints and disputes</td><td>Order history, feedback, message logs</td></tr>
+      <tr><td>Letting you and the driver write to each other</td><td>Chat messages of the order</td></tr>
+      <tr><td>Handling complaints and disputes</td><td>Order history, feedback, message logs, chat messages</td></tr>
       <tr><td>Preventing fraud and abuse</td><td>Account activity, order patterns</td></tr>
       <tr><td>Meeting legal obligations</td><td>Transaction records</td></tr>
     </table>
@@ -112,11 +115,16 @@
     <p><strong>Other users — only what is necessary</strong></p>
     <ul>
       <li><strong>Drivers see:</strong> your first name, delivery
-      address, phone number, and order contents. They need these to
-      deliver.</li>
+      address and order contents, only until the order has ended. They
+      write to you in the app and <strong>do not see your phone
+      number</strong>, unless you share it on the order. They do see the
+      number of a recipient who does not use the app, because they cannot
+      write to them.</li>
       <li><strong>Customers see:</strong> the driver's name, phone number,
       profile picture, vehicle type, plate number and live location during
-      delivery, and a store's name, pictures, description, address,
+      delivery, the driver's rating, how many orders they have finished,
+      how long they have been with us and what customers liked, and a
+      store's name, pictures, description, address,
       opening hours, ratings and reviews.</li>
       <li><strong>Merchants see:</strong> the order contents and the
       customer's name.</li>
@@ -126,6 +134,10 @@
     last name, your stars and the date. You can delete it in the app at any
     time. Anybody signed in can report a review; we may then hide it.
     Reports are seen only by us.</p>
+    <p><strong>Chat.</strong> Only you and the driver who carries your
+    order can write and read its messages. When the order ends, the chat is
+    hidden from both of you. We read it only when a problem with that order
+    was reported, and each reading is recorded.</p>
     <p>Anyone who has an order's tracking code can see its status and the
     town. The link we send to the recipient also shows the amount to pay
     and the driver's first name, picture, vehicle and plate, until a few
@@ -161,6 +173,7 @@
       <tr><td>Driver ID documents</td><td>While your driver account is active, then 24 months after deactivation</td></tr>
       <tr><td>Live driver GPS location</td><td><strong>Not retained as history.</strong> Your live position is held only in a short-lived store while you're online, and expires automatically within minutes of going offline or losing connection. The only location data kept long-term is the one-time pickup/delivery point attached to each order — a single snapshot, not a movement history.</td></tr>
       <tr><td>Reviews of stores</td><td>Until you delete them or your account. A review that we hid is no longer public, but we keep it to handle complaints.</td></tr>
+      <tr><td>Chat messages</td><td><strong>14 days</strong>, then deleted automatically. They can stay in our backups until those are deleted too (see section 6).</td></tr>
       <tr><td>Message logs (SMS/push)</td><td>Retained for as long as your account is open, for support and dispute purposes</td></tr>
       <tr><td>One-time verification codes</td><td>Stored, but unusable once expired (10 minutes) or already used</td></tr>
       <tr><td>Closed accounts</td><td>If you have no order history, your account and personal data are deleted outright. If you are a customer with past orders, your name, phone number and email address are erased and only the order records are retained. If you are a driver or merchant with past orders, your account is deactivated instead and your data is retained as described above.</td></tr>
