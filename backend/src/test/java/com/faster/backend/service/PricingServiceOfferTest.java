@@ -47,7 +47,7 @@ class PricingServiceOfferTest {
 
     @BeforeEach
     void setUp() {
-        pricing = new PricingService(itemRepository, null, null, null, null, offerRepository);
+        pricing = new PricingService(itemRepository, null, null, null, null, offerRepository, null);
         for (Item item : List.of(burger, cola)) {
             lenient().when(itemRepository.findByIdAndMerchantId(item.getId(), 7L))
                     .thenReturn(Optional.of(item));

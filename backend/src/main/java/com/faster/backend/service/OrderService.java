@@ -224,6 +224,7 @@ public class OrderService {
                                 .totalPrice(price.itemsTotal())
                                 .deliveryFee(price.deliveryFee())
                                 .grandTotal(price.grandTotal())
+                                .exchangeRate(pricingService.lbpRate())
                                 .build();
         }
 
@@ -270,7 +271,8 @@ public class OrderService {
                         Double deliveryLng,
                         String deliveryAddress,
                         String customerNotes,
-                        Order.OrderType orderType) {
+                        Order.OrderType orderType,
+                        boolean phoneShared) {
 
                 User merchant = getAvailableStore(merchantId);
                 User customer = getUser(customerId);
@@ -317,6 +319,7 @@ public class OrderService {
                                 .merchantCommission(merchantCommission)
                                 .appliedOfferId(price.offer() != null
                                                 ? price.offer().getId() : null)
+                                .estimatedPrepMinutes(pricingService.prepMinutes(items))
                                 .pickupLat(effectivePickupLat)
                                 .pickupLng(effectivePickupLng)
                                 .pickupAddress(effectivePickupAddress)
@@ -324,6 +327,8 @@ public class OrderService {
                                 .deliveryLng(deliveryLng)
                                 .deliveryAddress(deliveryAddress)
                                 .customerNotes(customerNotes)
+                                .phoneShared(phoneShared)
+                                .exchangeRate(pricingService.lbpRate())
                                 .build();
 
                 limitOrders(customer, null);
@@ -358,7 +363,8 @@ public class OrderService {
                         Double deliveryLng,
                         String deliveryAddress,
                         String recipientPhone,
-                        String customerNotes) {
+                        String customerNotes,
+                        boolean phoneShared) {
 
                 User customer = getUser(customerId);
                 recipientPhone = recipientPhone == null || recipientPhone.isBlank()
@@ -403,6 +409,8 @@ public class OrderService {
                                 // and never told that person it was coming.
                                 .offlineCustomerPhone(recipientPhone)
                                 .customerNotes(customerNotes)
+                                .phoneShared(phoneShared)
+                                .exchangeRate(pricingService.lbpRate())
                                 .build();
 
                 limitOrders(customer, recipientPhone);
@@ -593,7 +601,8 @@ public class OrderService {
                         Double deliveryLng,
                         String deliveryAddress,
                         String recipientPhone,
-                        String customerNotes) {
+                        String customerNotes,
+                        boolean phoneShared) {
 
                 User customer = getUser(customerId);
                 recipientPhone = PhoneNumbers.normalize(recipientPhone);
@@ -659,6 +668,8 @@ public class OrderService {
                                 // .sendO2OTrackingLink().
                                 .offlineCustomerPhone(recipientPhone)
                                 .customerNotes(customerNotes)
+                                .phoneShared(phoneShared)
+                                .exchangeRate(pricingService.lbpRate())
                                 .build();
 
                 limitOrders(customer, recipientPhone);
@@ -789,6 +800,7 @@ public class OrderService {
                                 .deliveryAddress(offlineLandmark)
                                 .isPriceFlagged(priceFlagReason != null)
                                 .priceFlagReason(priceFlagReason)
+                                .exchangeRate(pricingService.lbpRate())
                                 .build();
 
                 messageLimits.checkSender(merchant);
@@ -913,11 +925,11 @@ public class OrderService {
                                         buildStatusUpdate(saved));
                 }
 
-                if (saved.getCustomer() != null) {
-                        broadcast(
-                                        "/topic/order/" + orderId,
-                                        buildStatusUpdate(saved));
+                broadcast(
+                                "/topic/order/" + orderId,
+                                buildStatusUpdate(saved));
 
+                if (saved.getCustomer() != null) {
                         // NEW (Phase 4) — push, additive alongside the
                         // WebSocket broadcast above. Never blocks the
                         // order flow if it fails — see PushNotificationService.
@@ -1669,26 +1681,85 @@ public class OrderService {
         public List<Order> getDriverOrders(Long driverId, long before, int limit) {
                 List<Order> orders = orderRepository
                                 .findOfDriver(driverId, before, Paging.of(limit));
-                orders.forEach(OrderService::showPhonesWhileCarried);
-                return pricingService.attachItems(orders);
+                return pricingService.attachItems(
+                                orders.stream().map(this::forDriver).toList());
         }
 
-        // At a closed door the driver has to be able to call. Afterwards the
-        // number is nobody's business any more.
-        private static void showPhonesWhileCarried(Order order) {
-                boolean carried = switch (order.getStatus()) {
-                        case ACCEPTED, PREPARING, READY_FOR_PICKUP, PICKED_UP -> true;
-                        default -> false;
-                };
-                order.setPhonesHidden(!carried);
-                User customer = carried ? order.getCustomer() : null;
-                order.setCustomerPhone(customer == null ? null : customer.getPhone());
-                order.setCustomerName(customer == null || customer.getFullName() == null
-                                ? null : customer.getFullName().trim().split("\\s+")[0]);
+        /**
+         * What the driver of the order sees. While they carry it they can reach
+         * the customer; afterwards who it was and where they live is nobody's
+         * business any more. A copy, so nothing of it is ever saved.
+         */
+        public Order forDriver(Order order) {
+                if (order.carried()) {
+                        User customer = customerOf(order).orElse(null);
+                        return order.toBuilder()
+                                        .customerName(customer == null
+                                                        ? null : firstName(customer.getFullName()))
+                                        .customerPhone(order.getCustomer() != null
+                                                        && Boolean.TRUE.equals(order.getPhoneShared())
+                                                                        ? customer.getPhone() : null)
+                                        .build();
+                }
+                boolean fromStore = order.hasStore();
+                return order.toBuilder()
+                                .offlineCustomerPhone(null)
+                                .offlineCustomerLandmark(null)
+                                .customerNotes(null)
+                                .deliveryAddress(null).deliveryLat(null).deliveryLng(null)
+                                .pickupAddress(fromStore ? order.getPickupAddress() : null)
+                                .pickupLat(fromStore ? order.getPickupLat() : null)
+                                .pickupLng(fromStore ? order.getPickupLng() : null)
+                                .build();
+        }
+
+        /**
+         * The customer of an order who has the app: the one who placed it, or
+         * the one a store's phone order is for if that number has an account.
+         */
+        public Optional<User> customerOf(Order order) {
+                if (order.getCustomer() != null) {
+                        return Optional.of(order.getCustomer());
+                }
+                return order.getOfflineCustomerPhone() == null ? Optional.empty()
+                                : userRepository.findByPhone(order.getOfflineCustomerPhone());
+        }
+
+        static String firstName(String fullName) {
+                return fullName == null || fullName.isBlank()
+                                ? "Customer" : fullName.trim().split("\\s+")[0];
+        }
+
+        /** The customer shows the driver their number, or hides it again. */
+        @Transactional
+        public void sharePhone(Long orderId, Long customerId, boolean shared) {
+                Order order = orderRepository.findById(orderId)
+                                .orElseThrow(() -> new NotFoundException("Order not found"));
+                if (order.getCustomer() == null || !order.getCustomer().getId().equals(customerId)) {
+                        throw new ForbiddenException("Access denied");
+                }
+                if (order.getStatus() != Order.OrderStatus.PENDING && !order.carried()) {
+                        throw new BusinessException("This order has ended.");
+                }
+                if (Boolean.valueOf(shared).equals(order.getPhoneShared())) {
+                        return;
+                }
+                order.setPhoneShared(shared);
+                if (order.getDriver() != null) {
+                        broadcast("/topic/driver/" + order.getDriver().getId(), Map.of(
+                                        "type", "ORDER_UPDATE",
+                                        "orderId", orderId,
+                                        "status", order.getStatus(),
+                                        "message", shared
+                                                        ? firstName(order.getCustomer().getFullName())
+                                                                        + " shared their phone number with you."
+                                                        : ""));
+                }
         }
 
         public List<Order> getActiveDriverOrders(Long driverId) {
-                return orderRepository.findActiveOrdersByDriver(driverId);
+                return orderRepository.findActiveOrdersByDriver(driverId).stream()
+                                .map(this::forDriver).toList();
         }
 
         public List<Order> getActiveMerchantOrders(Long merchantId) {
@@ -1816,6 +1887,7 @@ public class OrderService {
                 message.put("totalPrice", orEmpty(order.getTotalPrice()));
                 message.put("grandTotal", orEmpty(order.getGrandTotal()));
                 message.put("deliveryFee", orEmpty(order.getDeliveryFee()));
+                message.put("exchangeRate", orEmpty(order.getExchangeRate()));
                 message.put("commissionIfAccepted", orEmpty(order.getCommissionAmount()));
                 message.put("storeName", orEmpty(order.storeName()));
                 message.put("pickupAddress", orEmpty(order.getPickupAddress()));
@@ -1906,11 +1978,12 @@ public class OrderService {
                 AfterCommit.run(action);
         }
 
-        // The driver can take new orders again.
+        // The driver can take new orders again, and their chat is over.
         private void releaseDriver(Order order) {
                 if (order.getDriver() != null) {
                         Long driverId = order.getDriver().getId();
                         afterCommit(() -> locationService.clearBusy(driverId));
+                        broadcast(ChatService.topic(order.getId(), driverId), Map.of("type", "CLOSED"));
                 }
         }
 

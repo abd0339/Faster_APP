@@ -2,9 +2,11 @@ package com.faster.backend.repository;
 
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.RideVehicle;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -31,6 +33,8 @@ public interface OrderRepository
     // return the Order entity itself must use this instead of the
     // plain findById.
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "LEFT JOIN FETCH o.merchant " +
+           "LEFT JOIN FETCH o.customer " +
            "WHERE o.id = :id")
     Optional<Order> findByIdWithDriver(@Param("id") Long id);
 
@@ -38,6 +42,13 @@ public interface OrderRepository
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
            "WHERE o.id < :before ORDER BY o.id DESC")
     List<Order> findAllWithDriver(@Param("before") long before, Pageable page);
+
+    long countByDriverIdAndStatus(Long driverId, Order.OrderStatus status);
+
+    // ─── Until the end of the transaction nobody changes it ─
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("SELECT o FROM Order o WHERE o.id = :id")
+    Optional<Order> findByIdForShare(@Param("id") Long id);
 
     // ─── Does this user appear on any order? ──────────
     @Query("SELECT COUNT(o) > 0 FROM Order o " +
@@ -112,6 +123,8 @@ public interface OrderRepository
 
     // ─── Active orders for a driver ───────────────────
     @Query("SELECT o FROM Order o LEFT JOIN FETCH o.driver " +
+           "LEFT JOIN FETCH o.merchant " +
+           "LEFT JOIN FETCH o.customer " +
            "WHERE o.driver.id = :driverId " +
            "AND o.status NOT IN " +
            "('DELIVERED', 'CANCELLED', 'DISPUTED')")

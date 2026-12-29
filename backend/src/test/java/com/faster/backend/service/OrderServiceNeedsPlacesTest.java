@@ -91,19 +91,19 @@ class OrderServiceNeedsPlacesTest {
     @Test
     void aRideNeedsBothPlaces() {
         refused(() -> service.createMobilityOrder(CUSTOMER, RideVehicle.CAR,
-                LAT, LNG, "a", null, null, "Tyre", null, null), "map");
+                LAT, LNG, "a", null, null, "Tyre", null, null, true), "map");
         refused(() -> service.createMobilityOrder(CUSTOMER, RideVehicle.CAR,
-                null, null, "Tripoli", LAT, LNG, "b", null, null), "map");
+                null, null, "Tripoli", LAT, LNG, "b", null, null, true), "map");
         refused(() -> service.createMobilityOrder(CUSTOMER, RideVehicle.CAR,
-                LAT, null, "a", LAT, LNG, "b", null, null), "map");
+                LAT, null, "a", LAT, LNG, "b", null, null, true), "map");
     }
 
     @Test
     void aParcelNeedsBothPlaces() {
         refused(() -> service.createDirectDeliveryOrder(CUSTOMER, BigDecimal.TEN,
-                null, null, "typed", LAT, LNG, "b", "+96170000000", null), "map");
+                null, null, "typed", LAT, LNG, "b", "+96170000000", null, true), "map");
         refused(() -> service.createDirectDeliveryOrder(CUSTOMER, BigDecimal.TEN,
-                LAT, LNG, "a", null, null, "typed", "+96170000000", null), "map");
+                LAT, LNG, "a", null, null, "typed", "+96170000000", null, true), "map");
     }
 
     @Test
@@ -111,12 +111,12 @@ class OrderServiceNeedsPlacesTest {
         store.setStoreLatitude(LAT);
         store.setStoreLongitude(LNG);
         refused(() -> service.createOrder(STORE, CUSTOMER, List.of(), null, null, null,
-                null, null, "typed", null, Order.OrderType.LOGISTICS), "map");
+                null, null, "typed", null, Order.OrderType.LOGISTICS, true), "map");
 
         store.setStoreLatitude(null);
         // A pickup point sent by the customer does not replace the store's own.
         refused(() -> service.createOrder(STORE, CUSTOMER, List.of(), LAT, LNG, "a",
-                LAT, LNG, "b", null, Order.OrderType.LOGISTICS), "store has not set its location");
+                LAT, LNG, "b", null, Order.OrderType.LOGISTICS, true), "store has not set its location");
     }
 
     // The recipient of a phone order shares the place later, from the link.
@@ -138,6 +138,6 @@ class OrderServiceNeedsPlacesTest {
         store.setStoreLongitude(LNG);
         when(storeSchedules.closedMessage(STORE)).thenReturn(Optional.of("This store is closed."));
         refused(() -> service.createOrder(STORE, CUSTOMER, List.of(), null, null, null,
-                LAT, LNG, "b", null, Order.OrderType.LOGISTICS), "store is closed");
+                LAT, LNG, "b", null, Order.OrderType.LOGISTICS, true), "store is closed");
     }
 }

@@ -188,6 +188,11 @@ public class StompChannelInterceptor implements ChannelInterceptor {
             return;
         }
 
+        if (destination.startsWith("/topic/chat/")) {
+            authorizeChat(destination, user);
+            return;
+        }
+
         if (destination.startsWith("/topic/driver-position/")) {
             authorizeDriverPosition(destination, user);
             return;
@@ -224,11 +229,27 @@ public class StompChannelInterceptor implements ChannelInterceptor {
         }
 
         boolean isParty =
-                (order.getCustomer() != null && order.getCustomer().getId().equals(user.getId()))
+                order.isFor(user)
                 || (order.getDriver() != null && order.getDriver().getId().equals(user.getId()))
                 || (order.getMerchant() != null && order.getMerchant().getId().equals(user.getId()));
 
         if (!isParty) {
+            throw new IllegalArgumentException(
+                    "Not authorized to subscribe to " + destination);
+        }
+    }
+
+    // "/topic/chat/{order}/{driver}": the driver who carries the order now and
+    // its customer. A driver who left keeps a topic nobody writes to.
+    private void authorizeChat(String destination, User user) {
+        String[] ids = destination.substring("/topic/chat/".length()).split("/", -1);
+        Long orderId = ids.length == 2 ? parseTrailingId(ids[0], "") : null;
+        Long driverId = ids.length == 2 ? parseTrailingId(ids[1], "") : null;
+        Order order = orderId == null || driverId == null ? null
+                : orderRepository.findById(orderId).orElse(null);
+        if (order == null || !order.carried() || order.getDriver() == null
+                || !order.getDriver().getId().equals(driverId)
+                || !driverId.equals(user.getId()) && !order.isFor(user)) {
             throw new IllegalArgumentException(
                     "Not authorized to subscribe to " + destination);
         }

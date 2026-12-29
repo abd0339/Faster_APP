@@ -1,7 +1,9 @@
 package com.faster.backend.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.faster.backend.dto.OrderDriver;
 import com.faster.backend.dto.OrderLine;
+import com.faster.backend.util.PhoneNumbers;
 import com.faster.backend.util.UtcTimestampSerializer;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -25,7 +27,7 @@ import java.util.List;
                 @Index(name = "idx_order_created", columnList = "created_at")
 })
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonIgnoreProperties({ "hibernateLazyInitializer",
@@ -54,15 +56,13 @@ public class Order {
 
         @ManyToOne(fetch = FetchType.LAZY)
         @JoinColumn(name = "driver_id")
-        @JsonIgnoreProperties({ "password", "debtAmount",
-                        "isBlocked", "email", "isEmailVerified", "isPhoneVerified",
-                        "verificationStatus", "driverMode", "isOnline", "isActive",
-                        "driverPhotoUrl", "nationalIdUrl", "vehiclePaperUrl",
-                        "driverLicenseFrontUrl", "driverLicenseBackUrl",
-                        "storeLatitude", "storeLongitude", "storeAddress",
-                        "createdAt", "updatedAt",
-                        "hibernateLazyInitializer" })
+        @JsonIgnore
         private User driver;
+
+        @JsonProperty("driver")
+        public OrderDriver driverCard() {
+                return OrderDriver.of(this);
+        }
 
         @ManyToOne(fetch = FetchType.LAZY)
         @JoinColumn(name = "customer_id")
@@ -86,28 +86,44 @@ public class Order {
 
         // ─── O2O Bridge (offline customer) ───────────────
         // Used when merchant creates order for phone customer
-        @JsonIgnore
         private String offlineCustomerPhone;
         private String offlineCustomerLandmark;
 
-        @JsonProperty("offlineCustomerPhone")
-        public String visibleOfflinePhone() {
-                return phonesHidden ? null : offlineCustomerPhone;
+        // A customer with the app can chat, so their number is theirs to give.
+        // True for orders of older apps, which have no chat.
+        @Builder.Default
+        @Column(name = "phone_shared", nullable = false)
+        @JsonIgnore
+        private Boolean phoneShared = true;
+
+        /**
+         * Whether this user is the customer of the order: the one who placed
+         * it, or on a phone order of a store the one it is for.
+         */
+        public boolean isFor(User user) {
+                return customer != null
+                                ? customer.getId().equals(user.getId())
+                                : PhoneNumbers.same(offlineCustomerPhone, user.getPhone());
         }
 
-        // ─── Whom the driver can call ─────────────────────
-        // Not columns: set only on the list the driver of this order gets,
-        // and only until the order has ended.
+        /** A driver has it and it has not ended. */
+        public boolean carried() {
+                return switch (status) {
+                        case ACCEPTED, PREPARING, READY_FOR_PICKUP, PICKED_UP -> true;
+                        default -> false;
+                };
+        }
+
+        // ─── Whom the driver can reach ────────────────────
+        // Not columns: set only on what the driver of this order gets, and
+        // only until the order has ended. With a name the driver can chat;
+        // the number is only there when the customer shares it.
         @Transient
         @JsonInclude(JsonInclude.Include.NON_NULL)
         private String customerName;
         @Transient
         @JsonInclude(JsonInclude.Include.NON_NULL)
         private String customerPhone;
-        @Transient
-        @JsonIgnore
-        private boolean phonesHidden;
-
         // ─── O2O price review flag (M3 fix) ──────────────
         // O2O totalPrice is still manually entered by the
         // merchant (phone orders can include off-catalog
@@ -183,6 +199,11 @@ public class Order {
         @Builder.Default
         @Column(name = "merchant_commission", precision = 10, scale = 2)
         private BigDecimal merchantCommission = BigDecimal.ZERO;
+
+        // The USD/LBP rate when the order was made. Everybody sees the prices
+        // in LBP with this one, also after the rate has changed.
+        @Column(name = "exchange_rate", precision = 14, scale = 2)
+        private BigDecimal exchangeRate;
 
         // ─── Offer included in the price (store orders) ───
         @Column(name = "applied_offer_id")

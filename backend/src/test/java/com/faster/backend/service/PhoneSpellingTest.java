@@ -126,11 +126,11 @@ class PhoneSpellingTest {
     @ValueSource(strings = { PHONE, "96171234567", "+961071234567", "071234567" })
     void isOneRecipient(String spelling) {
         Order parcel = orders.createDirectDeliveryOrder(1L, BigDecimal.TEN, 33.9, 35.5, "a",
-                33.8, 35.5, "b", spelling, null);
+                33.8, 35.5, "b", spelling, null, true);
         Order phoneOrder = orders.createO2OOrder(1L, spelling, "b", BigDecimal.TEN,
                 33.9, 35.5, "a", null, null);
         Order ride = orders.createMobilityOrder(1L, null, 33.9, 35.5, "a",
-                33.8, 35.5, "b", spelling, null);
+                33.8, 35.5, "b", spelling, null, true);
         assertThat(parcel.getOfflineCustomerPhone()).isEqualTo(PHONE);
         assertThat(phoneOrder.getOfflineCustomerPhone()).isEqualTo(PHONE);
         assertThat(ride.getOfflineCustomerPhone()).isEqualTo(PHONE);
@@ -140,7 +140,7 @@ class PhoneSpellingTest {
     void anOrderForSomethingElseIsRefused() {
         for (String phone : new String[] { "abc", "12", "+961961705553", null }) {
             assertThatThrownBy(() -> orders.createDirectDeliveryOrder(1L, BigDecimal.TEN,
-                    33.9, 35.5, "a", 33.8, 35.5, "b", phone, null))
+                    33.9, 35.5, "a", 33.8, 35.5, "b", phone, null, true))
                     .isInstanceOf(BusinessException.class).hasMessageContaining("phone number");
         }
         verify(orderRepository, never()).save(any());

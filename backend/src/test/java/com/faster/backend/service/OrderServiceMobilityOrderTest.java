@@ -97,7 +97,7 @@ class OrderServiceMobilityOrderTest {
     void createMobilityOrder_persistsAndNotifiesRecipientPhoneWhenProvided() {
         Order saved = orderService.createMobilityOrder(
                 CUSTOMER_ID, RideVehicle.CAR, 33.5, 36.3, "pickup",
-                33.6, 36.4, "dropoff", RECIPIENT_PHONE, "notes");
+                33.6, 36.4, "dropoff", RECIPIENT_PHONE, "notes", true);
 
         assertEquals(RECIPIENT_PHONE, saved.getOfflineCustomerPhone());
         verify(communicationService, times(1)).sendO2OTrackingLink(saved);
@@ -107,7 +107,7 @@ class OrderServiceMobilityOrderTest {
     void createMobilityOrder_noRecipientPhone_doesNotCrashAndStillSaves() {
         Order saved = orderService.createMobilityOrder(
                 CUSTOMER_ID, RideVehicle.CAR, 33.5, 36.3, "pickup",
-                33.6, 36.4, "dropoff", null, "notes");
+                33.6, 36.4, "dropoff", null, "notes", true);
 
         assertEquals(null, saved.getOfflineCustomerPhone());
         verify(communicationService, times(1)).sendO2OTrackingLink(saved);
@@ -117,7 +117,7 @@ class OrderServiceMobilityOrderTest {
     void createMobilityOrder_isOfferedToDriversWithTheRightVehicle() {
         Order saved = orderService.createMobilityOrder(
                 CUSTOMER_ID, RideVehicle.CAR, 33.5, 36.3, "pickup",
-                33.6, 36.4, "dropoff", null, "notes");
+                33.6, 36.4, "dropoff", null, "notes", true);
 
         assertEquals(RideVehicle.CAR, saved.getRideVehicle());
         ArgumentCaptor<com.faster.backend.service.DispatchService.Offer> offer =

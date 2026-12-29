@@ -95,6 +95,10 @@ public class OrderRequest {
     @Size(max = 500, message = "Notes are too long (500 characters max)")
     private String customerNotes;
 
+    // Newer apps have a chat, so the driver does not get the customer's
+    // number unless they share it. Missing from older apps.
+    private Boolean hidePhone;
+
     // ─── Order type ───────────────────────────────────
     // LOGISTICS = package delivery (default)
     // MOBILITY = people transport (Uber-style ride)

@@ -73,7 +73,7 @@ class OrderServiceOrderLimitTest {
 
     private Order ride(String recipientPhone) {
         return service.createMobilityOrder(SENDER, RideVehicle.CAR, 33.9, 35.5, "a",
-                33.8, 35.5, "b", recipientPhone, null);
+                33.8, 35.5, "b", recipientPhone, null, true);
     }
 
     private void refused(org.assertj.core.api.ThrowableAssert.ThrowingCallable order) {
@@ -89,7 +89,7 @@ class OrderServiceOrderLimitTest {
 
         refused(() -> ride("+96170000000"));
         refused(() -> service.createDirectDeliveryOrder(SENDER, BigDecimal.TEN, 33.9, 35.5,
-                "a", 33.8, 35.5, "b", "+96170000000", null));
+                "a", 33.8, 35.5, "b", "+96170000000", null, true));
         refused(() -> service.createO2OOrder(SENDER, "+96170000000", "b", BigDecimal.TEN,
                 33.9, 35.5, "a", 33.8, 35.5));
     }

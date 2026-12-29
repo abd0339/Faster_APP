@@ -62,7 +62,7 @@ class LedgerServiceMerchantCommissionTest {
 
     @BeforeEach
     void setUp() {
-        PricingService pricing = new PricingService(null, null, null, null, null, null);
+        PricingService pricing = new PricingService(null, null, null, null, null, null, null);
         ReflectionTestUtils.setField(pricing, "merchantCommissionRate", new BigDecimal("0.10"));
         ledgerService = new LedgerService(ledgerRepository, userRepository,
                 messagingTemplate, pricing, orderRepository, org.mockito.Mockito.mock(LocationService.class));

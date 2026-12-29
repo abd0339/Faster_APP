@@ -55,7 +55,8 @@ class PricingServiceDistanceTest {
         pricingService = new PricingService(
                 itemRepository, modifierOptionRepository, addonRepository,
                 orderItemLineRepository, menuCacheService,
-                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class));
+                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class),
+                org.mockito.Mockito.mock(com.faster.backend.repository.ExchangeRateRepository.class));
         // @Value fields are only populated by Spring; this is a plain unit
         // test, so set the field directly to match the configured default
         // (application.properties: delivery.max-distance-km=6.0).

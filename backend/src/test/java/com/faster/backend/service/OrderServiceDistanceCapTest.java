@@ -110,7 +110,7 @@ class OrderServiceDistanceCapTest {
                 merchantId, customerId, List.<OrderItemLineRequest>of(),
                 33.5, 36.3, "Pickup address",
                 34.5, 37.3, "Delivery address",
-                "notes", Order.OrderType.LOGISTICS));
+                "notes", Order.OrderType.LOGISTICS, true));
 
         verifyNoSave();
     }
@@ -145,7 +145,7 @@ class OrderServiceDistanceCapTest {
                 customerId, new BigDecimal("15.00"),
                 33.5, 36.3, "Pickup address",
                 34.5, 37.3, "Delivery address",
-                "+96170000000", "notes"));
+                "+96170000000", "notes", true));
 
         verifyNoSave();
     }

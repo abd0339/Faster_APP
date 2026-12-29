@@ -68,7 +68,8 @@ class PricingServiceStockRestoreTest {
         pricingService = new PricingService(
                 itemRepository, modifierOptionRepository, addonRepository,
                 orderItemLineRepository, menuCacheService,
-                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class));
+                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class),
+                org.mockito.Mockito.mock(com.faster.backend.repository.ExchangeRateRepository.class));
     }
 
     @Test

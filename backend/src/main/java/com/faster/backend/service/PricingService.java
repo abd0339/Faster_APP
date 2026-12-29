@@ -3,6 +3,7 @@ package com.faster.backend.service;
 import com.faster.backend.dto.CartPrice;
 import com.faster.backend.dto.OrderItemLineRequest;
 import com.faster.backend.dto.OrderLine;
+import com.faster.backend.entity.ExchangeRate;
 import com.faster.backend.entity.Item;
 import com.faster.backend.entity.ItemAddon;
 import com.faster.backend.entity.ModifierOption;
@@ -11,6 +12,7 @@ import com.faster.backend.entity.Order;
 import com.faster.backend.entity.OrderItemLine;
 import com.faster.backend.entity.RideVehicle;
 import com.faster.backend.exception.BusinessException;
+import com.faster.backend.repository.ExchangeRateRepository;
 import com.faster.backend.repository.ItemAddonRepository;
 import com.faster.backend.repository.ItemRepository;
 import com.faster.backend.repository.ModifierOptionRepository;
@@ -27,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -87,6 +90,7 @@ public class PricingService {
     private final OrderItemLineRepository orderItemLineRepository;
     private final MenuCacheService menuCacheService;
     private final OfferRepository offerRepository;
+    private final ExchangeRateRepository exchangeRateRepository;
 
     // FIX: these two rates used to be independently declared as
     // separate constants in both OrderService (feeding the estimate
@@ -366,6 +370,20 @@ public class PricingService {
                 .min(subtotal);
         return new CartPrice(subtotal, itemsDiscount, deliveryFee, deliveryDiscount, offer);
     }
+
+    /** The USD/LBP rate of now. An order must not fail without one. */
+    public BigDecimal lbpRate() {
+        return exchangeRateRepository.findById(1L).map(ExchangeRate::getUsdToLbpRate).orElse(null);
+    }
+
+    /** How long the store needs: as long as the slowest item. */
+    public int prepMinutes(List<OrderItemLineRequest> lines) {
+        return itemRepository.findAllById(lines.stream().map(OrderItemLineRequest::getItemId).toList())
+                .stream().map(Item::getPrepTimeMinutes).filter(Objects::nonNull)
+                .max(Comparator.naturalOrder()).orElse(DEFAULT_PREP_MINUTES);
+    }
+
+    private static final int DEFAULT_PREP_MINUTES = 15;
 
     /** What one set of a combination costs without the offer. */
     public static BigDecimal comboPrice(Offer combo) {

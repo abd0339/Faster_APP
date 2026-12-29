@@ -5,6 +5,7 @@ import com.faster.backend.dto.OrderRequest;
 import com.faster.backend.dto.OrderStatusRequest;
 import com.faster.backend.dto.OrderSummary;
 import com.faster.backend.dto.PublicTracking;
+import com.faster.backend.dto.SharePhoneRequest;
 import com.faster.backend.dto.SharedLocationRequest;
 import com.faster.backend.entity.Order;
 import com.faster.backend.entity.User;
@@ -138,6 +139,7 @@ public class OrderController {
 
         private ResponseEntity<?> placeOrder(OrderRequest req, User user) {
                 Order order;
+                boolean phoneShared = !Boolean.TRUE.equals(req.getHidePhone());
 
                 // ─── O2O: Merchant creates for offline customer ──
                 if (Boolean.TRUE.equals(req.getIsO2O())) {
@@ -191,7 +193,8 @@ public class OrderController {
                                         req.getDeliveryLng(),
                                         req.getDeliveryAddress(),
                                         req.getOfflineCustomerPhone(),
-                                        req.getCustomerNotes());
+                                        req.getCustomerNotes(),
+                                        phoneShared);
 
                 } else if (req.getMerchantId() == null) {
 
@@ -243,7 +246,8 @@ public class OrderController {
                                         req.getDeliveryLng(),
                                         req.getDeliveryAddress(),
                                         req.getOfflineCustomerPhone(),
-                                        req.getCustomerNotes());
+                                        req.getCustomerNotes(),
+                                        phoneShared);
 
                 } else {
 
@@ -271,7 +275,8 @@ public class OrderController {
                                         req.getDeliveryLng(),
                                         req.getDeliveryAddress(),
                                         req.getCustomerNotes(),
-                                        Order.OrderType.LOGISTICS);
+                                        Order.OrderType.LOGISTICS,
+                                        phoneShared);
                 }
 
                 return ResponseEntity.ok(order);
@@ -297,16 +302,15 @@ public class OrderController {
                                 order.getMerchant().getId().equals(user.getId());
                 boolean isDriver = order.getDriver() != null &&
                                 order.getDriver().getId().equals(user.getId());
-                boolean isCustomer = order.getCustomer() != null &&
-                                order.getCustomer().getId().equals(user.getId());
                 boolean isAdmin = user.getRole() == User.Role.ADMIN;
 
-                if (!isMerchant && !isDriver && !isCustomer && !isAdmin) {
+                if (!isMerchant && !isDriver && !order.isFor(user) && !isAdmin) {
                         return ResponseEntity.status(403)
                                         .body(Map.of("message", "Access denied"));
                 }
 
-                return ResponseEntity.ok(orderService.withItems(order));
+                return ResponseEntity.ok(orderService.withItems(
+                                isDriver ? orderService.forDriver(order) : order));
         }
 
         // ─────────────────────────────────────────────────
@@ -358,7 +362,8 @@ public class OrderController {
                         }
                         Order order = orderService.disputeOrder(
                                         id, req.getDisputeReason(), user.getId());
-                        return ResponseEntity.ok(order);
+                        return ResponseEntity.ok(user.getRole() == User.Role.DRIVER
+                                        ? orderService.forDriver(order) : order);
                 }
 
                 Order order = orderService.updateStatus(
@@ -487,6 +492,18 @@ public class OrderController {
                                 "message", "Order cancelled",
                                 "trackingCode", order.getTrackingCode(),
                                 "status", order.getStatus()));
+        }
+
+        // PATCH /api/orders/{orderId}/share-phone
+        // The customer shows the driver their number, or hides it again.
+        @PatchMapping("/api/orders/{orderId}/share-phone")
+        public ResponseEntity<?> sharePhone(
+                        @PathVariable Long orderId,
+                        @RequestBody SharePhoneRequest request,
+                        Authentication auth) {
+
+                orderService.sharePhone(orderId, authResolver.resolveId(auth), request.shared());
+                return ResponseEntity.ok(Map.of("phoneShared", request.shared()));
         }
 
         // PATCH /api/orders/{orderId}/hide

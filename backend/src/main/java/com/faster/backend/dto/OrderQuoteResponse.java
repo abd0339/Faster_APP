@@ -27,4 +27,7 @@ public class OrderQuoteResponse {
     private BigDecimal subtotal;
     private BigDecimal discount;
     private String offerTitle;
+
+    // USD/LBP, to show the same prices in LBP.
+    private BigDecimal exchangeRate;
 }

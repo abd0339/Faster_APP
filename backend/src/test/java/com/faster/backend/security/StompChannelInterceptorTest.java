@@ -348,4 +348,54 @@ class StompChannelInterceptorTest {
                 accessor.getMessageHeaders()), mock(MessageChannel.class)));
         org.mockito.Mockito.verifyNoInteractions(jwtAuthenticationSupport);
     }
+
+    // ───────────────────────── The chat of an order ─────────────────────────
+
+    private void chatOrder(Order.OrderStatus status, Long driverId) {
+        lenient().when(orderRepository.findById(50L)).thenReturn(Optional.of(Order.builder()
+                .id(50L).status(status)
+                .customer(User.builder().id(1L).build())
+                .merchant(User.builder().id(3L).build())
+                .driver(driverId == null ? null : User.builder().id(driverId).build())
+                .build()));
+    }
+
+    @Test
+    void onlyTheDriverOfNowAndTheCustomerHearTheChat() {
+        stubUser(CUSTOMER_EMAIL, User.Role.CUSTOMER, 1L);
+        stubUser(DRIVER_EMAIL, User.Role.DRIVER, 2L);
+        stubUser(MERCHANT_EMAIL, User.Role.MERCHANT, 3L);
+        chatOrder(Order.OrderStatus.PICKED_UP, 2L);
+
+        assertDoesNotThrow(() -> preSend("/topic/chat/50/2", principal(CUSTOMER_EMAIL)));
+        assertDoesNotThrow(() -> preSend("/topic/chat/50/2", principal(DRIVER_EMAIL)));
+        assertThrows(IllegalArgumentException.class,
+                () -> preSend("/topic/chat/50/2", principal(MERCHANT_EMAIL)));
+
+        // Another driver has taken over.
+        chatOrder(Order.OrderStatus.ACCEPTED, 6L);
+        assertThrows(IllegalArgumentException.class,
+                () -> preSend("/topic/chat/50/2", principal(DRIVER_EMAIL)));
+        assertThrows(IllegalArgumentException.class,
+                () -> preSend("/topic/chat/50/6", principal(DRIVER_EMAIL)));
+        assertThrows(IllegalArgumentException.class,
+                () -> preSend("/topic/chat/50/2", principal(CUSTOMER_EMAIL)));
+    }
+
+    @Test
+    void theChatOfAnEndedOrderAndBrokenNamesAreRefused() {
+        stubUser(CUSTOMER_EMAIL, User.Role.CUSTOMER, 1L);
+        for (Order.OrderStatus status : List.of(Order.OrderStatus.DELIVERED,
+                Order.OrderStatus.CANCELLED, Order.OrderStatus.DISPUTED)) {
+            chatOrder(status, 2L);
+            assertThrows(IllegalArgumentException.class,
+                    () -> preSend("/topic/chat/50/2", principal(CUSTOMER_EMAIL)));
+        }
+        chatOrder(Order.OrderStatus.PENDING, null);
+        for (String topic : List.of("/topic/chat/50/2", "/topic/chat/50", "/topic/chat/50/2/3",
+                "/topic/chat//2", "/topic/chat/50/", "/topic/chat/*/2", "/topic/chat/50/**")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> preSend(topic, principal(CUSTOMER_EMAIL)));
+        }
+    }
 }

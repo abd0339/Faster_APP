@@ -109,7 +109,8 @@ class OrderServiceCoordinateAndPriceValidationTest {
         pricingService = new PricingService(
                 itemRepository, modifierOptionRepository, addonRepository,
                 orderItemLineRepository, menuCacheService,
-                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class));
+                org.mockito.Mockito.mock(com.faster.backend.repository.OfferRepository.class),
+                org.mockito.Mockito.mock(com.faster.backend.repository.ExchangeRateRepository.class));
         ReflectionTestUtils.setField(pricingService, "maxDeliveryDistanceKm", 6.0);
         ReflectionTestUtils.setField(
                 pricingService, "deliveryBaseFee", new BigDecimal("1.00"));
@@ -265,7 +266,7 @@ class OrderServiceCoordinateAndPriceValidationTest {
                 2L, new BigDecimal("50000.01"),
                 VALID_LAT, VALID_LNG, "Pickup",
                 VALID_LAT + 0.01, VALID_LNG + 0.01, "Delivery",
-                RECIPIENT_PHONE, "notes"));
+                RECIPIENT_PHONE, "notes", true));
 
         verify(orderRepository, never()).save(any());
     }
@@ -281,7 +282,7 @@ class OrderServiceCoordinateAndPriceValidationTest {
                 2L, new BigDecimal("1E10"),
                 VALID_LAT, VALID_LNG, "Pickup",
                 VALID_LAT + 0.01, VALID_LNG + 0.01, "Delivery",
-                RECIPIENT_PHONE, "notes"));
+                RECIPIENT_PHONE, "notes", true));
 
         verify(orderRepository, never()).save(any());
     }
@@ -297,7 +298,7 @@ class OrderServiceCoordinateAndPriceValidationTest {
                 2L, new BigDecimal("50000.00"),
                 VALID_LAT, VALID_LNG, "Pickup",
                 VALID_LAT + 0.01, VALID_LNG + 0.01, "Delivery",
-                RECIPIENT_PHONE, "notes"));
+                RECIPIENT_PHONE, "notes", true));
 
         org.junit.jupiter.api.Assertions.assertEquals(
                 new BigDecimal("50000.00"), result.getTotalPrice());
@@ -326,7 +327,7 @@ class OrderServiceCoordinateAndPriceValidationTest {
                         2L, huge,
                         VALID_LAT, VALID_LNG, "Pickup",
                         VALID_LAT + 0.01, VALID_LNG + 0.01, "Delivery",
-                        RECIPIENT_PHONE, "notes")));
+                        RECIPIENT_PHONE, "notes", true)));
 
         verify(orderRepository, never()).save(any());
     }
@@ -342,7 +343,7 @@ class OrderServiceCoordinateAndPriceValidationTest {
                         2L, tiny,
                         VALID_LAT, VALID_LNG, "Pickup",
                         VALID_LAT + 0.01, VALID_LNG + 0.01, "Delivery",
-                        RECIPIENT_PHONE, "notes")));
+                        RECIPIENT_PHONE, "notes", true)));
     }
 
     @Test
@@ -356,7 +357,7 @@ class OrderServiceCoordinateAndPriceValidationTest {
                 2L, new BigDecimal("25.00"),
                 VALID_LAT, VALID_LNG, "Pickup",
                 VALID_LAT + 0.01, VALID_LNG + 0.01, "Delivery",
-                RECIPIENT_PHONE, "notes"));
+                RECIPIENT_PHONE, "notes", true));
     }
 
     // ───────────────────────────────────────────────────────────

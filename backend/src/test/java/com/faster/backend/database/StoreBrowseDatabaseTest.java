@@ -188,7 +188,7 @@ class StoreBrowseDatabaseTest {
 
         Order order = orderService.createOrder(store.getId(), customer.getId(),
                 List.of(line(burger, 1), line(cola, 2)), null, null, null,
-                33.8950, 35.5030, "Hamra", null, Order.OrderType.LOGISTICS);
+                33.8950, 35.5030, "Hamra", null, Order.OrderType.LOGISTICS, true);
         assertThat(order.getTotalPrice()).isEqualByComparingTo(card.offerPrice());
         assertThat(order.getAppliedOfferId()).isEqualTo(offer.getId());
         // 10% of what the store really gets.
