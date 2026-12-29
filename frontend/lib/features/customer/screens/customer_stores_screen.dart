@@ -52,6 +52,7 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
   bool _failed = false;
   bool _loadedOnce = false;
   String _shownSearch = '';
+  String _requestedSearch = '';
   List<StoreOffer> _offers = [];
   List<StoreSummary> _stores = [];
   List<Map<String, dynamic>> _categories = [];
@@ -87,13 +88,10 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
 
   void _onTyped(String _) {
     _typing?.cancel();
-    if (_search == _shownSearch) {
-      _requestId++; // an answer for what was typed in between
-      setState(() => _isLoading = false);
-      return;
-    }
-    _typing = Timer(const Duration(milliseconds: 300), _load);
     setState(() {});
+    // What is on its way, or else on the screen, is for this text already.
+    if (_search == (_isLoading ? _requestedSearch : _shownSearch)) return;
+    _typing = Timer(const Duration(milliseconds: 300), _load);
   }
 
   void _searchFor(String text) {
@@ -111,7 +109,7 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
     if (!mounted) return;
     _typing?.cancel();
     final request = ++_requestId;
-    final search = _search;
+    final search = _requestedSearch = _search;
     setState(() {
       _isLoading = true;
       _failed = false;

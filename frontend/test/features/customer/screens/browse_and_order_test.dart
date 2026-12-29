@@ -150,6 +150,41 @@ void main() {
     await end(tester);
   });
 
+  testWidgets('one letter does not stop the stores from loading',
+      (tester) async {
+    final slow = Completer<(int, Object?)>();
+    api.onCall('GET /api/store/browse', (_) => slow.future);
+    await openStores(tester);
+    await tester.enterText(find.byType(TextField), 'b');
+    await pumpFor(tester, const Duration(seconds: 1));
+    slow.complete((200, browseJson(stores: [storeJson()])));
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(find.text('Corner Bakery'), findsOneWidget);
+    expect(api.sent('GET /api/store/browse'), hasLength(1));
+    await end(tester);
+  });
+
+  testWidgets('going back to the shown search keeps a filter chosen meanwhile',
+      (tester) async {
+    final slow = Completer<(int, Object?)>();
+    api.onCall('GET /api/store/browse', (call) {
+      if (call.uri.queryParameters['q'] == 'bu') return slow.future;
+      return (200, browseJson(stores: [storeJson()]));
+    });
+    await openStores(tester);
+    await tester.enterText(find.byType(TextField), 'bu');
+    await pumpFor(tester, const Duration(milliseconds: 500));
+    await tap(tester, find.text('Top rated'));
+    await tester.enterText(find.byType(TextField), '');
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(api.sent('GET /api/store/browse').last.uri.queryParameters,
+        {'topRated': 'true'});
+    slow.complete((200, browseJson()));
+    await pumpFor(tester, const Duration(seconds: 1));
+    expect(find.text('Corner Bakery'), findsOneWidget);
+    await end(tester);
+  });
+
   testWidgets('typing sends one search, and a late answer changes nothing',
       (tester) async {
     final slow = Completer<(int, Object?)>();
