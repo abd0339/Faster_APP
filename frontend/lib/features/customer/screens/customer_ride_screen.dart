@@ -12,6 +12,8 @@ import '../../../core/services/api_service.dart';
 import '../../../core/services/order_sender.dart';
 import '../../../core/services/location_service.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/price.dart';
+import '../../../core/utils/money.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
@@ -97,7 +99,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
     final fare = _fares[vehicle];
     if (fare == null) return '—';
     // Until both places are known the server names the lowest fare.
-    return '${_hasTrip ? '' : 'from '}\$${fare.toStringAsFixed(2)}';
+    return '${_hasTrip ? '' : 'from '}${money(fare)}';
   }
 
   Future<void> _fetchFares() async {
@@ -408,6 +410,7 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
         'orderType': 'MOBILITY',
         'rideVehicle': _selectedVehicle,
         'isO2O': false,
+        'hidePhone': true,
       });
       final orderData = res.data as Map<String, dynamic>;
       final orderId = orderData['id'] as int?;
@@ -548,7 +551,16 @@ class _CustomerRideScreenState extends State<CustomerRideScreen> {
                             Text(_fareText(_selectedVehicle),
                                 style: AppTextStyles.price),
                           ]),
-                      Text('Pay driver on arrival',
+                      if (_fare case final fare?)
+                        RateBuilder(
+                          builder: (_, rate) => Text(
+                            rate == null
+                                ? ''
+                                : 'or ${pounds(fare, rate)} (${rateText(rate)})',
+                            style: AppTextStyles.bodyMedium,
+                          ),
+                        ),
+                      Text('Cash to the driver on arrival',
                           style: AppTextStyles.caption),
                     ])),
                   ])),

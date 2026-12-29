@@ -22,7 +22,7 @@ import '../widgets/offer_details_sheet.dart';
 import '../widgets/store_labels.dart';
 import 'customer_cart_screen.dart';
 import 'store_info_screen.dart';
-import '../../../core/utils/money.dart';
+import '../../../shared/widgets/price.dart';
 
 class CustomerStoreMenuScreen extends StatefulWidget {
   final int merchantId;
@@ -524,7 +524,7 @@ class _CustomerStoreMenuScreenState extends State<CustomerStoreMenuScreen> {
                   runSpacing: AppSpacing.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(money(item['price']), style: AppTextStyles.priceSmall),
+                    Price(item['price']),
                     if (offer != null)
                       IconNote(Icons.local_offer_outlined, offer,
                           color: AppColors.primary),

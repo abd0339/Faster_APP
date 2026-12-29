@@ -154,7 +154,7 @@ void main() {
         find.byWidgetPredicate(
             (w) => w is TextField && w.keyboardType == TextInputType.phone),
         '70123456');
-    await tester.enterText(field('Item Value \$'), '20');
+    await tester.enterText(field('Item value (\$)'), '20');
     await tapAndRead(tester, find.text('Place Order'));
     expect(find.textContaining(askForPlace), findsOneWidget);
     expect(api.sent('POST /api/orders'), isEmpty);

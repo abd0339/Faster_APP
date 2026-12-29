@@ -6,8 +6,9 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
-import '../../../core/services/exchange_rate_service.dart';
 import '../../../core/utils/dates.dart';
+import '../../../shared/widgets/price.dart';
+import '../../../core/utils/money.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/glass_card.dart';
@@ -56,7 +57,6 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
   bool _loadingReviews = false;
   bool _hasMore = false;
   bool _isBusy = false;
-  double? _rate;
 
   static List<Map<String, dynamic>> _reviewsOf(Map<String, dynamic> details) =>
       (details['reviews'] as List? ?? const []).cast<Map<String, dynamic>>();
@@ -65,16 +65,6 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
   void initState() {
     super.initState();
     _hasMore = _reviews.length >= _firstReviews;
-    _loadRate();
-  }
-
-  Future<void> _loadRate() async {
-    try {
-      final rate = await ExchangeRateService.instance.getCurrentRate();
-      if (mounted) setState(() => _rate = rate);
-    } catch (_) {
-      // The line is not shown then.
-    }
   }
 
   Future<void> _reload() async {
@@ -251,7 +241,6 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
     final address = _details['address'] as String?;
     final lat = (_details['latitude'] as num?)?.toDouble();
     final lng = (_details['longitude'] as num?)?.toDouble();
-    final rate = _rate;
     return GlassCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (_store.description != null) ...[
@@ -269,15 +258,14 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                     child: const Text('Map')),
           ),
         _hours(),
-        if (rate != null)
-          _line(Icons.currency_exchange_rounded,
-              '\$1 = ${_thousands(rate.round())} LBP'),
+        RateBuilder(
+            builder: (_, rate) => rate == null
+                ? const SizedBox.shrink()
+                : _line(Icons.currency_exchange_rounded, rateText(rate))),
       ]),
     );
   }
 
-  static String _thousands(int value) =>
-      '$value'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
 
   Widget _line(IconData icon, String text, {Widget? action, Color? color}) {
     return Padding(

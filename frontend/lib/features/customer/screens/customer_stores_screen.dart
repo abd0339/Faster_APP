@@ -8,7 +8,7 @@ import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/location_service.dart';
-import '../../../core/utils/money.dart';
+import '../../../shared/widgets/price.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_error_state.dart';
 import '../../../shared/widgets/app_picture.dart';
@@ -488,7 +488,7 @@ class _CustomerStoresScreenState extends State<CustomerStoresScreen> {
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            Text(money(item['price']), style: AppTextStyles.priceSmall),
+            Price(item['price'], align: CrossAxisAlignment.end),
           ]),
         ),
       ),

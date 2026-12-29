@@ -249,6 +249,7 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
     // order that ended long ago.
     final grandTotal = order['grandTotal']?.toString();
     final deliveryFee = order['deliveryFee']?.toString();
+    final rate = order['exchangeRate'];
     final deliveryArea = order['deliveryArea'] as String? ?? '';
     final driverName = order['driverName'] as String?;
     final driverVehicle = order['driverVehicleType'] as String?;
@@ -451,10 +452,11 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
                   if (grandTotal != null && !isCancelled) ...[
                     const SizedBox(height: 10),
                     _detailRow(Icons.delivery_dining_outlined, 'Delivery fee',
-                        money(deliveryFee)),
+                        dollarsOrPounds(deliveryFee, rate)),
                     const SizedBox(height: 10),
                     _detailRow(Icons.payments_outlined,
-                        isOver ? 'Total' : 'Total to pay', money(grandTotal),
+                        isOver ? 'Total' : 'Total to pay',
+                        dollarsOrPounds(grandTotal, rate),
                         highlight: true),
                   ],
                 ],
@@ -472,7 +474,8 @@ class _PublicTrackingScreenState extends State<PublicTrackingScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Pay ${money(grandTotal)} cash to the driver upon arrival.',
+                    'Pay ${dollarsOrPounds(grandTotal, rate)} cash to the '
+                    'driver upon arrival.',
                     style: AppTextStyles.caption
                         .copyWith(color: AppColors.warning),
                   ),

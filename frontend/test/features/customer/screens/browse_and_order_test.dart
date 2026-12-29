@@ -1,3 +1,4 @@
+import 'package:faster_app/core/services/exchange_rate_service.dart';
 import 'dart:async';
 
 import 'package:faster_app/features/customer/models/cart_item.dart';
@@ -16,6 +17,7 @@ void main() {
   final cart = CartService.instance;
   setUpAll(() => api = FakeApi.install());
   setUp(() {
+    ExchangeRateService.instance.debugReset();
     api.reset();
     cart.clear();
     mockSecureStorage();

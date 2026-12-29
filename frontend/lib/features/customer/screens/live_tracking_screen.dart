@@ -20,6 +20,9 @@ class LiveTrackingScreen extends StatefulWidget {
   final String destinationLabel;
   final IconData pickupIcon;
   final Map? driver;
+
+  /// Buttons to reach the driver.
+  final Widget? contact;
   final ValueListenable<DriverPosition?> position;
   final ValueListenable<bool> onTheWay;
 
@@ -39,6 +42,7 @@ class LiveTrackingScreen extends StatefulWidget {
     this.destinationLabel = 'Your address',
     this.pickupIcon = Icons.storefront_rounded,
     this.driver,
+    this.contact,
   });
 
   @override
@@ -174,6 +178,7 @@ class _LiveTrackingScreenState extends State<LiveTrackingScreen> {
             ],
           ),
         ),
+        if (widget.contact != null) widget.contact!,
       ]),
     );
   }

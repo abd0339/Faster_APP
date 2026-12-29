@@ -363,7 +363,7 @@ void main() {
       await tester.tap(find.text('Orders'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('ORD001'), findsOneWidget);
+      expect(find.textContaining('ORD001'), findsOneWidget);
     }
 
     testWidgets('is there from the first moment', (tester) async {

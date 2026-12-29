@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
-import '../../../core/utils/money.dart';
 import '../../../shared/widgets/app_picture.dart';
 import '../../../shared/widgets/glass_card.dart';
+import '../../../shared/widgets/price.dart';
 import '../models/store_cards.dart';
 import 'store_labels.dart';
 
@@ -98,22 +98,10 @@ class OfferPrice extends StatelessWidget {
     final item = offer.cheapest;
     final normal = item?.price ?? offer.normalPrice ?? 0;
     final now = item?.offerPrice ?? offer.offerPrice ?? normal;
-    return Wrap(
-      spacing: AppSpacing.sm,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (item != null && offer.items.length > 1)
-          Text('From', style: AppTextStyles.bodyMedium),
-        Text(money(now), style: AppTextStyles.price),
-        if (now < normal)
-          Text(
-            money(normal),
-            semanticsLabel: 'instead of ${money(normal)}',
-            style: AppTextStyles.bodyMedium.copyWith(
-                decoration: TextDecoration.lineThrough,
-                decorationColor: AppColors.textSecondary),
-          ),
-      ],
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (item != null && offer.items.length > 1)
+        Text('From', style: AppTextStyles.bodyMedium),
+      Price(now, was: normal, style: AppTextStyles.price),
+    ]);
   }
 }

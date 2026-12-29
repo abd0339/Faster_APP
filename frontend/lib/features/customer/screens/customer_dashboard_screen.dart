@@ -8,13 +8,12 @@ import '../../../core/constants/app_motion.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/order_sender.dart';
 import '../../../core/services/location_service.dart';
-import '../../../core/services/exchange_rate_service.dart';
-import '../../../core/utils/currency_converter.dart';
-import '../../../core/utils/currency_input_formatter.dart';
 import '../../../core/constants/business_rules.dart';
 import '../../../core/utils/distance_calculator.dart';
+import '../../../shared/widgets/delivery_fee_box.dart';
+import '../../../shared/widgets/dual_price_field.dart';
 import '../../../shared/widgets/glass_card.dart';
-import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/order_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_error_state.dart';
@@ -26,7 +25,6 @@ import '../../../shared/widgets/app_toast.dart';
 import '../../../shared/widgets/order_sections.dart';
 import '../../../shared/widgets/notification_bell_button.dart';
 import '../../../shared/widgets/paged_list.dart';
-import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
 import '../../../shared/mixins/lazy_tab_mixin.dart';
 import '../../auth/bloc/auth_bloc.dart';
@@ -37,7 +35,6 @@ import 'customer_stores_screen.dart';
 import 'customer_order_tracking_screen.dart';
 import 'customer_ride_screen.dart';
 import 'package:dio/dio.dart' as dio;
-import '../../../core/utils/money.dart';
 
 class CustomerDashboardScreen extends StatefulWidget {
   const CustomerDashboardScreen({super.key});
@@ -272,11 +269,6 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
 
     bool isDetectingPickup = false;
     bool isCreatingOrder = false;
-    // NEW — which currency the customer is typing the item value in.
-    // The backend only ever sees USD: when this is 'LBP', the typed
-    // amount is converted via CurrencyConverter.lbpToUsd right
-    // before the order is submitted.
-    String priceCurrency = 'USD';
     double? pickupLat, pickupLng, deliveryLat, deliveryLng;
 
     // NEW — live server-computed delivery fee (replaces the old
@@ -416,8 +408,8 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
             // garbage/empty input into a free order instead of
             // rejecting it. Now it's validated like every other
             // required field above.
-            final rawPrice = double.tryParse(priceCtrl.text.trim());
-            if (rawPrice == null || rawPrice <= 0) {
+            final price = double.tryParse(priceCtrl.text.trim());
+            if (price == null || price <= 0) {
               AppToast.error(context, 'Enter a valid item value');
               return;
             }
@@ -427,35 +419,6 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
 
             setSheet(() => isCreatingOrder = true);
             try {
-              // The backend always stores/expects totalPrice in USD.
-              // If the customer typed the value in LBP, convert it
-              // here — the rest of the flow never knows the field
-              // was typed in anything but dollars.
-              double price = rawPrice;
-              if (priceCurrency == 'LBP') {
-                final rate =
-                    await ExchangeRateService.instance.getCurrentRate();
-                price = CurrencyConverter.lbpToUsd(rawPrice, rate);
-              }
-              // Reject an amount that rounds away to (near) nothing
-              // after conversion — closing the same "silent $0
-              // order" gap this task fixed for raw input, just
-              // reachable through a tiny LBP entry instead of
-              // garbage input. (Direct-Delivery has no server-side
-              // minimum-value check, unlike the merchant O2O path,
-              // so this client-side guard is the only thing standing
-              // between a small LBP typo and a free order.)
-              if (price < 0.01) {
-                // context may be stale after the (possible) await above —
-                // guard the same way the catch block below already does.
-                if (context.mounted) {
-                  AppToast.error(context,
-                      'Converted price is too small — enter a larger amount');
-                }
-                setSheet(() => isCreatingOrder = false);
-                return;
-              }
-
               // Client-side, UX-only pre-check: warns before the
               // network call when pickup/delivery are farther apart
               // than the backend will allow. Mirrors
@@ -502,6 +465,7 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                   'customerNotes': notesCtrl.text.trim(),
                   'offlineCustomerPhone': recipientPhoneE164,
                   'orderType': 'LOGISTICS',
+                  'hidePhone': true,
                   'isO2O': false,
                 },
               );
@@ -681,139 +645,16 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
                         ]),
                         const SizedBox(height: 16),
 
-                        // NEW — currency toggle for the item-value
-                        // field. The backend only ever sees USD;
-                        // picking LBP just changes what the customer
-                        // types, and the typed amount is converted to
-                        // USD right before the order is submitted
-                        // (see placeOrder above).
-                        Row(children: [
-                          TextButton(
-                            onPressed: () => setSheet(() {
-                              priceCurrency = 'USD';
-                              priceCtrl.clear();
-                            }),
-                            style: TextButton.styleFrom(
-                              backgroundColor: priceCurrency == 'USD'
-                                  ? AppColors.primary
-                                  : Colors.transparent,
-                              foregroundColor: priceCurrency == 'USD'
-                                  ? AppColors.background
-                                  : AppColors.textHint,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 6),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: const Text('USD \$'),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton(
-                            onPressed: () => setSheet(() {
-                              priceCurrency = 'LBP';
-                              priceCtrl.clear();
-                            }),
-                            style: TextButton.styleFrom(
-                              backgroundColor: priceCurrency == 'LBP'
-                                  ? AppColors.primary
-                                  : Colors.transparent,
-                              foregroundColor: priceCurrency == 'LBP'
-                                  ? AppColors.background
-                                  : AppColors.textHint,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 6),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
-                            ),
-                            child: const Text('LBP'),
-                          ),
-                        ]),
-                        const SizedBox(height: 10),
-
-                        Row(children: [
-                          Expanded(
-                            child: AppInput(
-                              controller: priceCtrl,
-                              hint: priceCurrency == 'USD' ? '0.00' : '0',
-                              label: priceCurrency == 'USD'
-                                  ? 'Item Value \$'
-                                  : 'Item Value (LBP)',
-                              prefixIcon: Icons.attach_money_rounded,
-                              keyboardType: TextInputType.numberWithOptions(
-                                  decimal: priceCurrency == 'USD'),
-                              // NEW (final review fix wave, findings #4
-                              // and #5) — see merchant_dashboard_screen's
-                              // identical price field for the full
-                              // rationale: shared formatter (rejects
-                              // just the bad keystroke) plus a hard
-                              // length cap (the real defense against a
-                              // long digit string parsing to Infinity).
-                              inputFormatters: [
-                                priceCurrency == 'USD'
-                                    ? CurrencyInputFormatter.usd()
-                                    : CurrencyInputFormatter.lbp(),
-                              ],
-                              maxLength: priceCurrency == 'USD' ? 10 : 12,
-                              counterText: '',
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          // FIX: this used to be an editable "Delivery
-                          // Fee" box, which was misleading — the customer
-                          // could type any number and the server ignored
-                          // it entirely, always computing the fee from
-                          // real distance. Now it DISPLAYS that real
-                          // server-computed fee instead, fetched as soon
-                          // as both pickup and delivery are set.
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 12),
-                              decoration: BoxDecoration(
-                                color: AppColors.glassWhite,
-                                borderRadius: BorderRadius.circular(14),
-                                border:
-                                    Border.all(color: AppColors.glassBorder),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text('Delivery Fee',
-                                      style: AppTextStyles.caption),
-                                  const SizedBox(height: 4),
-                                  if (isQuotingFee)
-                                    const SizedBox(
-                                      height: 18,
-                                      width: 18,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: AppColors.primary),
-                                    )
-                                  else if (feeRefusal != null)
-                                    Text(feeRefusal!,
-                                        style: AppTextStyles.caption
-                                            .copyWith(color: AppColors.error))
-                                  else if (feeFailed)
-                                    TextButton(
-                                        onPressed: fetchDeliveryFee,
-                                        child: const Text('No fee. Try again'))
-                                  else
-                                    Text(
-                                      quotedFee != null
-                                          ? money(quotedFee!)
-                                          : 'Set both locations',
-                                      style: quotedFee != null
-                                          ? AppTextStyles.headlineSmall
-                                              .copyWith(color: AppColors.accent)
-                                          : AppTextStyles.caption.copyWith(
-                                              color: AppColors.textHint),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ]),
+                        DualPriceField(
+                            controller: priceCtrl, label: 'Item value'),
+                        const SizedBox(height: 12),
+                        DeliveryFeeBox(
+                          fee: quotedFee,
+                          isLoading: isQuotingFee,
+                          failed: feeFailed,
+                          refusal: feeRefusal,
+                          onRetry: fetchDeliveryFee,
+                        ),
                         const SizedBox(height: 6),
                         Row(children: [
                           const Icon(Icons.auto_awesome_rounded,
@@ -1224,111 +1065,37 @@ class _CustomerDashboardScreenState extends State<CustomerDashboardScreen>
 
   Widget _orderCard(Map<String, dynamic> order) {
     final orderId = order['id'] as int;
-    final tracking = order['trackingCode'] as String? ?? '';
-    final status = order['status'] as String? ?? '';
-    final total = order['grandTotal'] ?? 0;
-    final address = order['deliveryAddress'] ?? '';
-    final isActive = status != 'DELIVERED' && status != 'CANCELLED';
-    final isMobility = order['orderType'] == 'MOBILITY';
+    // Until a driver accepts, and not when the store has made it and only the
+    // driver left. The server checks it again.
+    final canCancel =
+        order['status'] == 'PENDING' && order['storeStartedAt'] == null;
 
-    return GlassCard(
-      padding: const EdgeInsets.all(16),
+    return OrderCard(
+      order: order,
+      title: OrderCard.nameOf(order),
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => CustomerOrderTrackingScreen(
-              orderId: orderId, trackingCode: tracking),
+              orderId: orderId,
+              trackingCode: order['trackingCode'] as String? ?? ''),
         ),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        WrapRow(children: [
-          Row(mainAxisSize: MainAxisSize.min, children: [
-            if (isMobility)
-              Container(
-                margin: const EdgeInsets.only(right: 8),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.driverColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: Text('RIDE',
-                    style: AppTextStyles.caption.copyWith(
-                        color: AppColors.driverColor,
-                        fontWeight: FontWeight.w800)),
-              ),
-            Flexible(
-                child: Text(tracking,
-                    style: AppTextStyles.labelLarge
-                        .copyWith(color: AppColors.primary))),
-          ]),
-          StatusBadge(
-            status: status,
-            isRide: order['orderType'] == 'MOBILITY',
-          ),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          const Icon(Icons.location_on_outlined,
-              size: 13, color: AppColors.textHint),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Text(address.toString(),
-                style: AppTextStyles.bodyMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis),
-          ),
-          Text(money(total), style: AppTextStyles.priceSmall),
-        ]),
-        if (status == 'CANCELLED')
-          Align(
-            alignment: Alignment.centerRight,
-            child: RemoveOrderButton(
+      action: order['status'] == 'CANCELLED'
+          ? RemoveOrderButton(
               order: order,
               onRemoved: () => setState(() =>
                   _myOrders.removeWhere((o) => (o as Map)['id'] == orderId)),
-            ),
-          ),
-        if (isActive) ...[
-          const SizedBox(height: 8),
-          WrapRow(children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.touch_app_outlined,
-                  size: 13, color: AppColors.primary),
-              const SizedBox(width: 4),
-              Flexible(
-                  child: Text('Tap to track live',
-                      style: AppTextStyles.caption
-                          .copyWith(color: AppColors.primary))),
-            ]),
-            // Until a driver accepts, and not when the store has made it and
-            // only the driver left. The server checks it again.
-            if (order['status'] == 'PENDING' && order['storeStartedAt'] == null)
-              Tappable(
-                onTap: () => _confirmCancel(order),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppColors.error.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: AppColors.error.withValues(alpha: 0.4)),
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.close_rounded,
-                        size: 12, color: AppColors.error),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Cancel',
-                      style: AppTextStyles.caption.copyWith(
-                          color: AppColors.error, fontWeight: FontWeight.w700),
-                    ),
-                  ]),
-                ),
-              ),
-          ]),
-        ],
-      ]),
+            )
+          : canCancel
+              ? TextButton.icon(
+                  onPressed: () => _confirmCancel(order),
+                  style:
+                      TextButton.styleFrom(foregroundColor: AppColors.error),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: const Text('Cancel'),
+                )
+              : null,
     );
   }
 

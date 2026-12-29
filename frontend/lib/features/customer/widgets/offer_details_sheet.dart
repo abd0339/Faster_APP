@@ -4,7 +4,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_spacing.dart';
 import '../../../core/constants/app_text_styles.dart';
 import '../../../core/utils/dates.dart';
-import '../../../core/utils/money.dart';
+import '../../../shared/widgets/price.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_picture.dart';
 import '../../../shared/widgets/profile_avatar.dart';
@@ -210,17 +210,11 @@ class _OfferDetails extends StatelessWidget {
               style: AppTextStyles.bodyLarge),
         ),
         const SizedBox(width: AppSpacing.sm),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          Text(money(offerPrice ?? part.price * part.quantity),
-              style: offerPrice != null
-                  ? AppTextStyles.priceSmall
-                  : AppTextStyles.bodyMedium),
-          if (offerPrice != null)
-            Text(money(part.price),
-                semanticsLabel: 'instead of ${money(part.price)}',
-                style: AppTextStyles.bodySmall
-                    .copyWith(decoration: TextDecoration.lineThrough)),
-        ]),
+        Price(
+          offerPrice ?? part.price * part.quantity,
+          was: offerPrice == null ? null : part.price,
+          align: CrossAxisAlignment.end,
+        ),
       ]),
     );
   }

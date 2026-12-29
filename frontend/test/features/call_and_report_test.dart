@@ -67,13 +67,22 @@ void main() {
     testWidgets('can call the driver who is coming', (tester) async {
       await openOrder(tester, order('PICKED_UP', driver));
       await tester.tap(find.byTooltip('Call your driver'));
-      await tester.pump();
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(opened, isEmpty);
+      await tester.tap(find.text('Phone call'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
       expect(opened, ['tel:+96170000003']);
+
+      await tester.tap(find.byTooltip('Call your driver'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(find.text('WhatsApp'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      expect(opened.last, 'https://wa.me/96170000003');
       await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('but not after the delivery', (tester) async {
-      await openOrder(tester, order('DELIVERED', {...driver, 'feedback': 1}));
+      await openOrder(tester, order('DELIVERED', driver));
       expect(find.byTooltip('Call your driver'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     });
@@ -155,14 +164,19 @@ void main() {
     ]);
     await open(tester, const DriverDashboardScreen());
     expect(find.text('Report a problem'), findsOneWidget);
-    await tester.tap(find.byTooltip('Call Rana'));
-    await tester.pump();
+    Future<void> call(Finder button) async {
+      await tester.tap(button);
+      await pumpFor(tester, const Duration(milliseconds: 500));
+      await tester.tap(find.text('Phone call'));
+      await pumpFor(tester, const Duration(milliseconds: 500));
+    }
+
+    await call(find.byTooltip('Call Rana'));
     expect(opened, ['tel:+96170000001']);
 
     await tester.tap(find.text('Open map'));
     await pumpFor(tester, const Duration(seconds: 1));
-    await tester.tap(find.byTooltip('Call Rana').last);
-    await tester.pump();
+    await call(find.byTooltip('Call Rana').last);
     expect(opened, hasLength(2));
     await tester.pumpWidget(const SizedBox());
   });

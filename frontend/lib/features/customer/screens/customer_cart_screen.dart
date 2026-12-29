@@ -8,14 +8,17 @@ import '../../../core/constants/app_text_styles.dart';
 import '../../../core/services/api_service.dart';
 import '../../../core/services/order_sender.dart';
 import '../../../core/services/location_service.dart';
+import '../../../core/utils/money.dart';
 import '../../../shared/widgets/glass_card.dart';
 import '../../../shared/widgets/app_button.dart';
 import '../../../shared/widgets/app_empty_state.dart';
 import '../../../shared/widgets/app_input.dart';
 import '../../../shared/widgets/google_places_search_field.dart';
 import '../../../shared/widgets/app_toast.dart';
+import '../../../shared/widgets/price.dart';
 import '../../../shared/widgets/wrap_row.dart';
 import '../../../shared/widgets/tappable.dart';
+import '../models/cart_item.dart';
 import '../services/cart_service.dart';
 import 'customer_order_tracking_screen.dart';
 
@@ -64,6 +67,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
   double _discount = 0;
   String? _offerTitle;
   String? _quoteError;
+
+  // The order will be saved with this rate.
+  num? _rate;
 
   // Customer GPS coordinates
   double? _deliveryLat;
@@ -196,6 +202,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
         _serverSubtotal = (data['subtotal'] as num?)?.toDouble();
         _discount = (data['discount'] as num?)?.toDouble() ?? 0;
         _offerTitle = data['offerTitle'] as String?;
+        _rate = data['exchangeRate'] as num?;
       });
     } catch (e) {
       if (mounted && requestId == _quoteRequestId) {
@@ -247,6 +254,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
           'customerNotes': _notesCtrl.text.trim(),
           'orderType': 'LOGISTICS',
           'isO2O': false,
+          'hidePhone': true,
         },
       );
       final orderData = res.data as Map<String, dynamic>;
@@ -445,13 +453,13 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                             child: Column(children: [
                               _summaryRow(
                                   'Items subtotal',
-                                  '\$${displayTotal.toStringAsFixed(2)}',
+                                  money(displayTotal),
                                   AppColors.textPrimary),
                               const SizedBox(height: AppSpacing.sm),
                               _summaryRow(
                                   'Delivery fee',
                                   displayDeliveryFee != null
-                                      ? '\$${displayDeliveryFee.toStringAsFixed(2)}'
+                                      ? money(displayDeliveryFee)
                                       : !hasAddress
                                           ? 'Choose an address'
                                           : (_isQuoting ? 'Calculating…' : '—'),
@@ -460,7 +468,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                                 const SizedBox(height: AppSpacing.sm),
                                 _summaryRow(
                                     _offerTitle ?? 'Offer',
-                                    '-\$${_discount.toStringAsFixed(2)}',
+                                    '-${money(_discount)}',
                                     AppColors.accent),
                               ],
                               const Divider(
@@ -469,12 +477,16 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                               _summaryRow(
                                   'Total you pay',
                                   displayGrandTotal != null
-                                      ? '\$${displayGrandTotal.toStringAsFixed(2)}'
+                                      ? money(displayGrandTotal)
                                       : (hasAddress && _isQuoting
                                           ? 'Calculating…'
                                           : '—'),
                                   AppColors.accent,
                                   isBold: true),
+                              if (pounds(displayGrandTotal, _rate)
+                                  case final lbp?
+                                  when displayGrandTotal != null)
+                                _summaryRow('or in LBP', lbp, AppColors.accent),
                               if (_quoteError != null) ...[
                                 const SizedBox(height: AppSpacing.sm),
                                 Text(_quoteError!,
@@ -499,7 +511,9 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                               Expanded(
                                 child: Text(
                                   displayGrandTotal != null
-                                      ? 'Pay \$${displayGrandTotal.toStringAsFixed(2)} cash to driver at your door.'
+                                      ? 'Pay ${dollarsOrPounds(displayGrandTotal, _rate)} '
+                                          'cash to the driver at your door.'
+                                          '${_rate == null ? '' : ' Rate: ${rateText(_rate!)}.'}'
                                       : 'Pay cash to the driver at your door.',
                                   style: AppTextStyles.caption
                                       .copyWith(color: AppColors.warning),
@@ -513,7 +527,7 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
                           // ─── Place order button ──────
                           AppButton(
                             label: displayGrandTotal != null
-                                ? 'Place Order — \$${displayGrandTotal.toStringAsFixed(2)}'
+                                ? 'Place Order — ${money(displayGrandTotal)}'
                                 : 'Place Order',
                             icon: Icons.check_rounded,
                             isLoading: _isPlacingOrder,
@@ -531,84 +545,65 @@ class _CustomerCartScreenState extends State<CustomerCartScreen> {
     );
   }
 
-  Widget _cartItemRow(item) {
+  Widget _cartItemRow(CartItem item) {
+    void setQuantity(int quantity) {
+      if (!kIsWeb) HapticFeedback.selectionClick();
+      CartService.instance.updateQuantity(item.itemId, quantity);
+      setState(() {});
+      _fetchQuote();
+    }
+
+    Widget step(String label, IconData icon, int quantity) => IconButton(
+          tooltip: label,
+          onPressed: () => setQuantity(quantity),
+          icon: Icon(icon, size: 20, color: AppColors.primary),
+        );
+
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassCard(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Row(children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.name, style: AppTextStyles.headlineSmall),
-                Text('\$${item.price.toStringAsFixed(2)} × ${item.quantity}',
-                    style: AppTextStyles.caption
-                        .copyWith(color: AppColors.textHint)),
-              ],
-            ),
-          ),
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg, AppSpacing.md, AppSpacing.md, AppSpacing.md),
+        child: Column(children: [
           Row(children: [
-            Tappable(
-              label: 'One less',
-              onTap: () {
-                if (!kIsWeb) HapticFeedback.selectionClick();
-                CartService.instance
-                    .updateQuantity(item.itemId, item.quantity - 1);
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.name, style: AppTextStyles.labelLarge),
+                  if (item.quantity > 1)
+                    Text('${money(item.price)} each',
+                        style: AppTextStyles.bodySmall),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'Remove from cart',
+              onPressed: () {
+                CartService.instance.removeItem(item.itemId);
                 setState(() {});
                 _fetchQuote();
               },
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: AppColors.glassWhite,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.glassBorder),
-                ),
-                child: const Icon(Icons.remove_rounded,
-                    size: 15, color: AppColors.textPrimary),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Text('${item.quantity}', style: AppTextStyles.labelLarge),
-            ),
-            Tappable(
-              label: 'One more',
-              onTap: () {
-                if (!kIsWeb) HapticFeedback.selectionClick();
-                CartService.instance
-                    .updateQuantity(item.itemId, item.quantity + 1);
-                setState(() {});
-                _fetchQuote();
-              },
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.add_rounded,
-                    size: 15, color: AppColors.background),
-              ),
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: AppColors.error, size: 20),
             ),
           ]),
-          const SizedBox(width: AppSpacing.md),
-          Text('\$${item.subtotal.toStringAsFixed(2)}',
-              style: AppTextStyles.priceSmall),
-          const SizedBox(width: AppSpacing.sm),
-          Tappable(
-            label: 'Remove from cart',
-            onTap: () {
-              CartService.instance.removeItem(item.itemId);
-              setState(() {});
-              _fetchQuote();
-            },
-            child: const Icon(Icons.delete_outline_rounded,
-                color: AppColors.error, size: 18),
-          ),
+          WrapRow(children: [
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.3)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                step('One less', Icons.remove_rounded, item.quantity - 1),
+                Text('${item.quantity}', style: AppTextStyles.labelLarge),
+                step('One more', Icons.add_rounded, item.quantity + 1),
+              ]),
+            ),
+            Price(item.subtotal, align: CrossAxisAlignment.end),
+          ]),
         ]),
       ),
     );
