@@ -9,6 +9,7 @@ import '../../core/utils/currency_input_formatter.dart';
 import '../../core/utils/money.dart';
 import 'app_input.dart';
 import 'price.dart';
+import 'wrap_row.dart';
 
 /// A price typed in dollars or in pounds. Each field fills the other one with
 /// the admin's rate. Only the dollars, in [controller], are saved.
@@ -19,11 +20,15 @@ class DualPriceField extends StatefulWidget {
   final String label;
   final String? Function(String?)? validator;
 
+  /// One field below the other, for a narrow place such as a dialog.
+  final bool stacked;
+
   const DualPriceField({
     super.key,
     required this.controller,
     required this.label,
     this.validator,
+    this.stacked = false,
   });
 
   @override
@@ -83,7 +88,7 @@ class _DualPriceFieldState extends State<DualPriceField> {
       final dollars = AppInput(
         controller: widget.controller,
         hint: '0.00',
-        label: '${widget.label} (\$)',
+        label: 'In dollars',
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         inputFormatters: [CurrencyInputFormatter.usd()],
         // Also keeps a long number from becoming infinite.
@@ -95,7 +100,7 @@ class _DualPriceFieldState extends State<DualPriceField> {
       final pounds = AppInput(
         controller: _lbpCtrl,
         hint: '0',
-        label: '${widget.label} (LBP)',
+        label: 'In LBP',
         enabled: rate != null,
         keyboardType: TextInputType.number,
         inputFormatters: const [GroupedNumberFormatter()],
@@ -104,11 +109,15 @@ class _DualPriceFieldState extends State<DualPriceField> {
         onChanged: (_) => _typed(pounds: true),
       );
       // Large letters need the whole width.
-      final narrow = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+      final narrow =
+          widget.stacked || MediaQuery.textScalerOf(context).scale(1) > 1.3;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _rateLine(rate),
+          WrapRow(children: [
+            Text(widget.label, style: AppTextStyles.labelLarge),
+            _rateLine(rate),
+          ]),
           const SizedBox(height: AppSpacing.md),
           if (narrow) ...[
             dollars,
@@ -116,13 +125,13 @@ class _DualPriceFieldState extends State<DualPriceField> {
             pounds,
           ] else
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(flex: 4, child: dollars),
+              Expanded(flex: 6, child: dollars),
               const Padding(
                 padding: EdgeInsets.fromLTRB(6, 18, 6, 0),
                 child: Icon(Icons.sync_alt_rounded,
                     size: 18, color: AppColors.textHint),
               ),
-              Expanded(flex: 5, child: pounds),
+              Expanded(flex: 7, child: pounds),
             ]),
         ],
       );
@@ -143,13 +152,12 @@ class _DualPriceFieldState extends State<DualPriceField> {
         ),
       ]);
     }
-    return Row(children: [
+    return Row(mainAxisSize: MainAxisSize.min, children: [
       const Icon(Icons.currency_exchange_rounded,
           size: 14, color: AppColors.primary),
       const SizedBox(width: 6),
-      Expanded(
-        child: Text(
-            rate == null ? 'Loading the LBP rate...' : rateText(rate),
+      Flexible(
+        child: Text(rate == null ? 'Loading the LBP rate...' : rateText(rate),
             style: AppTextStyles.bodySmall),
       ),
     ]);
@@ -179,8 +187,8 @@ class GroupedNumberFormatter extends TextInputFormatter {
     }
     if (digits.isEmpty) return TextEditingValue.empty;
 
-    final text = digits.replaceAllMapped(
-        RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+    final text =
+        digits.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
     var offset = 0;
     for (var seen = 0; seen < before && offset < text.length; offset++) {
       if (text[offset] != ',') seen++;

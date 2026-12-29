@@ -19,8 +19,8 @@ void main() {
   });
   tearDown(() => price.dispose());
 
-  final dollars = find.widgetWithText(TextFormField, r'Price ($)');
-  final pounds = find.widgetWithText(TextFormField, 'Price (LBP)');
+  final dollars = find.widgetWithText(TextFormField, 'In dollars');
+  final pounds = find.widgetWithText(TextFormField, 'In LBP');
   String textOf(WidgetTester tester, Finder field) =>
       tester.widget<TextFormField>(field).controller!.text;
 

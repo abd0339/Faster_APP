@@ -58,7 +58,7 @@ void main() {
         .byWidgetPredicate((w) => w is Text && w.data == 'Byblos Castle')
         .last);
     await settle(tester);
-    await tester.enterText(field('Order price (\$)'), '12');
+    await tester.enterText(field('In dollars'), '12');
     await tester.ensureVisible(find.text('Create Order'));
     await tester.tap(find.text('Create Order'));
     await settle(tester);

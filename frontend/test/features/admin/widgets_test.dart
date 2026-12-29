@@ -186,11 +186,11 @@ void main() {
         (tester) async {
       await open(tester);
       await tester.enterText(field('Payment Reference'), 'OMT-1');
-      await tester.enterText(field('Paid (LBP)'), '1350000');
+      await tester.enterText(field('In LBP'), '1350000');
       await tester.tap(find.text('Confirm'));
       await settle(tester);
       expect(find.text(r'More than the $12.50 due'), findsOneWidget);
-      await tester.enterText(field('Paid (LBP)'), '270000');
+      await tester.enterText(field('In LBP'), '270000');
       await tester.tap(find.text('Confirm'));
       await settle(tester);
       expect(paid, (amount: 3.0, reference: 'OMT-1'));

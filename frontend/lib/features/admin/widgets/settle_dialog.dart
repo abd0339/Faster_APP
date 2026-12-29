@@ -87,6 +87,7 @@ class _SettleDialogState extends State<_SettleDialog> {
                 key: ValueKey(_filled),
                 controller: _amountCtrl,
                 label: 'Paid',
+                stacked: true,
                 validator: (text) {
                   final amount = double.tryParse(text?.trim() ?? '');
                   if (amount == null || amount <= 0) return 'Enter the amount';
