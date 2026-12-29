@@ -361,7 +361,7 @@ class CommunicationServiceTest {
     void anUndeliveredWhatsAppIsSentAgainAsSms() {
         Order order = storeOrder();
         order.setStatus(Order.OrderStatus.PENDING);
-        when(orderRepository.findById(7L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdWithDriver(7L)).thenReturn(Optional.of(order));
 
         service.sendSmsInstead(failedWhatsApp());
 
@@ -372,7 +372,7 @@ class CommunicationServiceTest {
     void noLateSmsAboutAnOrderThatIsOver() {
         Order order = storeOrder();
         order.setStatus(Order.OrderStatus.CANCELLED);
-        when(orderRepository.findById(7L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdWithDriver(7L)).thenReturn(Optional.of(order));
 
         service.sendSmsInstead(failedWhatsApp());
 
@@ -384,13 +384,32 @@ class CommunicationServiceTest {
         Order order = storeOrder();
         order.setStatus(Order.OrderStatus.PENDING);
         order.setDriver(null);
-        when(orderRepository.findById(7L)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdWithDriver(7L)).thenReturn(Optional.of(order));
         MessageLog failed = failedWhatsApp();
         failed.setMessageType(MessageLog.MessageType.O2O_DRIVER_ASSIGNED);
 
         service.sendSmsInstead(failed);
 
         verifyNoInteractions(restTemplate);
+    }
+
+    @Test
+    void aLateSmsNamesOnlyTheDriverWhoStillBringsIt() {
+        service = service("HXplaced", "HXdriver");
+        Order order = storeOrder();
+        order.setStatus(Order.OrderStatus.ACCEPTED);
+        order.setDriver(person("Samir Haddad").vehicleType("MOTO").build());
+        when(orderRepository.findByIdWithDriver(7L)).thenReturn(Optional.of(order));
+        service.sendDriverAssignedNotification(order);
+        MessageLog failed = savedLogs().get(0);
+
+        order.setDriver(person("Omar Said").vehicleType("CAR").vehiclePlate("B 123").build());
+        service.sendSmsInstead(failed);
+        requests(1); // only the WhatsApp message
+
+        order.setDriver(person("Samir Haddad").vehicleType("MOTO").build());
+        service.sendSmsInstead(failed);
+        assertThat(requests(2).get(1).getFirst("Body")).contains("Samir Haddad (MOTO)");
     }
 
     @Test

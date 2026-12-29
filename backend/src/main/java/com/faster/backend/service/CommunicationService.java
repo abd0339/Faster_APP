@@ -163,7 +163,6 @@ public class CommunicationService {
                 if (order.getDriver() == null)
                         return;
 
-                String trackingUrl = trackingLinks.urlFor(order.getTrackingCode());
                 String driverName = order.getDriver().getFullName();
                 String vehicleType = order.getDriver().getVehicleType() != null
                                 ? order.getDriver().getVehicleType()
@@ -190,12 +189,17 @@ public class CommunicationService {
                         return;
                 }
 
-                sendMessage(order.getOfflineCustomerPhone(),
-                                "Faster App: your driver" + before(" ", driverName, 30) + " ("
-                                                + vehicleType + before(", ", plate, 20)
-                                                + ") is on the way. Track: " + trackingUrl,
+                sendMessage(order.getOfflineCustomerPhone(), driverText(order),
                                 MessageLog.MessageType.O2O_DRIVER_ASSIGNED,
                                 order.getId(), order.getTrackingCode(), whatsAppTemplates.driverOnWay(order));
+        }
+
+        private String driverText(Order order) {
+                User driver = order.getDriver();
+                String vehicle = driver.getVehicleType() != null ? driver.getVehicleType() : "vehicle";
+                return "Faster App: your driver" + before(" ", driver.getFullName(), 30) + " ("
+                                + vehicle + before(", ", driver.getVehiclePlate(), 20)
+                                + ") is on the way. Track: " + trackingLinks.urlFor(order.getTrackingCode());
         }
 
         // The recipient knows from the first message that something is coming.
@@ -303,12 +307,14 @@ public class CommunicationService {
         @Async("communicationExecutor")
         public void sendSmsInstead(MessageLog failed) {
                 Long orderId = failed.getRelatedOrderId();
-                boolean over = orderId != null && orderRepository.findById(orderId)
+                boolean over = orderId != null && orderRepository.findByIdWithDriver(orderId)
                                 .map(order -> order.getStatus() == Order.OrderStatus.CANCELLED
                                                 || order.getStatus() == Order.OrderStatus.DELIVERED
-                                                // That driver has left the order again.
+                                                // That driver has left the order again. A new
+                                                // one has a message of their own.
                                                 || failed.getMessageType() == MessageLog.MessageType.O2O_DRIVER_ASSIGNED
-                                                                && order.getDriver() == null)
+                                                                && (order.getDriver() == null
+                                                                                || !driverText(order).equals(failed.getMessageBody())))
                                 .orElse(true);
                 if (over) {
                         return; // The news is old: an SMS now would only confuse.
